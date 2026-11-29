@@ -343,6 +343,9 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
           amount: -p.amount,
           balance: runningBalance,
           note: (note || 'Credit payment') + methodSuffixSingle + (orderRefs ? ` → ${orderRefs}` : ''),
+          // Stamp the first allocation's saleId so this entry doesn't appear
+          // as unallocated in the customer detail page.
+          saleId: allocations[0]?.saleId ? new Types.ObjectId(allocations[0].saleId) : undefined,
           collectedBy,
           collectedByType,
           branchId: branchObjId,

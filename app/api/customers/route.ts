@@ -11,8 +11,15 @@ export async function GET(request: NextRequest) {
     const ownerId = payload.type === 'staff' && payload.adminId ? payload.adminId : payload.userId
 
     const { searchParams } = new URL(request.url)
-    const search = searchParams.get('search') || ''
-    const withDebt = searchParams.get('withDebt') === 'true'
+    const search       = searchParams.get('search') || ''
+    const withDebt     = searchParams.get('withDebt') === 'true'
+    const page         = Math.max(1, parseInt(searchParams.get('page')  || '1'))
+    const limit        = Math.min(200, Math.max(1, parseInt(searchParams.get('limit') || '50')))
+    // Pass ?all=true to skip pagination (e.g. export, invoice, WhatsApp flow).
+    // Pass ?includeLedger=true to include the embedded ledger array (expensive —
+    // only use when you genuinely need ledger data, e.g. the row-expand flow).
+    const all          = searchParams.get('all') === 'true'
+    const includeLedger = searchParams.get('includeLedger') === 'true'
 
     const query: any = { userId: ownerId }
     if (search) query.$or = [
@@ -21,8 +28,32 @@ export async function GET(request: NextRequest) {
     ]
     if (withDebt) query.creditBalance = { $gt: 0 }
 
-    const customers = await models.Customer.find(query).sort({ name: 1 }).lean()
-    return NextResponse.json({ customers })
+    // Always exclude the ledger array unless the caller explicitly needs it.
+    // The ledger can be hundreds of subdocuments per customer — projecting it
+    // away cuts response size dramatically for the list view.
+    const projection = includeLedger ? {} : { ledger: 0 }
+
+    if (all) {
+      const customers = await models.Customer.find(query, projection).sort({ name: 1 }).lean()
+      return NextResponse.json({ customers, total: customers.length, page: 1, pages: 1 })
+    }
+
+    const [customers, total] = await Promise.all([
+      models.Customer.find(query, projection)
+        .sort({ name: 1 })
+        .skip((page - 1) * limit)
+        .limit(limit)
+        .lean(),
+      models.Customer.countDocuments(query),
+    ])
+
+    return NextResponse.json({
+      customers,
+      total,
+      page,
+      limit,
+      pages: Math.ceil(total / limit),
+    })
   } catch (error) {
     console.error('[customers] GET error:', error)
     return NextResponse.json({ error: 'Failed to fetch customers' }, { status: 500 })

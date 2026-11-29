@@ -262,6 +262,9 @@ export const saleSchema = new mongoose.Schema(
 )
 saleSchema.index({ userId: 1, createdAt: -1 })
 saleSchema.index({ userId: 1, branchId: 1, createdAt: -1 })
+// Customer history lookup — without this index fetching a customer's orders
+// requires a full scan of all sales for the owner.
+saleSchema.index({ userId: 1, customerId: 1, createdAt: -1 })
 // Unique per-owner order number — prevents duplicate order numbers from the
 // old count-then-generate race.  The orderNumber generator now uses a random
 // suffix so collisions are astronomically unlikely, but this is the safety net.

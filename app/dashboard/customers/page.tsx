@@ -31,7 +31,7 @@ interface Customer {
   creditBalance: number
   creditLimit: number
   depositBalance: number  // prepayment we owe the customer (always >= 0)
-  ledger: LedgerEntry[]
+  ledger?: LedgerEntry[]  // only present when fetched individually
   createdAt: string
 }
 
@@ -51,6 +51,13 @@ function CustomersContent() {
   const [search, setSearch] = useState('')
   const [filter, setFilter] = useState<'all' | 'debt' | 'credit' | 'clear'>('all')
   const [expanded, setExpanded] = useState<string | null>(null)
+  // Pagination
+  const [page, setPage] = useState(1)
+  const [totalPages, setTotalPages] = useState(1)
+  const [totalCount, setTotalCount] = useState(0)
+  const PAGE_SIZE = 50
+  // Per-row ledger cache — fetched on demand when a row is expanded
+  const [ledgerCache, setLedgerCache] = useState<Record<string, LedgerEntry[]>>({})
 
   // Add customer
   const [showAdd, setShowAdd] = useState(false)
@@ -100,7 +107,7 @@ function CustomersContent() {
 
   // WhatsApp invoice sharing (legacy - keeping for compatibility)
   useEffect(() => { 
-    load()
+    load(1)
     fetchSettings()
     fetchBankProviders()
     fetchCustomMethods()
@@ -119,14 +126,28 @@ function CustomersContent() {
     }
   }
 
-  async function load() {
+  async function load(pageNum = 1) {
     setLoading(true)
     setIsOffline(false)
     
-    const result = await apiGet<{ customers: Customer[] }>(`/api/customers?search=${encodeURIComponent(search)}`)
+    const params = new URLSearchParams({
+      search: search,
+      page: String(pageNum),
+      limit: String(PAGE_SIZE),
+    })
+    if (filter === 'debt') params.set('withDebt', 'true')
+
+    const result = await apiGet<{ customers: Customer[]; total: number; pages: number }>(`/api/customers?${params}`)
     
     if (result.success && result.data) {
-      setCustomers(result.data.customers || [])
+      if (pageNum === 1) {
+        setCustomers(result.data.customers || [])
+      } else {
+        setCustomers(prev => [...prev, ...(result.data!.customers || [])])
+      }
+      setTotalCount(result.data.total ?? 0)
+      setTotalPages(result.data.pages ?? 1)
+      setPage(pageNum)
     } else if (result.error) {
       setIsOffline(result.error.isOffline)
       if (!result.error.isOffline) {
@@ -135,6 +156,21 @@ function CustomersContent() {
     }
     
     setLoading(false)
+  }
+
+  async function expandRow(id: string) {
+    if (expanded === id) { setExpanded(null); return }
+    setExpanded(id)
+    if (ledgerCache[id]) return // already fetched
+    try {
+      const res = await fetch(`/api/customers/${id}`)
+      if (res.ok) {
+        const data = await res.json()
+        setLedgerCache(prev => ({ ...prev, [id]: data.customer?.ledger ?? [] }))
+      }
+    } catch {
+      // non-fatal — the row expands but ledger stays empty
+    }
   }
 
   async function fetchSettings() {
@@ -174,9 +210,9 @@ function CustomersContent() {
   }
 
   useEffect(() => {
-    const t = setTimeout(load, 300)
+    const t = setTimeout(() => { setPage(1); load(1) }, 300)
     return () => clearTimeout(t)
-  }, [search])
+  }, [search, filter])
 
   async function addCustomer() {
     if (!newName.trim()) { toast.error('Name is required'); return }
