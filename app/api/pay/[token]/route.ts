@@ -25,8 +25,10 @@ export async function GET(_request: NextRequest, { params }: Ctx) {
     }
 
     // Load tenant name — only expose shopName, never mongoUri or internal IDs
+    const { BillingPackage } = await getAdminModels()
     const tenant = await Tenant.findById(req.tenantId).select('shopName').lean() as any
-    const sub    = await BillingSubscription.findById(req.subscriptionId).select('billingType').lean() as any
+    const sub    = await BillingSubscription.findById(req.subscriptionId).select('billingType packageId').lean() as any
+    const pkg    = sub?.packageId ? await BillingPackage.findById(sub.packageId).select('name').lean() as any : null
 
     // Format billing period for display
     let periodDisplay: string | null = null
@@ -41,10 +43,10 @@ export async function GET(_request: NextRequest, { params }: Ctx) {
     })
 
     return NextResponse.json({
-      status:        req.status,         // 'pending' | 'paid'
+      status:        req.status,
       shopName:      tenant?.shopName || 'Chambu POS Customer',
       amountKes:     req.amountKes,
-      description:   req.description,
+      packageName:   pkg?.name || null,
       billingPeriod: periodDisplay,
       dueDate,
       paidAt:        req.paidAt || null,

@@ -127,9 +127,13 @@ export async function generatePaymentRequest(opts: {
   const tenant = await Tenant.findById(sub.tenantId).select('shopName paymentNotification').lean() as any
   const shopName = tenant?.shopName || 'your business'
 
+  const { BillingPackage } = await getAdminModels()
+  const pkg = await BillingPackage.findById(sub.packageId).select('name').lean() as any
+  const packageName = pkg?.name || 'Chambu POS'
+
   const description = billingPeriod
-    ? `Chambu POS subscription — ${formatBillingPeriod(billingPeriod)}`
-    : `Chambu POS subscription — one-time setup`
+    ? `${packageName} — ${formatBillingPeriod(billingPeriod)}`
+    : packageName
 
   const paymentRequest = await PaymentRequest.create({
     subscriptionId: sub._id,
