@@ -276,14 +276,26 @@ export function verifyWebhookSignature(
 
 /**
  * Normalise a Kenyan phone number to international format without the leading +.
- * Accepts: 0722000000 → 254722000000, +254722000000 → 254722000000, 254722000000 → unchanged
+ * Accepts all common formats and always returns 12 digits: 254XXXXXXXXX
+ *
+ * Examples:
+ *   "722000000"    → "254722000000"  (9-digit local part, no prefix)
+ *   "0722000000"   → "254722000000"  (local format with leading 0)
+ *   "254722000000" → "254722000000"  (already international)
+ *   "+254722000000"→ "254722000000"  (with leading +)
  */
 export function normaliseKenyanPhone(phone: string): string {
   const digits = phone.replace(/\D/g, '')
-  if (digits.startsWith('254')) return digits
+  // Already full international format
+  if (digits.startsWith('254') && digits.length === 12) return digits
+  // Has country code but wrong length — strip and re-add
+  if (digits.startsWith('254')) return '254' + digits.slice(3)
+  // Local format with leading 0
   if (digits.startsWith('0')) return '254' + digits.slice(1)
-  if (digits.startsWith('7') || digits.startsWith('1')) return '254' + digits
-  return digits
+  // 9-digit local part (7XX or 1XX)
+  if (digits.length === 9) return '254' + digits
+  // Fallback — prepend 254 and hope for the best
+  return '254' + digits
 }
 
 /**

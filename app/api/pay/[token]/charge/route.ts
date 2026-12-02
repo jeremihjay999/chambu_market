@@ -112,12 +112,17 @@ export async function POST(request: NextRequest, { params }: Ctx) {
 
     // ── M-PESA STK Push
     if (channel === 'mpesa') {
+      // Normalise the phone before sending to Paystack.
+      // The UI stores only the local 9-digit part (e.g. "722000000"),
+      // so prepend 254 to form the full international number.
+      const normalisedPhone = normaliseKenyanPhone(phone)
+
       const result = await initiateCharge({
         channel: 'mpesa',
         email: paystackEmail,
         amountKes,
         reference,
-        phone,
+        phone: normalisedPhone,
         metadata,
       })
 

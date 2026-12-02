@@ -271,8 +271,8 @@ export default function PaymentPage() {
   // ─── Validation ──────────────────────────────────────────────────────────────
   function isFormValid(): boolean {
     if (channel === 'mpesa') {
-      const digits = phone.replace(/\D/g, '')
-      return digits.length >= 9
+      // phone state holds only the 9-digit local part (no prefix, no leading 0)
+      return phone.length === 9
     }
     if (channel === 'card') {
       return email.includes('@')
@@ -415,8 +415,16 @@ export default function PaymentPage() {
                       </span>
                       <input
                         type="tel"
-                        value={phone.startsWith('0') ? phone.slice(1) : phone.replace(/^254/, '')}
-                        onChange={e => setPhone(e.target.value.replace(/\D/g, ''))}
+                        value={phone}
+                        onChange={e => {
+                          // Store only the local part — digits only, no leading 0 or country code
+                          let raw = e.target.value.replace(/\D/g, '')
+                          // Strip leading country code if pasted in full
+                          if (raw.startsWith('254')) raw = raw.slice(3)
+                          // Strip leading 0 (e.g. 0722... → 722...)
+                          if (raw.startsWith('0')) raw = raw.slice(1)
+                          setPhone(raw.slice(0, 9))
+                        }}
                         placeholder="7XX XXX XXX"
                         maxLength={9}
                         className="flex-1 border border-gray-300 rounded-r-lg px-3 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
