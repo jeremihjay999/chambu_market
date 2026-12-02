@@ -127,6 +127,7 @@ export default function PaymentPage() {
       const body: Record<string, string> = { channel }
       if (channel === 'mpesa') body.phone = phone
       if (channel === 'card')  body.email = email
+      if (channel === 'card')  body.email = email
       const res  = await fetch(`/api/pay/${token}/charge`, {
         method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
       })
