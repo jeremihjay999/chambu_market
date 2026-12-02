@@ -224,6 +224,8 @@ export default function PaymentPage() {
       }
 
       if (channel === 'mpesa') {
+        // pay_offline is Paystack's status for a pending STK push — the push
+        // has been sent to the customer's phone, they just need to enter their PIN.
         setCharge({
           phase:       'stk_sent',
           reference:   json.reference,

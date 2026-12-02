@@ -275,27 +275,32 @@ export function verifyWebhookSignature(
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
 /**
- * Normalise a Kenyan phone number to international format without the leading +.
- * Accepts all common formats and always returns 12 digits: 254XXXXXXXXX
+ * Normalise a Kenyan phone number to the format Paystack requires: +254XXXXXXXXX
+ *
+ * Paystack Kenya M-PESA requires the + prefix. Without it, the API returns
+ * "Invalid phone number format" even though the digits are correct.
  *
  * Examples:
- *   "722000000"    → "254722000000"  (9-digit local part, no prefix)
- *   "0722000000"   → "254722000000"  (local format with leading 0)
- *   "254722000000" → "254722000000"  (already international)
- *   "+254722000000"→ "254722000000"  (with leading +)
+ *   "722000000"     → "+254722000000"  (9-digit local part)
+ *   "0722000000"    → "+254722000000"  (local format with leading 0)
+ *   "254722000000"  → "+254722000000"  (international without +)
+ *   "+254722000000" → "+254722000000"  (already correct)
  */
 export function normaliseKenyanPhone(phone: string): string {
   const digits = phone.replace(/\D/g, '')
-  // Already full international format
-  if (digits.startsWith('254') && digits.length === 12) return digits
-  // Has country code but wrong length — strip and re-add
-  if (digits.startsWith('254')) return '254' + digits.slice(3)
-  // Local format with leading 0
-  if (digits.startsWith('0')) return '254' + digits.slice(1)
-  // 9-digit local part (7XX or 1XX)
-  if (digits.length === 9) return '254' + digits
-  // Fallback — prepend 254 and hope for the best
-  return '254' + digits
+  let base: string
+  if (digits.startsWith('254') && digits.length === 12) {
+    base = digits
+  } else if (digits.startsWith('254')) {
+    base = '254' + digits.slice(3)
+  } else if (digits.startsWith('0')) {
+    base = '254' + digits.slice(1)
+  } else if (digits.length === 9) {
+    base = '254' + digits
+  } else {
+    base = '254' + digits
+  }
+  return '+' + base
 }
 
 /**

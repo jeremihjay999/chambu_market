@@ -138,7 +138,7 @@ export async function POST(request: NextRequest, { params }: Ctx) {
       })
 
       return NextResponse.json({
-        status:      result.data.status,     // 'pay_offline' for M-PESA STK
+        status:      result.data.status,
         reference:   result.data.reference,
         displayText: result.data.display_text || 'Check your phone for the M-PESA prompt and enter your PIN.',
       })
