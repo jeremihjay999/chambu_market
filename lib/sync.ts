@@ -1,6 +1,8 @@
 import {
   getPendingSales,
   removePendingSale,
+  markPendingSaleBranchRejected,
+  addConflict,
   updateSyncTime,
   isOnline,
 } from './indexeddb'
@@ -9,30 +11,37 @@ import {
 let syncing = false
 let autoSyncInitialised = false
 
-export async function syncPendingSales(onProgress?: (synced: number, total: number) => void): Promise<{ synced: number; failed: number }> {
+export async function syncPendingSales(onProgress?: (synced: number, total: number) => void): Promise<{ synced: number; failed: number; needsReview: number }> {
   if (!isOnline()) {
     console.log('[sync] Offline - cannot sync')
-    return { synced: 0, failed: 0 }
+    return { synced: 0, failed: 0, needsReview: 0 }
   }
 
   if (syncing) {
     console.log('[sync] Sync already in progress, skipping')
-    return { synced: 0, failed: 0 }
+    return { synced: 0, failed: 0, needsReview: 0 }
   }
 
   syncing = true
   let syncedCount = 0
   let failedCount = 0
+  let needsReviewCount = 0
 
   try {
-    const pendingSales = await getPendingSales()
+    const allPending = await getPendingSales()
 
-    if (pendingSales.length === 0) {
+    // Sales flagged for manual review are kept but NOT retried — the server
+    // rejected them for a reason that will not change (branch deactivated, etc).
+    // Retrying would loop forever; silently dropping them is worse.
+    const pendingSales = allPending.filter((s: any) => !s.branchRejected)
+    needsReviewCount = allPending.length - pendingSales.length
+
+    if (pendingSales.length === 0 && needsReviewCount === 0) {
       console.log('[sync] No pending sales to sync')
-      return { synced: 0, failed: 0 }
+      return { synced: 0, failed: 0, needsReview: 0 }
     }
 
-    console.log(`[sync] Syncing ${pendingSales.length} pending sale(s)...`)
+    console.log(`[sync] Syncing ${pendingSales.length} pending sale(s)... (needs review: ${needsReviewCount})`)
 
     for (const sale of pendingSales) {
       try {
@@ -53,9 +62,26 @@ export async function syncPendingSales(onProgress?: (synced: number, total: numb
           onProgress?.(syncedCount, pendingSales.length)
         } else {
           const errBody = await response.json().catch(() => ({}))
-          console.error(`[sync] Server rejected sale ${id} (${response.status}):`, errBody?.error || response.statusText)
-          failedCount++
-          // Leave in queue — will retry on next sync
+          const errorMessage = errBody?.error || response.statusText
+
+          // Business rejection (400): the branch this sale was taken under is
+          // no longer valid (or the payload was rejected for another permanent
+          // reason). Never re-attribut silently — flag for manual review.
+          if (response.status === 400) {
+            await markPendingSaleBranchRejected(id, errorMessage)
+            await addConflict('sale', saleData, {
+              error: errorMessage,
+              branchId: saleData.branchId || null,
+              queuedAt: createdAt,
+              reason: 'offline_sale_branch_rejected',
+            })
+            needsReviewCount++
+            console.error(`[sync] Sale ${id} needs manual review (400):`, errorMessage)
+          } else {
+            console.error(`[sync] Server rejected sale ${id} (${response.status}):`, errorMessage)
+            failedCount++
+            // Leave in queue — will retry on next sync
+          }
         }
       } catch (error) {
         console.error(`[sync] Network error syncing sale:`, error)
@@ -64,11 +90,11 @@ export async function syncPendingSales(onProgress?: (synced: number, total: numb
     }
 
     await updateSyncTime()
-    console.log(`[sync] Done — ${syncedCount} synced, ${failedCount} failed`)
-    return { synced: syncedCount, failed: failedCount }
+    console.log(`[sync] Done — ${syncedCount} synced, ${failedCount} failed, ${needsReviewCount} need review`)
+    return { synced: syncedCount, failed: failedCount, needsReview: needsReviewCount }
   } catch (error) {
     console.error('[sync] Sync error:', error)
-    return { synced: syncedCount, failed: failedCount }
+    return { synced: syncedCount, failed: failedCount, needsReview: needsReviewCount }
   } finally {
     syncing = false
   }
@@ -83,11 +109,19 @@ export function initAutoSync() {
   // Sync when the browser detects network restoration
   window.addEventListener('online', async () => {
     console.log('[sync] Back online — syncing pending sales...')
-    const { synced, failed } = await syncPendingSales()
+    const { synced, failed, needsReview } = await syncPendingSales()
     if (synced > 0) {
       // Dynamically import toast so this utility stays framework-agnostic
       import('sonner').then(({ toast }) => {
         toast.success(`${synced} offline sale${synced > 1 ? 's' : ''} synced successfully`)
+      })
+    }
+    if (needsReview > 0) {
+      import('sonner').then(({ toast }) => {
+        toast.error(
+          `${needsReview} offline sale${needsReview > 1 ? 's' : ''} could not be synced — the branch it was taken under is no longer available. Review under Settings → Conflicts.`,
+          { duration: 10000 }
+        )
       })
     }
     if (failed > 0) {

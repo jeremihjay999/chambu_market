@@ -1,6 +1,7 @@
 'use client'
 
 import { useState, useEffect } from 'react'
+import { useBranchStore } from '@/lib/branch-store'
 import { Button } from '@/components/ui/button'
 import {
   Dialog,
@@ -132,13 +133,10 @@ export function StockCountModal({ open, onOpenChange, onSuccess }: StockCountMod
       const data = await res.json()
       const activeBranches: Branch[] = data.branches || []
       setBranches(activeBranches)
-      // Pre-select from cookie, fall back to first branch
-      const cookieBranchId = document.cookie
-        .split('; ')
-        .find(row => row.startsWith('selected_branch='))
-        ?.split('=')[1]
-      const matched = cookieBranchId && activeBranches.find(b => b._id === cookieBranchId)
-      const preselected = matched ? cookieBranchId : activeBranches[0]?._id || ''
+      // Pre-select from the branch store (single client truth), fall back to first branch
+      const storeBranchId = useBranchStore.getState().currentBranchId
+      const matched = storeBranchId && activeBranches.find(b => b._id === storeBranchId)
+      const preselected = matched ? storeBranchId : activeBranches[0]?._id || ''
       setSelectedBranchId(preselected)
       // Fetch products once branch is known
       fetchProducts(preselected)

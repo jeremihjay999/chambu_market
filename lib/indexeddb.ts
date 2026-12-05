@@ -228,6 +228,22 @@ export async function removePendingSale(id: string) {
   await database.delete('pending_sales', id)
 }
 
+// Mark a queued sale as requiring manual review (e.g. the server rejected it
+// because the branch became inactive between queue time and sync time).
+// The sale is kept in the queue so it is never silently discarded — a cashier
+// must review and re-attribute it, or delete it explicitly.
+export async function markPendingSaleBranchRejected(id: string, errorMessage: string) {
+  const database = await initDB()
+  const sale = await database.get('pending_sales', id)
+  if (!sale) return
+  await database.put('pending_sales', {
+    ...sale,
+    branchRejected: true,
+    branchRejectedError: errorMessage,
+    branchRejectedAt: Date.now(),
+  })
+}
+
 export async function clearPendingSales() {
   const database = await initDB()
   await database.clear('pending_sales')

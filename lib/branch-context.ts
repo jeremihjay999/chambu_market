@@ -49,8 +49,16 @@ export async function getBranchContext(request: NextRequest): Promise<string | n
         status: 'active',
       })
       if (branch) return cookieBranch
-      // Cookie branch is deleted or inactive - clear cookie and fall through
+      // Cookie branch is deleted or inactive — flag the silent fallback so the
+      // client can tell the user (branch_fallback marker, 60s), clear, fall through
       clearBranchCookie()
+      try {
+        cookieStore.set('branch_fallback', '1', {
+          httpOnly: false,
+          sameSite: 'lax',
+          maxAge: 60,
+        })
+      } catch {}
     }
 
     // 3. Fall back to default branch (last resort)

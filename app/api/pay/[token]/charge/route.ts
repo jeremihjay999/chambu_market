@@ -82,7 +82,7 @@ export async function POST(request: NextRequest, { params }: Ctx) {
       email:             paystackEmail,
     })
 
-    // ── Card: use Initialize Transaction (returns access_code for Paystack Inline)
+    // ── Card: use Initialize Transaction (returns authorization_url for redirect)
     if (channel === 'card') {
       const appUrl = process.env.NEXT_PUBLIC_APP_URL
         || `https://${process.env.NEXT_PUBLIC_APP_DOMAIN || 'pos.chambudigital.co.ke'}`
@@ -103,10 +103,10 @@ export async function POST(request: NextRequest, { params }: Ctx) {
       await PaymentTransaction.findByIdAndUpdate(txRecord._id, { status: 'pending', updatedAt: new Date() })
 
       return NextResponse.json({
-        status:    'pending',
-        channel:   'card',
-        reference: result.data.reference,
-        accessCode: result.data.access_code,
+        status:           'pending',
+        channel:          'card',
+        reference:        result.data.reference,
+        authorizationUrl: result.data.authorization_url,
       })
     }
 

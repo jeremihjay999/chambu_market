@@ -1,7 +1,7 @@
 'use client'
 
 import { useState } from 'react'
-import { Check, Building2 } from 'lucide-react'
+import { Check, Building2, WifiOff } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import {
   DropdownMenu,
@@ -14,6 +14,7 @@ import {
 import { cn } from '@/lib/utils'
 import { toast } from 'sonner'
 import type { Branch } from '@/hooks/use-auth'
+import { useBranchStore } from '@/lib/branch-store'
 
 interface BranchSelectorProps {
   branches: Branch[]
@@ -24,10 +25,33 @@ interface BranchSelectorProps {
 
 export function BranchSelector({ branches, selectedBranch, isBranchManager, managerOfBranches }: BranchSelectorProps) {
   const [isChanging, setIsChanging] = useState(false)
-  const [currentBranch, setCurrentBranch] = useState(selectedBranch)
+  const setCurrentBranch = useBranchStore(s => s.setCurrentBranch)
+  const storeBranchId = useBranchStore(s => s.currentBranchId)
+
+  // The store is the truth once hydrated; the prop (JWT-derived) bootstraps it.
+  const currentBranchId = storeBranchId || selectedBranch?._id || null
+  const currentBranch = branches.find(b => b._id === currentBranchId) || selectedBranch
 
   async function handleBranchSelect(branch: Branch) {
-    if (currentBranch?._id === branch._id) return
+    if (currentBranchId === branch._id) return
+
+    // Switching branches is a server-validated operation — no network, no switch.
+    if (typeof navigator !== 'undefined' && !navigator.onLine) {
+      toast.error('Cannot switch branches while offline')
+      return
+    }
+
+    // A cart built under the current branch's stock must not survive the switch.
+    try {
+      const activeCart = sessionStorage.getItem('activeCart')
+      const cartItems = activeCart ? JSON.parse(activeCart) : []
+      if (Array.isArray(cartItems) && cartItems.length > 0) {
+        const ok = confirm(
+          'Switching branch will clear the current cart (it was built under the other branch\'s stock). Continue?'
+        )
+        if (!ok) return
+      }
+    } catch {}
 
     setIsChanging(true)
     try {
@@ -38,15 +62,17 @@ export function BranchSelector({ branches, selectedBranch, isBranchManager, mana
       })
 
       if (response.ok) {
-        setCurrentBranch(branch)
+        // Server validated + updated JWT/cookie. Now the store follows.
+        setCurrentBranch(branch._id)
         toast.success(`Switched to ${branch.name}`)
-        
+
         // Reload to update data for new branch context
         setTimeout(() => {
           window.location.reload()
         }, 500)
       } else {
-        toast.error('Failed to switch branch')
+        const d = await response.json().catch(() => ({}))
+        toast.error(d.error || 'Failed to switch branch')
       }
     } catch (error) {
       console.error('Failed to select branch:', error)
@@ -61,13 +87,15 @@ export function BranchSelector({ branches, selectedBranch, isBranchManager, mana
   // For branch managers, filter to only show branches they manage
   let displayBranches = branches
   if (isBranchManager && managerOfBranches && managerOfBranches.length > 0) {
-    displayBranches = branches.filter(b => 
+    displayBranches = branches.filter(b =>
       managerOfBranches.some(mid => mid === b._id || mid.toString() === b._id.toString())
     )
   }
 
   const activeBranches = displayBranches.filter(b => b.status === 'active')
   if (activeBranches.length === 0) return null
+
+  const offline = typeof navigator !== 'undefined' && !navigator.onLine
 
   return (
     <div className="mb-4">
@@ -77,8 +105,11 @@ export function BranchSelector({ branches, selectedBranch, isBranchManager, mana
             variant="ghost"
             className="w-full justify-start bg-[hsl(var(--sidebar-accent))] text-[hsl(var(--sidebar-accent-foreground))] hover:bg-[hsl(var(--sidebar-accent))]/80 hover:text-[hsl(var(--sidebar-accent-foreground))]"
             disabled={isChanging}
+            title={offline ? 'Branch switching requires a connection' : currentBranch?.name}
           >
-            <Building2 size={16} className="mr-2" />
+            {offline
+              ? <WifiOff size={16} className="mr-2 shrink-0" />
+              : <Building2 size={16} className="mr-2 shrink-0" />}
             <span className="truncate flex-1 text-left">
               {currentBranch?.name || 'Select Branch'}
             </span>
@@ -93,18 +124,23 @@ export function BranchSelector({ branches, selectedBranch, isBranchManager, mana
               onClick={() => handleBranchSelect(branch)}
               className={cn(
                 'flex items-center justify-between cursor-pointer',
-                currentBranch?._id === branch._id && 'bg-accent'
+                currentBranchId === branch._id && 'bg-accent'
               )}
             >
               <div className="flex flex-col">
                 <span className="font-medium">{branch.name}</span>
                 <span className="text-xs text-muted-foreground">{branch.code}</span>
               </div>
-              {currentBranch?._id === branch._id && (
+              {currentBranchId === branch._id && (
                 <Check size={16} className="text-primary" />
               )}
             </DropdownMenuItem>
           ))}
+          {offline && (
+            <div className="px-2 py-1.5 text-[11px] text-muted-foreground">
+              Reconnect to switch branches
+            </div>
+          )}
         </DropdownMenuContent>
       </DropdownMenu>
     </div>

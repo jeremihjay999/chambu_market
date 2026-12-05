@@ -132,6 +132,9 @@ function PharmacyPOSContent() {
   // User info
   const [userInfo, setUserInfo] = useState<{ shopName: string; name: string } | null>(null)
   const [shopSettings, setShopSettings] = useState<any>(null)
+  // Branch this terminal's sales are attributed to (from /api/auth/me — staff
+  // JWT branch or owner's selected branch). Sent with every sale.
+  const [saleBranchId, setSaleBranchId] = useState<string | null>(null)
 
   // ── Init ──────────────────────────────────────────────────────────────────
   useEffect(() => {
@@ -140,6 +143,14 @@ function PharmacyPOSContent() {
     loadHeld()
     searchRef.current?.focus()
   }, [])
+
+  // Mirror the cart so the branch selector can warn before a mid-sale switch
+  // (branch switch clears carts built under the other branch's stock).
+  useEffect(() => {
+    try {
+      sessionStorage.setItem('activeCart', JSON.stringify(cart))
+    } catch {}
+  }, [cart])
 
   useEffect(() => {
     let f = drugs
@@ -179,6 +190,10 @@ function PharmacyPOSContent() {
       if (meRes.ok) {
         const d = await meRes.json()
         setUserInfo({ shopName: d.user.shopName || 'Pharmacy', name: d.user.name || 'Cashier' })
+        // Branch for this terminal — staff JWT branch or owner's selected
+        // branch. Sent with every pharmacy sale so the server never guesses
+        // from the cookie.
+        if (d.user?.selectedBranch?._id) setSaleBranchId(d.user.selectedBranch._id)
       }
       if (settingsRes.ok) {
         const d = await settingsRes.json()
@@ -334,6 +349,9 @@ function PharmacyPOSContent() {
     setShowPayment(false)
 
     const saleData: any = {
+      // Explicit branch — validated server-side; keeps offline-queued sales
+      // attributed to the branch where they were taken.
+      ...(saleBranchId ? { branchId: saleBranchId } : {}),
       items: cart.map(i => ({
         productId: i.productId,
         productName: i.productName,

@@ -6,6 +6,7 @@
  */
 
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
+import { useBranchStore } from '@/lib/branch-store'
 import { useRouter } from 'next/navigation'
 
 // ── Types ──────────────────────────────────────────────────────────────────
@@ -96,7 +97,12 @@ export function useAuth() {
   
   // Logout mutation
   const logoutMutation = useMutation({
-    mutationFn: logout,
+    mutationFn: async () => {
+      // Clear the branch store BEFORE the API call so no branch/tenant state
+      // survives on a shared terminal, even if the request fails.
+      try { useBranchStore.getState().clear() } catch {}
+      await logout()
+    },
     onSuccess: () => {
       // Clear all queries
       queryClient.clear()

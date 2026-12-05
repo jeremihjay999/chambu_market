@@ -2,6 +2,13 @@
 
 import { useState, useEffect } from 'react'
 import { useRouter } from 'next/navigation'
+import {
+  AdminButton,
+  Card,
+  EmptyState,
+  LoadingRows,
+  PageHeader,
+} from '@/components/admin/ui'
 
 interface Cluster {
   _id: string
@@ -242,21 +249,20 @@ export default function ClustersPage() {
 
   return (
     <div>
-      <div className="flex items-center justify-between mb-6">
-        <h1 className="text-xl font-bold text-gray-900">Clusters</h1>
-        <button
-          onClick={() => setShowForm(v => !v)}
-          className="bg-green-600 hover:bg-green-700 text-white text-sm font-medium px-4 py-2 rounded-lg"
-        >
+      <PageHeader
+        title="Clusters"
+        description={`${clusters.length} cluster${clusters.length === 1 ? '' : 's'} configured`}
+      >
+        <AdminButton onClick={() => setShowForm(v => !v)}>
           + Add Cluster
-        </button>
-      </div>
+        </AdminButton>
+      </PageHeader>
 
       {/* Add cluster form */}
       {showForm && (
         <form onSubmit={handleAdd} className="bg-white border border-gray-200 rounded-xl p-6 space-y-4 mb-6">
           <h3 className="font-semibold text-gray-900">New Cluster</h3>
-          <div className="grid grid-cols-2 gap-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
               <label className="block text-sm font-medium text-gray-700 mb-1">Name</label>
               <input
@@ -304,14 +310,17 @@ export default function ClustersPage() {
 
       {/* Cluster list */}
       {loading ? (
-        <p className="text-sm text-gray-500">Loading…</p>
+        <LoadingRows rows={3} />
       ) : clusters.length === 0 ? (
-        <div className="text-center py-16 text-gray-500">
-          <p className="mb-2">No clusters yet.</p>
-          <p className="text-sm">Add a cluster to start onboarding tenants.</p>
-        </div>
+        <EmptyState
+          title="No clusters yet"
+          description="Add a cluster to start onboarding tenants."
+          action={
+            <AdminButton onClick={() => setShowForm(true)}>+ Add Cluster</AdminButton>
+          }
+        />
       ) : (
-        <div className="bg-white rounded-xl border border-gray-200 overflow-hidden divide-y divide-gray-100">
+        <Card className="divide-y divide-gray-100 overflow-hidden">
           {clusters.map(c => {
             const full = c.tenantCount >= c.maxTenants
             const pct  = Math.min(100, Math.round((c.tenantCount / c.maxTenants) * 100))
@@ -321,7 +330,7 @@ export default function ClustersPage() {
               <div key={c._id}>
                 {/* Cluster row */}
                 <div
-                  className="grid grid-cols-[1fr_200px_120px] items-center px-4 py-3 hover:bg-gray-50 cursor-pointer select-none"
+                  className="flex flex-col gap-3 px-4 py-4 hover:bg-gray-50 cursor-pointer select-none sm:grid sm:grid-cols-[1fr_200px_120px] sm:items-center sm:py-3"
                   onClick={() => toggleExpand(c._id)}
                 >
                   <div className="flex items-center gap-2">
@@ -467,6 +476,7 @@ export default function ClustersPage() {
                             <p className="text-sm text-gray-400 py-2">No tenants assigned to this cluster yet.</p>
                           ) : (
                             <div className="bg-white border border-gray-200 rounded-lg overflow-hidden">
+                              <div className="overflow-x-auto">
                               <table className="w-full text-sm">
                                 <thead className="bg-gray-50 border-b border-gray-100">
                                   <tr>
@@ -503,6 +513,7 @@ export default function ClustersPage() {
                                   ))}
                                 </tbody>
                               </table>
+                              </div>
                             </div>
                           )}
 
@@ -550,7 +561,7 @@ export default function ClustersPage() {
               </div>
             )
           })}
-        </div>
+        </Card>
       )}
     </div>
   )

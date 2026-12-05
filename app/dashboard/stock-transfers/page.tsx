@@ -1,6 +1,7 @@
 'use client'
 
 import { useState, useEffect } from 'react'
+import { branchFetch } from '@/lib/branch-fetch'
 import { Package, Clock, CheckCircle, XCircle, ArrowRight, Filter } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
@@ -49,6 +50,46 @@ export default function StockTransfersPage() {
     fetchTransfers()
   }, [activeTab])
 
+  // ── Live refresh ────────────────────────────────────────────────────────────
+  // Keep the queue fresh only while someone can actually see the page:
+  //  - refetch instantly when the tab becomes visible again
+  //  - poll every 60s while visible
+  //  - stop entirely while hidden (no wasted requests on Hobby)
+  useEffect(() => {
+    let interval: ReturnType<typeof setInterval> | null = null
+
+    function start() {
+      interval = setInterval(fetchTransfers, 60000)
+    }
+
+    function stop() {
+      if (interval) {
+        clearInterval(interval)
+        interval = null
+      }
+    }
+
+    function handleVisibilityChange() {
+      if (document.visibilityState === 'visible') {
+        fetchTransfers() // instant catch-up on return
+        stop()
+        start()
+      } else {
+        stop()
+      }
+    }
+
+    if (document.visibilityState === 'visible') start()
+    document.addEventListener('visibilitychange', handleVisibilityChange)
+
+    return () => {
+      stop()
+      document.removeEventListener('visibilitychange', handleVisibilityChange)
+    }
+    // fetchTransfers closes over activeTab; re-subscribe when the tab changes
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeTab])
+
   async function fetchPermissions() {
     try {
       const response = await fetch('/api/auth/me')
@@ -76,7 +117,7 @@ export default function StockTransfersPage() {
 
       if (params.toString()) url += `?${params.toString()}`
 
-      const response = await fetch(url)
+      const response = await branchFetch(url)
       if (response.ok) {
         const data = await response.json()
         setTransfers(data.transfers || [])

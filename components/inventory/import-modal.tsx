@@ -1,6 +1,7 @@
 'use client'
 
 import { useState, useRef, useEffect } from 'react'
+import { useBranchStore } from '@/lib/branch-store'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -74,12 +75,9 @@ export function ImportModal({ open, onOpenChange, onSuccess }: ImportModalProps)
           if (!data) return
           const activeBranches = data.branches || []
           setBranches(activeBranches)
-          const cookieBranchId = document.cookie
-            .split('; ')
-            .find(row => row.startsWith('selected_branch='))
-            ?.split('=')[1]
-          const matched = cookieBranchId && activeBranches.find((b: any) => b._id === cookieBranchId)
-          setSelectedBranchId(matched ? cookieBranchId : activeBranches[0]?._id || '')
+          const storeBranchId = useBranchStore.getState().currentBranchId
+          const matched = storeBranchId && activeBranches.find((b: any) => b._id === storeBranchId)
+          setSelectedBranchId(matched ? storeBranchId : activeBranches[0]?._id || '')
         })
         .catch(() => {})
     } else {

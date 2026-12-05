@@ -1,6 +1,7 @@
 'use client'
 
 import { useState, useEffect } from 'react'
+import { useBranchStore } from '@/lib/branch-store'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -86,13 +87,10 @@ export function CreateProductTransferModal({ isOpen, onClose, onSuccess }: Creat
         const data = await response.json()
         const activeBranches: Branch[] = data.branches || []
         setBranches(activeBranches)
-        // Pre-select source branch from cookie
-        const cookieBranchId = document.cookie
-          .split('; ')
-          .find(row => row.startsWith('selected_branch='))
-          ?.split('=')[1]
-        const matched = cookieBranchId && activeBranches.find(b => b._id === cookieBranchId)
-        setFromBranchId(matched ? cookieBranchId : activeBranches[0]?._id || '')
+        // Pre-select source branch from the branch store (single client truth)
+        const storeBranchId = useBranchStore.getState().currentBranchId
+        const matched = storeBranchId && activeBranches.find(b => b._id === storeBranchId)
+        setFromBranchId(matched ? storeBranchId : activeBranches[0]?._id || '')
       }
     } catch (error) {
       console.error('Failed to fetch branches:', error)

@@ -158,7 +158,55 @@ export async function POST(request: NextRequest) {
     const { models, conn } = await getTenantDB(request)
     const data = await request.json()
     const ownerId = payload.type === 'staff' && payload.adminId ? payload.adminId : payload.userId
-    const branchContext = await getBranchContext(request)
+
+    // ── BRANCH RESOLUTION ──────────────────────────────────────────────────────
+    // The branch for this sale. Explicit body.branchId wins — it was captured by
+    // the client at cart-submission time, so it is immune to mid-sale cookie
+    // changes and to the branch being different when an offline queued sale
+    // finally syncs. Validated against the tenant's active branches. When
+    // absent (legacy held orders / older clients) we fall back to the ambient
+    // cookie context, preserving the previous behavior.
+    let branchContext: string | null
+    const bodyBranchId = typeof data.branchId === 'string' && data.branchId.trim()
+      ? data.branchId.trim()
+      : (data.branchId ? String(data.branchId) : undefined)
+
+    if (bodyBranchId) {
+      let bodyBranch: any = null
+      try {
+        bodyBranch = await models.Branch.findOne({
+          _id: new Types.ObjectId(bodyBranchId),
+          userId: ownerId,
+          status: 'active',
+        }).lean()
+      } catch {
+        bodyBranch = null
+      }
+
+      if (!bodyBranch) {
+        return NextResponse.json({
+          error: 'The branch this sale was started under is no longer available. Switch to an active branch and rebuild the cart.',
+        }, { status: 400 })
+      }
+
+      // Staff may only record sales for their own branch (or a managed branch)
+      if (payload.type === 'staff' && payload.branchId) {
+        const managesIt =
+          (payload as any).isBranchManager &&
+          ((payload as any).managerOfBranches || []).some(
+            (bid: string) => String(bid) === bodyBranchId
+          )
+        if (String(payload.branchId) !== bodyBranchId && !managesIt) {
+          return NextResponse.json({
+            error: 'You can only record sales for your own branch.',
+          }, { status: 403 })
+        }
+      }
+
+      branchContext = String(bodyBranch._id)
+    } else {
+      branchContext = await getBranchContext(request)
+    }
 
     // Generate unique order number FIRST (needed for ledger entries)
     const orderNumber = generateOrderNumber()
@@ -311,6 +359,38 @@ export async function POST(request: NextRequest) {
       paymentStatus = totalPaid > 0 ? 'partial' : 'unpaid'
     }
 
+    // ── PRE-VALIDATE BRANCH INVENTORY ────────────────────────────────────────
+    // Every item must exist in the deduction branch's inventory BEFORE we touch
+    // anything (customers included). Previously a missing ProductInventory
+    // record was skipped silently — the sale completed and stock was deducted
+    // NOWHERE (phantom stock). This is also the guard for "cart built at
+    // Branch A, cookie now says Branch B": fail loudly instead of recording a
+    // wrong-branch sale.
+    if (branchContext) {
+      const itemProductIds = (data.items || [])
+        .filter((i: any) => i.productId)
+        .map((i: any) => new Types.ObjectId(i.productId))
+      if (itemProductIds.length > 0) {
+        const invDocs = await models.ProductInventory.find({
+          userId: ownerId,
+          branchId: branchContext,
+          productId: { $in: itemProductIds },
+        }).select('productId').lean()
+        const covered = new Set(invDocs.map((d: any) => d.productId.toString()))
+        const missing = (data.items || []).filter(
+          (i: any) => i.productId && !covered.has(String(i.productId))
+        )
+        if (missing.length > 0) {
+          const names = missing
+            .map((m: any) => m.productName || String(m.productId))
+            .join(', ')
+          return NextResponse.json({
+            error: `This sale cannot be recorded under the selected branch — not stocked there: ${names}. The branch may have changed since the cart was built; please rebuild the cart.`,
+          }, { status: 400 })
+        }
+      }
+    }
+
     // ── SMART DEBT OFFSET: Apply overpayment to existing customer debt ────────
     if (totalPaid > saleTotal && data.customerId) {
       const overpayment = totalPaid - saleTotal
@@ -381,7 +461,8 @@ export async function POST(request: NextRequest) {
             inventory.lastUpdated  = new Date()
             await inventory.save()
           } else {
-            console.warn(`[sales] No ProductInventory found for product ${productObjId} in branch ${branchContext}`)
+            // Should be unreachable — pre-validation above guarantees coverage.
+            console.error(`[sales] No ProductInventory found for product ${productObjId} in branch ${branchContext} (pre-validation missed it)`)
             continue
           }
 

@@ -1,6 +1,7 @@
 'use client'
 
 import { useState, useEffect } from 'react'
+import { useBranchStore } from '@/lib/branch-store'
 import { Button } from '@/components/ui/button'
 import {
   Dialog,
@@ -171,14 +172,11 @@ export function StockInModal({ open, onOpenChange, onSuccess }: StockInModalProp
         const activeBranches: Branch[] = d.branches || []
         setBranches(activeBranches)
 
-        // Pre-select: use the cookie value if present and valid, otherwise first branch
-        const cookieBranchId = document.cookie
-          .split('; ')
-          .find(row => row.startsWith('selected_branch='))
-          ?.split('=')[1]
+        // Pre-select: the branch store's current branch if valid, otherwise first branch
+        const storeBranchId = useBranchStore.getState().currentBranchId
 
-        const matchedCookie = cookieBranchId && activeBranches.find(b => b._id === cookieBranchId)
-        setSelectedBranchId(matchedCookie ? cookieBranchId : activeBranches[0]?._id || '')
+        const matchedStore = storeBranchId && activeBranches.find(b => b._id === storeBranchId)
+        setSelectedBranchId(matchedStore ? storeBranchId : activeBranches[0]?._id || '')
       }
     } catch (error) {
       toast.error('Failed to load data')

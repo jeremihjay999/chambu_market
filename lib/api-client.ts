@@ -3,6 +3,7 @@
  */
 
 import { isOnline, parseNetworkError, type NetworkError } from './network'
+import { useBranchStore } from './branch-store'
 
 export interface ApiResponse<T = any> {
   success: boolean
@@ -19,6 +20,45 @@ export interface ApiClientOptions extends RequestInit {
   retries?: number
   /** Delay between retries in ms (default: 1000) */
   retryDelay?: number
+}
+
+// ── Branch context ─────────────────────────────────────────────────────────
+// Every request through this client carries the branch store's current branch
+// as X-Branch-Context. The server validates it and honours it BEFORE the
+// cookie, so lists/reports always match the branch the user is in.
+function withBranchHeader(headers?: HeadersInit): HeadersInit | undefined {
+  try {
+    const branchId = useBranchStore.getState()?.currentBranchId
+    if (!branchId) return headers
+    const h = new Headers(headers || undefined)
+    h.set('X-Branch-Context', branchId)
+    return h
+  } catch {
+    return headers
+  }
+}
+
+// The server sets this when the cookie's branch was dead and it silently fell
+// back to the default branch. Show it once, then consume the marker.
+let branchFallbackToastShown = false
+function checkBranchFallbackMarker() {
+  if (branchFallbackToastShown) return
+  try {
+    const marker = document.cookie
+      .split('; ')
+      .find(r => r.startsWith('branch_fallback='))
+      ?.split('=')[1]
+    if (marker === '1') {
+      branchFallbackToastShown = true
+      document.cookie = 'branch_fallback=; Max-Age=0; path=/'
+      import('sonner').then(({ toast }) => {
+        toast.warning(
+          'Your previous branch is no longer active — you were moved to the default branch.',
+          { duration: 8000 }
+        )
+      })
+    }
+  } catch {}
 }
 
 /**
@@ -55,11 +95,15 @@ export async function apiFetch<T = any>(
 
       const response = await fetch(url, {
         ...fetchOptions,
+        headers: withBranchHeader(fetchOptions.headers),
         signal: controller.signal
       })
 
       clearTimeout(timeoutId)
       lastResponse = response
+
+      // Surface a silent server-side branch fallback, if any
+      checkBranchFallbackMarker()
 
       // Handle non-ok responses
       if (!response.ok) {

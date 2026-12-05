@@ -2,6 +2,7 @@
 
 import { useState, useEffect, useMemo } from 'react'
 import { useRouter, useSearchParams } from 'next/navigation'
+import { branchFetch } from '@/lib/branch-fetch'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
@@ -280,7 +281,7 @@ function RestockingPageContent() {
   async function fetchLowStock() {
     setLoading(true)
     try {
-      const response = await fetch('/api/restocking/low-stock?modules=retail')
+      const response = await branchFetch('/api/restocking/low-stock?modules=retail')
       if (response.ok) {
         const data = await response.json()
         setLowStockData(data)

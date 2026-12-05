@@ -1,6 +1,7 @@
 'use client'
 
 import { useState, useEffect } from 'react'
+import { branchFetch } from '@/lib/branch-fetch'
 import { useRouter } from 'next/navigation'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -49,7 +50,7 @@ function PurchaseOrdersPageContent() {
   async function fetchPurchaseOrders() {
     setLoading(true)
     try {
-      const response = await fetch('/api/restocking/purchase-orders')
+      const response = await branchFetch('/api/restocking/purchase-orders')
       if (response.ok) {
         const data = await response.json()
         setPurchaseOrders(data.purchaseOrders)

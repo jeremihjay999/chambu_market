@@ -1,6 +1,7 @@
 'use client'
 
 import { useState, useEffect, useRef, useMemo } from 'react'
+import { useBranchStore } from '@/lib/branch-store'
 import { useRouter } from 'next/navigation'
 import {
   ArrowLeft, Plus, Trash2, Minus, Search, Send, Download, Save, Check,
@@ -182,21 +183,15 @@ function QuotationsNewContent() {
         setShopSettings(data.settings || {})
       }
 
-      // Branch pricing defaults
+      // Branch pricing defaults — from the branch store (single client truth)
       try {
-        const branchId = document.cookie
-          .split('; ')
-          .find(row => row.startsWith('selected_branch='))
-          ?.split('=')[1]
-        if (branchId) {
-          const res = await fetch(`/api/branches/${branchId}`)
-          if (res.ok) {
-            const data = await res.json()
-            const pricingType: 'retail' | 'wholesale' = data.branch?.pricingType ?? 'retail'
-            const allowModeToggle: boolean = data.branch?.allowModeToggle ?? true
-            setBranchPricingConfig({ pricingType, allowModeToggle })
-            setIsWholesaleMode(pricingType === 'wholesale')
-          }
+        const storeState = useBranchStore.getState()
+        const branch = storeState.branches.find(b => b._id === storeState.currentBranchId)
+        if (branch) {
+          const pricingType: 'retail' | 'wholesale' = branch.pricingType ?? 'retail'
+          const allowModeToggle: boolean = branch.allowModeToggle ?? true
+          setBranchPricingConfig({ pricingType, allowModeToggle })
+          setIsWholesaleMode(pricingType === 'wholesale')
         }
       } catch {
         // ignore — retail default

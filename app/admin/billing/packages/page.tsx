@@ -2,6 +2,16 @@
 
 import { useState, useEffect } from 'react'
 import { useRouter } from 'next/navigation'
+import { Plus } from 'lucide-react'
+import {
+  AdminButton,
+  Badge,
+  Card,
+  EmptyState,
+  LoadingRows,
+  PageHeader,
+  StatusPill,
+} from '@/components/admin/ui'
 
 interface BillingPackage {
   _id: string
@@ -70,7 +80,7 @@ function PackageForm({
           className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
         />
       </div>
-      <div className="grid grid-cols-2 gap-4">
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
         <div>
           <label className="block text-sm font-medium text-gray-700 mb-1">Amount (KES) *</label>
           <input
@@ -144,113 +154,145 @@ export default function PackagesPage() {
     load()
   }
 
-  if (loading) return <p className="text-sm text-gray-500">Loading…</p>
+  if (loading) return <LoadingRows rows={4} />
 
   return (
     <div>
-      <div className="flex items-center justify-between mb-6">
-        <div>
-          <h1 className="text-xl font-bold text-gray-900">Packages</h1>
-          <p className="text-sm text-gray-500 mt-0.5">Define subscription packages and their pricing.</p>
-        </div>
+      <PageHeader
+        title="Packages"
+        description="Define subscription packages and their pricing."
+      >
         {!showForm && !editing && (
-          <button
-            onClick={() => setShowForm(true)}
-            className="bg-blue-600 hover:bg-blue-700 text-white text-sm font-medium px-4 py-2 rounded-lg"
-          >
-            + New Package
-          </button>
+          <AdminButton variant="blue" onClick={() => setShowForm(true)}>
+            <Plus size={16} />
+            New Package
+          </AdminButton>
         )}
-      </div>
+      </PageHeader>
 
       {/* Create form */}
       {showForm && (
-        <div className="bg-white border border-gray-200 rounded-xl p-6 mb-6">
+        <Card className="mb-6 p-4 sm:p-6">
           <h2 className="text-sm font-semibold text-gray-800 mb-4">New Package</h2>
           <PackageForm onSave={() => { setShowForm(false); load() }} onCancel={() => setShowForm(false)} />
-        </div>
+        </Card>
       )}
 
       {/* Edit form */}
       {editing && (
-        <div className="bg-white border border-blue-200 rounded-xl p-6 mb-6">
+        <Card className="mb-6 border-blue-200 p-4 sm:p-6">
           <h2 className="text-sm font-semibold text-gray-800 mb-4">Edit — {editing.name}</h2>
           <PackageForm
             initial={editing}
             onSave={() => { setEditing(null); load() }}
             onCancel={() => setEditing(null)}
           />
-        </div>
+        </Card>
       )}
 
       {/* Table */}
       {packages.length === 0 && !showForm ? (
-        <div className="text-center py-16">
-          <p className="text-gray-500 mb-3">No packages yet.</p>
-          <button onClick={() => setShowForm(true)} className="text-blue-600 text-sm font-medium hover:underline">
-            Create your first package →
-          </button>
-        </div>
+        <EmptyState
+          title="No packages yet"
+          action={
+            <AdminButton variant="blue" onClick={() => setShowForm(true)}>
+              Create your first package
+            </AdminButton>
+          }
+        />
       ) : (
-        <div className="bg-white rounded-xl border border-gray-200 overflow-hidden">
-          <table className="w-full text-sm">
-            <thead className="bg-gray-50 border-b border-gray-200">
-              <tr>
-                <th className="text-left px-4 py-3 font-medium text-gray-600">Name</th>
-                <th className="text-left px-4 py-3 font-medium text-gray-600">Amount</th>
-                <th className="text-left px-4 py-3 font-medium text-gray-600">Billing</th>
-                <th className="text-left px-4 py-3 font-medium text-gray-600">Status</th>
-                <th className="text-left px-4 py-3 font-medium text-gray-600">Created</th>
-                <th className="px-4 py-3" />
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-gray-100">
-              {packages.map(pkg => (
-                <tr key={pkg._id} className="hover:bg-gray-50">
-                  <td className="px-4 py-3">
-                    <p className="font-medium text-gray-900">{pkg.name}</p>
-                    {pkg.description && <p className="text-xs text-gray-400 mt-0.5">{pkg.description}</p>}
-                  </td>
-                  <td className="px-4 py-3 text-gray-800 font-medium">
-                    KES {pkg.amountKes.toLocaleString()}
-                  </td>
-                  <td className="px-4 py-3">
-                    <span className={`text-xs font-medium px-2 py-0.5 rounded-full ${
-                      pkg.billingType === 'monthly'
-                        ? 'bg-purple-100 text-purple-700'
-                        : 'bg-orange-100 text-orange-700'
-                    }`}>
-                      {pkg.billingType === 'monthly' ? 'Monthly' : 'One-time'}
-                    </span>
-                  </td>
-                  <td className="px-4 py-3">
+        <>
+          {/* Mobile: card list */}
+          <div className="space-y-3 md:hidden">
+            {packages.map(pkg => (
+              <Card key={pkg._id} className="p-4">
+                <div className="flex items-start justify-between gap-3">
+                  <div className="min-w-0">
+                    <p className="truncate font-medium text-gray-900">{pkg.name}</p>
+                    {pkg.description && (
+                      <p className="truncate text-xs text-gray-400">{pkg.description}</p>
+                    )}
+                  </div>
+                  <Badge tone={pkg.billingType === 'monthly' ? 'purple' : 'orange'}>
+                    {pkg.billingType === 'monthly' ? 'Monthly' : 'One-time'}
+                  </Badge>
+                </div>
+                <p className="mt-2 text-lg font-bold text-gray-800">
+                  KES {pkg.amountKes.toLocaleString()}
+                </p>
+                <div className="mt-3 flex items-center justify-between border-t border-gray-100 pt-3">
+                  <StatusPill active={pkg.isActive} onClick={() => toggleActive(pkg)} />
+                  <div className="flex gap-1">
                     <button
-                      onClick={() => toggleActive(pkg)}
-                      className={`text-xs font-medium px-2 py-1 rounded-full ${
-                        pkg.isActive ? 'bg-green-100 text-green-700' : 'bg-gray-100 text-gray-500'
-                      }`}
+                      onClick={() => { setEditing(pkg); setShowForm(false) }}
+                      className="rounded-lg px-2.5 py-1.5 text-xs font-medium text-blue-600 hover:bg-blue-50"
                     >
-                      {pkg.isActive ? 'Active' : 'Inactive'}
+                      Edit
                     </button>
-                  </td>
-                  <td className="px-4 py-3 text-gray-500">
-                    {new Date(pkg.createdAt).toLocaleDateString()}
-                  </td>
-                  <td className="px-4 py-3">
-                    <div className="flex gap-3 justify-end">
-                      <button onClick={() => { setEditing(pkg); setShowForm(false) }} className="text-xs text-blue-600 hover:underline">
-                        Edit
-                      </button>
-                      <button onClick={() => deletePkg(pkg)} className="text-xs text-red-500 hover:underline">
-                        Delete
-                      </button>
-                    </div>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+                    <button
+                      onClick={() => deletePkg(pkg)}
+                      className="rounded-lg px-2.5 py-1.5 text-xs font-medium text-red-500 hover:bg-red-50"
+                    >
+                      Delete
+                    </button>
+                  </div>
+                </div>
+              </Card>
+            ))}
+          </div>
+
+          {/* Desktop: table */}
+          <Card className="hidden overflow-hidden md:block">
+            <div className="overflow-x-auto">
+              <table className="w-full text-sm">
+                <thead className="bg-gray-50 border-b border-gray-200">
+                  <tr>
+                    <th className="text-left px-4 py-3 font-medium text-gray-600">Name</th>
+                    <th className="text-left px-4 py-3 font-medium text-gray-600">Amount</th>
+                    <th className="text-left px-4 py-3 font-medium text-gray-600">Billing</th>
+                    <th className="text-left px-4 py-3 font-medium text-gray-600">Status</th>
+                    <th className="text-left px-4 py-3 font-medium text-gray-600">Created</th>
+                    <th className="px-4 py-3" />
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-gray-100">
+                  {packages.map(pkg => (
+                    <tr key={pkg._id} className="hover:bg-gray-50">
+                      <td className="px-4 py-3">
+                        <p className="font-medium text-gray-900">{pkg.name}</p>
+                        {pkg.description && <p className="text-xs text-gray-400 mt-0.5">{pkg.description}</p>}
+                      </td>
+                      <td className="px-4 py-3 text-gray-800 font-medium">
+                        KES {pkg.amountKes.toLocaleString()}
+                      </td>
+                      <td className="px-4 py-3">
+                        <Badge tone={pkg.billingType === 'monthly' ? 'purple' : 'orange'}>
+                          {pkg.billingType === 'monthly' ? 'Monthly' : 'One-time'}
+                        </Badge>
+                      </td>
+                      <td className="px-4 py-3">
+                        <StatusPill active={pkg.isActive} onClick={() => toggleActive(pkg)} />
+                      </td>
+                      <td className="px-4 py-3 text-gray-500">
+                        {new Date(pkg.createdAt).toLocaleDateString()}
+                      </td>
+                      <td className="px-4 py-3">
+                        <div className="flex gap-1 justify-end">
+                          <button onClick={() => { setEditing(pkg); setShowForm(false) }} className="rounded-lg px-2.5 py-1.5 text-xs font-medium text-blue-600 hover:bg-blue-50">
+                            Edit
+                          </button>
+                          <button onClick={() => deletePkg(pkg)} className="rounded-lg px-2.5 py-1.5 text-xs font-medium text-red-500 hover:bg-red-50">
+                            Delete
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </Card>
+        </>
       )}
     </div>
   )

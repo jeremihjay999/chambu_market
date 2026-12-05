@@ -15,15 +15,6 @@ export function NotificationBell() {
   const [unreadCount, setUnreadCount] = useState(0)
   const [isOpen, setIsOpen] = useState(false)
 
-  useEffect(() => {
-    fetchUnreadCount()
-    
-    // Poll every 5 minutes for new notifications
-    const interval = setInterval(fetchUnreadCount, 300000)
-    
-    return () => clearInterval(interval)
-  }, [])
-
   async function fetchUnreadCount() {
     try {
       const response = await fetch('/api/notifications?unreadOnly=true&limit=100')
@@ -35,6 +26,45 @@ export function NotificationBell() {
       console.error('Failed to fetch notification count:', error)
     }
   }
+
+  useEffect(() => {
+    let interval: ReturnType<typeof setInterval> | null = null
+
+    function startPolling() {
+      // Poll every 60s while the tab is visible — someone can actually see the bell
+      interval = setInterval(fetchUnreadCount, 60000)
+    }
+
+    function stopPolling() {
+      // Tab hidden — nobody can see the badge, so don't waste requests
+      if (interval) {
+        clearInterval(interval)
+        interval = null
+      }
+    }
+
+    function handleVisibilityChange() {
+      if (document.visibilityState === 'visible') {
+        fetchUnreadCount() // instant catch-up on return
+        stopPolling()
+        startPolling()
+      } else {
+        stopPolling()
+      }
+    }
+
+    // Initial state
+    if (document.visibilityState === 'visible') {
+      fetchUnreadCount()
+      startPolling()
+    }
+    document.addEventListener('visibilitychange', handleVisibilityChange)
+
+    return () => {
+      stopPolling()
+      document.removeEventListener('visibilitychange', handleVisibilityChange)
+    }
+  }, [])
 
   function handleNotificationUpdate() {
     fetchUnreadCount()

@@ -20,7 +20,6 @@ type ChargeState =
   | { phase: 'loading' }
   | { phase: 'waiting'; reference: string }
   | { phase: 'polling'; reference: string }
-  | { phase: 'card_pending'; reference: string }
   | { phase: 'success' }
   | { phase: 'failed'; message: string }
 
@@ -127,7 +126,6 @@ export default function PaymentPage() {
       const body: Record<string, string> = { channel }
       if (channel === 'mpesa') body.phone = phone
       if (channel === 'card')  body.email = email
-      if (channel === 'card')  body.email = email
       const res  = await fetch(`/api/pay/${token}/charge`, {
         method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
       })
@@ -136,25 +134,12 @@ export default function PaymentPage() {
       if (channel === 'mpesa') {
         setCharge({ phase: 'waiting', reference: json.reference })
       } else {
-        setCharge({ phase: 'card_pending', reference: json.reference })
-        openPaystackInline(json.accessCode, json.reference)
+        // Card — redirect to Paystack's hosted checkout.
+        // Paystack sends the customer back to our callback_url (?ref=...) when done,
+        // which this page picks up on load and starts polling.
+        window.location.href = json.authorizationUrl
       }
     } catch { setCharge({ phase: 'failed', message: 'Network error. Please try again.' }) }
-  }
-
-  function openPaystackInline(accessCode: string, reference: string) {
-    const script  = document.createElement('script')
-    script.src    = 'https://js.paystack.co/v1/inline.js'
-    script.onload = () => {
-      const handler = (window as any).PaystackPop?.setup({
-        key: process.env.NEXT_PUBLIC_PAYSTACK_PUBLIC_KEY || '',
-        access_code: accessCode, ref: reference,
-        onSuccess: () => setCharge({ phase: 'polling', reference }),
-        onCancel:  () => setCharge({ phase: 'idle' }),
-      })
-      handler?.openIframe()
-    }
-    document.head.appendChild(script)
   }
 
   function canPay() {
@@ -372,23 +357,6 @@ export default function PaymentPage() {
           <div className="flex items-center gap-3 py-2">
             <Spinner size={16} />
             <p className="text-sm text-gray-500">Verifying payment…</p>
-          </div>
-        )}
-
-        {/* ── Card popup ────────────────────────────────────────────────────── */}
-        {charge.phase === 'card_pending' && (
-          <div className="space-y-3">
-            <div className="flex items-center gap-3">
-              <Spinner size={16} />
-              <p className="text-sm text-gray-500">Complete the card form…</p>
-            </div>
-            <button
-              type="button"
-              onClick={() => setCharge({ phase: 'idle' })}
-              className="text-xs text-gray-400 hover:text-gray-600 underline underline-offset-2"
-            >
-              Cancel
-            </button>
           </div>
         )}
 

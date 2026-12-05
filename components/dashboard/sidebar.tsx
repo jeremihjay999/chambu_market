@@ -8,9 +8,9 @@ import {
   LayoutDashboard, ShoppingCart, ClipboardList, Package,
   ArrowLeftRight, BarChart2, Receipt, Users, Truck,
   UserCog, Settings, BedDouble, Pill, UtensilsCrossed,
-  Repeat2, Building2, RefreshCcw, FileText, Smartphone,
+  Repeat2, Building2, RefreshCcw, FileText,
   FlaskConical, CalendarDays, CreditCard, Layers,
-  TrendingUp, ChefHat, Warehouse, ShoppingBag,
+  TrendingUp, ChefHat, Warehouse, ShoppingBag, AlertCircle,
 } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 import { cn } from '@/lib/utils'
@@ -20,9 +20,12 @@ import { BranchSelector } from '@/components/branch-selector'
 import { useAuth } from '@/hooks/use-auth'
 import { useTenantConfig } from '@/hooks/use-tenant-config'
 import { useSettings } from '@/hooks/use-settings'
+import { usePendingTransfers } from '@/hooks/use-pending-transfers'
+import { useBranchHydration } from '@/lib/branch-store'
 
 // ── Icon map: href → lucide icon ────────────────────────────────────────────
 const HREF_ICONS: Record<string, LucideIcon> = {
+  '/dashboard/subscription':         AlertCircle,
   '/dashboard':                      LayoutDashboard,
   '/dashboard/retail/sales':         ShoppingCart,
   '/dashboard/retail/orders':        ClipboardList,
@@ -37,7 +40,6 @@ const HREF_ICONS: Record<string, LucideIcon> = {
   '/dashboard/quotations':           FileText,
   '/dashboard/staff':                UserCog,
   '/dashboard/stock-transfers':      Repeat2,
-  '/dashboard/mobile-shops':         Smartphone,
   '/dashboard/settings':             Settings,
   '/dashboard/rental-services':      BedDouble,
   '/dashboard/rentals':              Building2,
@@ -102,6 +104,29 @@ export function Sidebar({ collapsed, onCollapsedChange }: SidebarProps) {
   const { logo, shopName } = useSettings()
 
   const userType = user?.type ?? null
+
+  // Single client-side source of branch truth — hydrated once per app load
+  // (JWT-derived via /api/auth/me). All pages read the branch from here,
+  // never from the selected_branch cookie mid-session.
+  useBranchHydration()
+
+  // Pending inter-branch transfers for the current branch — owners and staff
+  // with receive permission get a count badge on the Stock Transfers nav item.
+  // Visibility-aware: costs nothing while the tab is hidden.
+  const pendingTransfers = usePendingTransfers(
+    isAuthenticated &&
+      (userType === 'user' || permissions['core.stock-transfers.receive'] === true)
+  )
+
+  // Fetch pending subscription — owner only, used to show/hide the subscription nav item
+  const [hasPendingPayment, setHasPendingPayment] = useState(false)
+  useEffect(() => {
+    if (!isAuthenticated || userType !== 'user') return
+    fetch('/api/billing/my-subscription')
+      .then(r => r.ok ? r.json() : null)
+      .then(d => { if (d?.pending) setHasPendingPayment(true) })
+      .catch(() => {})
+  }, [isAuthenticated, userType])
   const allowedRoutes = user?.allowedRoutes ?? []
   const managerOfBranches = user?.managerOfBranches ?? []
   const branches = user?.branches ?? []
@@ -163,6 +188,8 @@ export function Sidebar({ collapsed, onCollapsedChange }: SidebarProps) {
   function renderNavItem(item: { label: string; href: string }) {
     const active  = isActive(item.href)
     const showDot = LIVE_HREFS.has(item.href) && active
+    const showPendingCount =
+      item.href === '/dashboard/stock-transfers' && pendingTransfers > 0
 
     if (collapsed) {
       return (
@@ -179,6 +206,11 @@ export function Sidebar({ collapsed, onCollapsedChange }: SidebarProps) {
           )}
         >
           <NavIcon href={item.href} size={18} />
+          {showPendingCount && (
+            <span className="absolute top-0.5 right-0.5 min-w-[16px] h-4 px-1 rounded-full bg-orange-500 text-white text-[10px] font-bold flex items-center justify-center">
+              {pendingTransfers > 9 ? '9+' : pendingTransfers}
+            </span>
+          )}
           {showDot && <span className="absolute top-1.5 right-1.5 w-1.5 h-1.5 bg-orange-400 rounded-full animate-pulse" />}
         </Link>
       )
@@ -200,6 +232,14 @@ export function Sidebar({ collapsed, onCollapsedChange }: SidebarProps) {
           <NavIcon href={item.href} size={16} />
           {item.label}
         </span>
+        {showPendingCount && (
+          <span
+            className="min-w-[20px] h-5 px-1.5 rounded-full bg-orange-500 text-white text-[11px] font-bold flex items-center justify-center"
+            title={`${pendingTransfers} transfer${pendingTransfers === 1 ? '' : 's'} awaiting receipt at your branch`}
+          >
+            {pendingTransfers > 9 ? '9+' : pendingTransfers}
+          </span>
+        )}
         {showDot && <span className="w-2 h-2 bg-orange-400 animate-pulse" />}
       </Link>
     )
@@ -433,6 +473,12 @@ export function Sidebar({ collapsed, onCollapsedChange }: SidebarProps) {
             null
           ) : (
             <>
+              {/* Subscription payment due — owner only, only when pending */}
+              {userType === 'user' && hasPendingPayment && renderNavItem({
+                label: 'Subscription',
+                href:  '/dashboard/subscription',
+              })}
+
               {STATIC_TOP.filter(canSeeStatic).map(renderNavItem)}
 
               <div className={cn('space-y-0.5 py-1', collapsed && 'flex flex-col items-center')}>

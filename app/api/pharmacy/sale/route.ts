@@ -18,9 +18,40 @@ export async function POST(request: NextRequest) {
     const data = await request.json()
     const ownerId = payload.type === 'staff' && payload.adminId ? payload.adminId : payload.userId
 
-    // Get or determine branchId
+    // ── Branch resolution & validation ─────────────────────────────────────
+    // Explicit body.branchId wins (validated: active, tenant-owned; staff must
+    // match their JWT branch). Falls back to the default branch when absent.
     let branchId = data.branchId
-    if (!branchId) {
+    if (branchId) {
+      let bodyBranch: any = null
+      try {
+        bodyBranch = await models.Branch.findOne({
+          _id: new Types.ObjectId(String(branchId)),
+          userId: ownerId,
+          status: 'active',
+        }).lean()
+      } catch {
+        bodyBranch = null
+      }
+      if (!bodyBranch) {
+        return NextResponse.json({
+          error: 'The branch this sale was started under is no longer available. Switch to an active branch and retry.',
+        }, { status: 400 })
+      }
+      if (payload.type === 'staff' && payload.branchId) {
+        const managesIt =
+          (payload as any).isBranchManager &&
+          ((payload as any).managerOfBranches || []).some(
+            (bid: string) => String(bid) === String(branchId)
+          )
+        if (String(payload.branchId) !== String(branchId) && !managesIt) {
+          return NextResponse.json({
+            error: 'You can only record sales for your own branch.',
+          }, { status: 403 })
+        }
+      }
+      branchId = String(bodyBranch._id)
+    } else {
       // Get default branch for this user
       const defaultBranch = await models.Branch.findOne({ userId: ownerId, isDefault: true })
       if (defaultBranch) {
@@ -35,6 +66,29 @@ export async function POST(request: NextRequest) {
         })
         await newBranch.save()
         branchId = newBranch._id.toString()
+      }
+    }
+
+    // ── Pre-validate batch coverage (no silent under-deduction) ─────────────
+    // Every item must be fully covered by active batches in this branch.
+    // Previously, if batches ran out mid-deduction the sale still completed
+    // with partial (or zero) stock deducted — phantom stock.
+    for (const item of data.items) {
+      if (!item.productId || !item.quantity) continue
+      const available = await models.DrugBatch.aggregate([
+        { $match: {
+          userId: new Types.ObjectId(ownerId),
+          branchId: new Types.ObjectId(branchId),
+          drugId: new Types.ObjectId(item.productId),
+          status: 'active',
+        } },
+        { $group: { _id: null, total: { $sum: '$quantity' } } },
+      ])
+      const totalAvailable = available[0]?.total || 0
+      if (totalAvailable < item.quantity) {
+        return NextResponse.json({
+          error: `Insufficient batch stock for "${item.productName || item.productId}" in this branch (available: ${totalAvailable}, requested: ${item.quantity}). The branch may have changed — please rebuild the cart.`,
+        }, { status: 400 })
       }
     }
 

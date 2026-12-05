@@ -108,6 +108,12 @@ function PaymentPageContent() {
   const [userInfo, setUserInfo] = useState<{ shopName: string; name: string } | null>(null)
   const [shopSettings, setShopSettings] = useState<any>(null)
   const [activeBranch, setActiveBranch] = useState<{ name: string; phone?: string; address?: string; email?: string } | null>(null)
+  // Branch details snapshot captured at cart submission — used for the receipt
+  // when the network is unavailable so receipts never print blank.
+  const [branchSnapshot, setBranchSnapshot] = useState<{ name: string; phone?: string; address?: string; email?: string } | null>(null)
+  // Branch this sale will be attributed to — resolved in fetchUserInfo, sent in
+  // the sale POST body so the server never has to guess from the cookie.
+  const [saleBranchId, setSaleBranchId] = useState<string | null>(null)
   // One-time key minted when the cart was submitted; sent with every POST so
   // the backend can deduplicate retries caused by network errors or page refresh.
   const [idempotencyKey, setIdempotencyKey] = useState<string>('')
@@ -148,12 +154,15 @@ function PaymentPageContent() {
         if (data.saleEndpoint) setSaleEndpoint(data.saleEndpoint)
         if (data.returnUrl) setReturnUrl(data.returnUrl)
         if (data.saleType) setSaleType(data.saleType)
+        // Branch details snapshot (captured at Complete Sale from the branch
+        // store) — instant receipt details, works offline.
+        if (data.branch?.name) setBranchSnapshot(data.branch)
         // Restore the idempotency key minted when the cashier hit "Complete Sale".
         if (data.idempotencyKey) setIdempotencyKey(data.idempotencyKey)
         setLoading(false)
         // Pass the branchId that was captured at cart-submission time so we
         // always fetch the correct branch, not whatever the cookie says now.
-        fetchUserInfo(data.branchId || null)
+        fetchUserInfo(data.branchId || null, data.branch || null)
       } catch {
         router.push('/dashboard/sales')
       }
@@ -164,23 +173,47 @@ function PaymentPageContent() {
     fetchCustomMethods()
   }, [router])
 
-  async function fetchUserInfo(branchId: string | null = null) {
+  // The branch this sale is attributed to. Resolution priority:
+  //   1. staff  → JWT branch (from /api/auth/me selectedBranch) — authoritative
+  //   2. owner  → branchId captured at cart-submission time (pendingSale)
+  //   3. both   → /api/auth/me selectedBranch (JWT reflects last switch)
+  //   4. legacy → selected_branch cookie (old held orders only)
+  // Never resolved from the cookie for staff — their JWT branch is the truth.
+  async function fetchUserInfo(branchId: string | null = null, branchSnapshot?: { name: string; phone?: string; address?: string; email?: string } | null) {
+    let meBranchId: string | null = null
+    let isStaff = false
     try {
       const res = await fetch('/api/auth/me')
       if (res.ok) {
         const data = await res.json()
         setUserInfo({ shopName: data.user.shopName || 'Shop', name: data.user.name || 'Cashier' })
+        isStaff = data.user?.type === 'staff'
+        meBranchId = data.user?.selectedBranch?._id || null
       }
     } catch { setUserInfo({ shopName: 'Shop', name: 'Cashier' }) }
     try {
       const res = await fetch('/api/settings')
       if (res.ok) { const data = await res.json(); setShopSettings(data.settings) }
     } catch {}
-    // Use the branchId passed from the sales page (captured at cart-submission time).
-    // This avoids the race where a second tab has updated the selected_branch cookie
-    // to a different branch between the time the cashier hit "Complete Sale" and when
-    // the payment page mounts.
-    const resolvedBranchId = branchId || document.cookie
+
+    // ── Resolve the branch for THIS sale ────────────────────────────────────
+    const saleBranchId = isStaff
+      ? (meBranchId || branchId)                        // staff: JWT branch wins
+      : (branchId || meBranchId)                        // owner: cart capture wins
+    setSaleBranchId(saleBranchId)
+
+    // ── Receipt details: snapshot first (works offline), network refines ─────
+    if (branchSnapshot?.name) {
+      setActiveBranch(branchSnapshot)
+    } else {
+      // No snapshot (older held order) — try the last-known details
+      try {
+        const cached = sessionStorage.getItem('lastBranchDetails')
+        if (cached) setActiveBranch(JSON.parse(cached))
+      } catch {}
+    }
+
+    const resolvedBranchId = saleBranchId || document.cookie
       .split('; ')
       .find(row => row.startsWith('selected_branch='))
       ?.split('=')[1]
@@ -197,8 +230,19 @@ function PaymentPageContent() {
             address: data.branch.address || '',
             email: emails.length > 0 ? emails.join(' / ') : '',
           })
+          // Snapshot for offline receipts — written once, read when offline
+          try {
+            sessionStorage.setItem('lastBranchDetails', JSON.stringify({
+              name: data.branch.name,
+              phone: phones.length > 0 ? phones.join(' / ') : (data.branch.phone || ''),
+              address: data.branch.address || '',
+              email: emails.length > 0 ? emails.join(' / ') : '',
+            }))
+          } catch {}
         }
-      } catch {}
+      } catch {
+        // Offline — the snapshot above (or last-known) already covers the receipt
+      }
     }
   }
 
@@ -624,6 +668,11 @@ function PaymentPageContent() {
 
     try {
       const saleData: any = {
+        // Branch captured at cart time (owner) or from the staff JWT — the
+        // server validates and uses THIS branch for deduction/ledger/reports,
+        // never the ambient cookie. Also rides into the offline queue so
+        // offline sales sync under the branch where they were taken.
+        ...(saleBranchId ? { branchId: saleBranchId } : {}),
         items: cart.map(item => ({
           productId:    item.productId,
           productName:  item.productName,

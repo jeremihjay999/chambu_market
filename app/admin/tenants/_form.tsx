@@ -242,7 +242,7 @@ export default function TenantForm({ initial, ownerEmail: initialOwnerEmail }: P
   // ── Render ────────────────────────────────────────────────────────────────────
 
   return (
-    <form onSubmit={handleSubmit} className="space-y-6 max-w-2xl">
+    <form onSubmit={handleSubmit} className="space-y-6 max-w-3xl">
 
       {/* Shop name */}
       <div>

@@ -20,10 +20,11 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select'
-import { Search, Calendar, TrendingUp, TrendingDown, Package, AlertCircle, Plus, Download, FileBarChart } from 'lucide-react'
+import { Search, Calendar, TrendingUp, TrendingDown, Package, AlertCircle, Plus, Download, FileBarChart, History } from 'lucide-react'
 import { toast } from 'sonner'
 import { PermissionGuard } from '@/components/auth/permission-guard'
 import { RecordMovementModal } from '@/components/inventory/record-movement-modal'
+import { ProductHistorySheet } from '@/components/inventory/product-history-sheet'
 import { cn } from '@/lib/utils'
 
 interface StockMovement {
@@ -121,6 +122,7 @@ function StockMovementsPageContent() {
   const [isDetailOpen, setIsDetailOpen] = useState(false)
   const [isRecordMovementOpen, setIsRecordMovementOpen] = useState(false)
   const [syncing, setSyncing] = useState(false)
+  const [isHistoryOpen, setIsHistoryOpen] = useState(false)
 
   // ── Report / summary state ─────────────────────────────────────────────────
   const today = new Date().toISOString().split('T')[0]
@@ -700,8 +702,8 @@ function StockMovementsPageContent() {
         </Card>
       )}
 
-      {/* Movement Types Pills */}
-      <div className="flex flex-wrap gap-2">
+      {/* Movement Types Pills + Product History */}
+      <div className="flex flex-wrap gap-2 items-center">
         {MOVEMENT_TYPES.map((type) => (
           <Button
             key={type.value}
@@ -716,7 +718,23 @@ function StockMovementsPageContent() {
             {type.label}
           </Button>
         ))}
+
+        {/* Divider */}
+        <span className="w-px h-5 bg-border mx-1 self-center hidden sm:block" />
+
+        {/* Product History button */}
+        <Button
+          variant="outline"
+          size="sm"
+          className="rounded-full whitespace-nowrap gap-1.5 border-primary/40 text-primary hover:bg-primary/5"
+          onClick={() => setIsHistoryOpen(true)}
+        >
+          <History size={14} />
+          Product History
+        </Button>
       </div>
+
+      <ProductHistorySheet open={isHistoryOpen} onOpenChange={setIsHistoryOpen} />
 
       {/* Movement History Card */}
       <Card>

@@ -2,6 +2,16 @@
 
 import { useState, useEffect, useCallback } from 'react'
 import { useRouter } from 'next/navigation'
+import { RefreshCw } from 'lucide-react'
+import {
+  Badge,
+  Card,
+  EmptyState,
+  FilterPills,
+  LoadingRows,
+  PageHeader,
+  StatCard,
+} from '@/components/admin/ui'
 
 interface LatestTx {
   paystackReference: string
@@ -85,139 +95,197 @@ export default function CollectionsPage() {
     setTimeout(() => setCopied(null), 2000)
   }
 
-  if (loading) return <p className="text-sm text-gray-500">Loading…</p>
+  if (loading) return <LoadingRows rows={5} />
 
   return (
     <div>
-      <div className="mb-6">
-        <h1 className="text-xl font-bold text-gray-900">Collections</h1>
-        <p className="text-sm text-gray-500 mt-0.5">Track all payment requests and their status.</p>
-      </div>
+      <PageHeader
+        title="Collections"
+        description="Track all payment requests and their status."
+      />
 
       {/* Summary cards */}
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 mb-6">
-        <div className="bg-white rounded-xl border border-gray-200 px-4 py-4">
-          <p className="text-xs text-gray-500 mb-1">Collected</p>
-          <p className="text-xl font-bold text-green-700">KES {summary.totalCollected.toLocaleString()}</p>
-          <p className="text-xs text-gray-400 mt-0.5">{summary.paid} payment{summary.paid !== 1 ? 's' : ''}</p>
-        </div>
-        <div className="bg-white rounded-xl border border-gray-200 px-4 py-4">
-          <p className="text-xs text-gray-500 mb-1">Outstanding</p>
-          <p className="text-xl font-bold text-amber-700">KES {summary.totalOutstanding.toLocaleString()}</p>
-          <p className="text-xs text-gray-400 mt-0.5">{summary.pending} pending</p>
-        </div>
-        <div className="bg-white rounded-xl border border-gray-200 px-4 py-4">
-          <p className="text-xs text-gray-500 mb-1">Overdue</p>
-          <p className="text-xl font-bold text-red-600">{summary.overdue}</p>
-          <p className="text-xs text-gray-400 mt-0.5">past due date</p>
-        </div>
-        <div className="bg-white rounded-xl border border-gray-200 px-4 py-4">
-          <p className="text-xs text-gray-500 mb-1">Total Requests</p>
-          <p className="text-xl font-bold text-gray-800">{summary.total}</p>
-          <p className="text-xs text-gray-400 mt-0.5">all time</p>
-        </div>
+      <div className="grid grid-cols-2 gap-3 mb-6 lg:grid-cols-4 sm:gap-4">
+        <StatCard
+          label="Collected"
+          value={`KES ${summary.totalCollected.toLocaleString()}`}
+          sub={`${summary.paid} payment${summary.paid !== 1 ? 's' : ''}`}
+          tone="green"
+        />
+        <StatCard
+          label="Outstanding"
+          value={`KES ${summary.totalOutstanding.toLocaleString()}`}
+          sub={`${summary.pending} pending`}
+          tone="amber"
+        />
+        <StatCard
+          label="Overdue"
+          value={String(summary.overdue)}
+          sub="past due date"
+          tone="red"
+        />
+        <StatCard
+          label="Total Requests"
+          value={String(summary.total)}
+          sub="all time"
+        />
       </div>
 
       {/* Filter */}
-      <div className="flex items-center gap-2 mb-4">
-        <span className="text-xs text-gray-500 font-medium">Filter:</span>
-        {(['', 'pending', 'paid', 'expired', 'cancelled'] as const).map(s => (
-          <button
-            key={s}
-            onClick={() => setFilterStatus(s)}
-            className={`text-xs px-3 py-1 rounded-full border transition-colors ${
-              filterStatus === s
-                ? 'bg-blue-600 text-white border-blue-600'
-                : 'bg-white text-gray-600 border-gray-200 hover:border-gray-300'
-            }`}
-          >
-            {s === '' ? 'All' : STATUS_STYLES[s]?.label || s}
-          </button>
-        ))}
+      <div className="flex items-center gap-2">
+        <FilterPills
+          value={filterStatus}
+          onChange={setFilterStatus}
+          options={[
+            { value: '', label: 'All' },
+            { value: 'pending', label: 'Pending' },
+            { value: 'paid', label: 'Paid' },
+            { value: 'expired', label: 'Expired' },
+            { value: 'cancelled', label: 'Cancelled' },
+          ]}
+        />
         <button
           onClick={load}
-          className="ml-auto text-xs text-gray-500 hover:text-gray-700 border border-gray-200 px-3 py-1 rounded-full hover:border-gray-300"
+          className="ml-auto flex shrink-0 items-center gap-1.5 rounded-full border border-gray-200 px-3 py-1.5 text-xs font-medium text-gray-500 hover:border-gray-300 hover:text-gray-700"
         >
-          Refresh
+          <RefreshCw size={12} />
+          <span className="hidden sm:inline">Refresh</span>
         </button>
       </div>
 
       {/* Table */}
       {collections.length === 0 ? (
-        <div className="text-center py-16">
-          <p className="text-gray-500">No payment requests found.</p>
-        </div>
+        <EmptyState title="No payment requests found" />
       ) : (
-        <div className="bg-white rounded-xl border border-gray-200 overflow-x-auto">
-          <table className="w-full text-sm min-w-[800px]">
-            <thead className="bg-gray-50 border-b border-gray-200">
-              <tr>
-                <th className="text-left px-4 py-3 font-medium text-gray-600">Customer</th>
-                <th className="text-left px-4 py-3 font-medium text-gray-600">Amount</th>
-                <th className="text-left px-4 py-3 font-medium text-gray-600">Period</th>
-                <th className="text-left px-4 py-3 font-medium text-gray-600">Due</th>
-                <th className="text-left px-4 py-3 font-medium text-gray-600">Status</th>
-                <th className="text-left px-4 py-3 font-medium text-gray-600">Method</th>
-                <th className="text-left px-4 py-3 font-medium text-gray-600">Paid</th>
-                <th className="text-left px-4 py-3 font-medium text-gray-600">Reference</th>
-                <th className="px-4 py-3" />
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-gray-100">
-              {collections.map(c => {
-                const isOverdue = c.status === 'pending' && new Date(c.dueDate) < new Date()
-                const statusStyle = STATUS_STYLES[c.status] || STATUS_STYLES.pending
-                return (
-                  <tr key={c._id} className={`hover:bg-gray-50 ${isOverdue ? 'bg-red-50/40' : ''}`}>
-                    <td className="px-4 py-3">
-                      <p className="font-medium text-gray-900">{c.tenant?.shopName || '—'}</p>
-                      <p className="text-xs text-gray-400 font-mono">{c.tenant?.subdomain}</p>
-                    </td>
-                    <td className="px-4 py-3 font-semibold text-gray-900">
-                      KES {c.amountKes.toLocaleString()}
-                    </td>
-                    <td className="px-4 py-3 text-gray-600 text-xs">
-                      {fmtPeriod(c.billingPeriod) || <span className="text-gray-400">One-time</span>}
-                    </td>
-                    <td className="px-4 py-3 text-gray-600">
-                      <span className={isOverdue ? 'text-red-600 font-medium' : ''}>{fmt(c.dueDate)}</span>
-                    </td>
-                    <td className="px-4 py-3">
-                      <span className={`text-xs font-medium px-2 py-0.5 rounded-full ${statusStyle.cls}`}>
-                        {isOverdue && c.status === 'pending' ? 'Overdue' : statusStyle.label}
-                      </span>
-                    </td>
-                    <td className="px-4 py-3 text-gray-600 text-xs">
-                      {c.latestTx?.channel
-                        ? (CHANNEL_LABELS[c.latestTx.channel] || c.latestTx.channel)
-                        : '—'}
-                    </td>
-                    <td className="px-4 py-3 text-gray-600 text-xs">
-                      {fmt(c.paidAt || c.latestTx?.paidAt || null)}
-                    </td>
-                    <td className="px-4 py-3">
-                      {c.latestTx?.paystackReference ? (
-                        <span className="font-mono text-xs text-gray-500 bg-gray-100 px-1.5 py-0.5 rounded">
-                          {c.latestTx.paystackReference.slice(-10)}
-                        </span>
-                      ) : '—'}
-                    </td>
-                    <td className="px-4 py-3">
-                      {c.status === 'pending' && (
-                        <button
-                          onClick={() => copyLink(c.paymentLink, c._id)}
-                          className="text-xs text-blue-600 hover:underline whitespace-nowrap"
-                        >
-                          {copied === c._id ? '✓ Copied' : 'Copy Link'}
-                        </button>
-                      )}
-                    </td>
+        <>
+          {/* Mobile: card list */}
+          <div className="space-y-3 lg:hidden">
+            {collections.map(c => {
+              const isOverdue = c.status === 'pending' && new Date(c.dueDate) < new Date()
+              const statusStyle = STATUS_STYLES[c.status] || STATUS_STYLES.pending
+              return (
+                <Card key={c._id} className={`p-4 ${isOverdue ? 'border-red-200 bg-red-50/30' : ''}`}>
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="min-w-0">
+                      <p className="truncate font-medium text-gray-900">{c.tenant?.shopName || '—'}</p>
+                      <p className="truncate font-mono text-xs text-gray-400">{c.tenant?.subdomain}</p>
+                    </div>
+                    <Badge
+                      tone={isOverdue ? 'red' : c.status === 'paid' ? 'green' : c.status === 'pending' ? 'amber' : 'gray'}
+                    >
+                      {isOverdue ? 'Overdue' : statusStyle.label}
+                    </Badge>
+                  </div>
+                  <p className="mt-2 text-lg font-bold text-gray-900">KES {c.amountKes.toLocaleString()}</p>
+                  <div className="mt-2 grid grid-cols-2 gap-x-4 gap-y-1.5 text-sm">
+                    <div>
+                      <p className="text-[11px] text-gray-400">Due</p>
+                      <p className={isOverdue ? 'text-red-600 font-medium' : 'text-gray-600'}>{fmt(c.dueDate)}</p>
+                    </div>
+                    <div>
+                      <p className="text-[11px] text-gray-400">Paid</p>
+                      <p className="text-gray-600">{fmt(c.paidAt || c.latestTx?.paidAt || null)}</p>
+                    </div>
+                    <div>
+                      <p className="text-[11px] text-gray-400">Period</p>
+                      <p className="text-gray-600">
+                        {fmtPeriod(c.billingPeriod) || 'One-time'}
+                      </p>
+                    </div>
+                    <div>
+                      <p className="text-[11px] text-gray-400">Method</p>
+                      <p className="text-gray-600">
+                        {c.latestTx?.channel ? (CHANNEL_LABELS[c.latestTx.channel] || c.latestTx.channel) : '—'}
+                      </p>
+                    </div>
+                  </div>
+                  {c.status === 'pending' && (
+                    <button
+                      onClick={() => copyLink(c.paymentLink, c._id)}
+                      className="mt-3 w-full rounded-lg border border-blue-200 bg-blue-50 py-2 text-xs font-medium text-blue-700"
+                    >
+                      {copied === c._id ? '✓ Copied' : 'Copy Payment Link'}
+                    </button>
+                  )}
+                </Card>
+              )
+            })}
+          </div>
+
+          {/* Desktop: table */}
+          <Card className="hidden overflow-hidden lg:block">
+            <div className="overflow-x-auto">
+              <table className="w-full text-sm min-w-[900px]">
+                <thead className="bg-gray-50 border-b border-gray-200">
+                  <tr>
+                    <th className="text-left px-4 py-3 font-medium text-gray-600">Customer</th>
+                    <th className="text-left px-4 py-3 font-medium text-gray-600">Amount</th>
+                    <th className="text-left px-4 py-3 font-medium text-gray-600">Period</th>
+                    <th className="text-left px-4 py-3 font-medium text-gray-600">Due</th>
+                    <th className="text-left px-4 py-3 font-medium text-gray-600">Status</th>
+                    <th className="text-left px-4 py-3 font-medium text-gray-600">Method</th>
+                    <th className="text-left px-4 py-3 font-medium text-gray-600">Paid</th>
+                    <th className="text-left px-4 py-3 font-medium text-gray-600">Reference</th>
+                    <th className="px-4 py-3" />
                   </tr>
-                )
-              })}
-            </tbody>
-          </table>
-        </div>
+                </thead>
+                <tbody className="divide-y divide-gray-100">
+                  {collections.map(c => {
+                    const isOverdue = c.status === 'pending' && new Date(c.dueDate) < new Date()
+                    const statusStyle = STATUS_STYLES[c.status] || STATUS_STYLES.pending
+                    return (
+                      <tr key={c._id} className={`hover:bg-gray-50 ${isOverdue ? 'bg-red-50/40' : ''}`}>
+                        <td className="px-4 py-3">
+                          <p className="font-medium text-gray-900">{c.tenant?.shopName || '—'}</p>
+                          <p className="text-xs text-gray-400 font-mono">{c.tenant?.subdomain}</p>
+                        </td>
+                        <td className="px-4 py-3 font-semibold text-gray-900">
+                          KES {c.amountKes.toLocaleString()}
+                        </td>
+                        <td className="px-4 py-3 text-gray-600 text-xs">
+                          {fmtPeriod(c.billingPeriod) || <span className="text-gray-400">One-time</span>}
+                        </td>
+                        <td className="px-4 py-3 text-gray-600">
+                          <span className={isOverdue ? 'text-red-600 font-medium' : ''}>{fmt(c.dueDate)}</span>
+                        </td>
+                        <td className="px-4 py-3">
+                          <Badge tone={isOverdue ? 'red' : c.status === 'paid' ? 'green' : c.status === 'pending' ? 'amber' : 'gray'}>
+                            {isOverdue && c.status === 'pending' ? 'Overdue' : statusStyle.label}
+                          </Badge>
+                        </td>
+                        <td className="px-4 py-3 text-gray-600 text-xs">
+                          {c.latestTx?.channel
+                            ? (CHANNEL_LABELS[c.latestTx.channel] || c.latestTx.channel)
+                            : '—'}
+                        </td>
+                        <td className="px-4 py-3 text-gray-600 text-xs">
+                          {fmt(c.paidAt || c.latestTx?.paidAt || null)}
+                        </td>
+                        <td className="px-4 py-3">
+                          {c.latestTx?.paystackReference ? (
+                            <span className="font-mono text-xs text-gray-500 bg-gray-100 px-1.5 py-0.5 rounded">
+                              {c.latestTx.paystackReference.slice(-10)}
+                            </span>
+                          ) : '—'}
+                        </td>
+                        <td className="px-4 py-3">
+                          {c.status === 'pending' && (
+                            <button
+                              onClick={() => copyLink(c.paymentLink, c._id)}
+                              className="text-xs text-blue-600 hover:underline whitespace-nowrap"
+                            >
+                              {copied === c._id ? '✓ Copied' : 'Copy Link'}
+                            </button>
+                          )}
+                        </td>
+                      </tr>
+                    )
+                  })}
+                </tbody>
+              </table>
+            </div>
+          </Card>
+        </>
       )}
     </div>
   )

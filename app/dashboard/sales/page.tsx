@@ -32,6 +32,7 @@ import {
   cacheCustomers,
 } from '@/lib/indexeddb'
 import { initAutoSync } from '@/lib/sync'
+import { useBranchStore, useBranchHydration } from '@/lib/branch-store'
 import { useBarcodeScanner } from '@/hooks/use-barcode-scanner'
 import { ScannerFeedback } from '@/components/barcode/scanner-feedback'
 import { ManualBarcodeEntry } from '@/components/barcode/manual-barcode-entry'
@@ -132,6 +133,16 @@ function SalesPageContent() {
     } catch { return 0 }
   })
   const [isWholesaleMode, setIsWholesaleMode] = useState(false)
+
+  // Branch truth: hydrate the store (JWT-derived) if the sidebar hasn't yet,
+  // and keep this page subscribed so a branch switch is reflected.
+  useBranchHydration()
+  const storeBranchId = useBranchStore(s => s.currentBranchId)
+
+  // Branch the current cart was BUILT under. Set when recalling a held order
+  // (the hold's original branch); null means "built here" (store branch).
+  // The sale is attributed to this branch, so stock/price/cart always agree.
+  const [heldBranchId, setHeldBranchId] = useState<string | null>(null)
   // Branch-level pricing config: pricingType drives the initial wholesale mode,
   // allowModeToggle controls whether the cashier can override it.
   const [branchPricingConfig, setBranchPricingConfig] = useState<{
@@ -298,7 +309,14 @@ function SalesPageContent() {
         try {
           const controller = new AbortController()
           const timeoutId = setTimeout(() => controller.abort(), 10000)
-          const response = await fetch('/api/products', { signal: controller.signal })
+          // Explicit branch from the store — the server honours this header
+          // before the cookie, so the product list and stock numbers always
+          // match the branch the cashier is actually in.
+          const branchId = storeBranchId || useBranchStore.getState().currentBranchId
+          const response = await fetch('/api/products', {
+            signal: controller.signal,
+            ...(branchId ? { headers: { 'X-Branch-Context': branchId } } : {}),
+          })
           clearTimeout(timeoutId)
 
           if (response.ok) {
@@ -376,30 +394,48 @@ function SalesPageContent() {
     } catch {
       // Ignore errors
     }
-    // Fetch active branch for receipt contact info
+    // Branch details for receipt + pricing — from the STORE (offline-capable,
+    // consistent), with a fetch fallback only when the store has no branch.
     try {
-      const branchId = document.cookie
-        .split('; ')
-        .find(row => row.startsWith('selected_branch='))
-        ?.split('=')[1]
-      if (branchId) {
-        const res = await fetch(`/api/branches/${branchId}`)
-        if (res.ok) {
-          const data = await res.json()
-          const phones = (data.branch.phones || []).filter((p: string) => p.trim())
-          const emails = (data.branch.emails || []).filter((e: string) => e.trim())
-          setActiveBranch({
-            name: data.branch.name,
-            phone: phones.length > 0 ? phones.join(' / ') : (data.branch.phone || ''),
-            address: data.branch.address || '',
-            email: emails.length > 0 ? emails.join(' / ') : '',
-          })
-          // Apply branch-level pricing defaults
-          const pricingType: 'retail' | 'wholesale' = data.branch.pricingType ?? 'retail'
-          const allowModeToggle: boolean = data.branch.allowModeToggle ?? true
-          setBranchPricingConfig({ pricingType, allowModeToggle })
-          // Initialise wholesale mode from the branch's default
-          setIsWholesaleMode(pricingType === 'wholesale')
+      const store = useBranchStore.getState()
+      const branch = store.branches.find(b => b._id === store.currentBranchId)
+      if (branch) {
+        const phones = (branch.phones || []).filter((p: string) => p.trim())
+        const emails = (branch.emails || []).filter((e: string) => e.trim())
+        setActiveBranch({
+          name: branch.name,
+          phone: phones.length > 0 ? phones.join(' / ') : (branch.phone || ''),
+          address: branch.address || '',
+          email: emails.length > 0 ? emails.join(' / ') : (branch.email || ''),
+        })
+        // Apply branch-level pricing defaults
+        const pricingType: 'retail' | 'wholesale' = branch.pricingType ?? 'retail'
+        const allowModeToggle: boolean = branch.allowModeToggle ?? true
+        setBranchPricingConfig({ pricingType, allowModeToggle })
+        setIsWholesaleMode(pricingType === 'wholesale')
+      } else {
+        // Store not hydrated yet (rare) — fall back to the cookie branch
+        const branchId = document.cookie
+          .split('; ')
+          .find(row => row.startsWith('selected_branch='))
+          ?.split('=')[1]
+        if (branchId) {
+          const res = await fetch(`/api/branches/${branchId}`)
+          if (res.ok) {
+            const data = await res.json()
+            const phones = (data.branch.phones || []).filter((p: string) => p.trim())
+            const emails = (data.branch.emails || []).filter((e: string) => e.trim())
+            setActiveBranch({
+              name: data.branch.name,
+              phone: phones.length > 0 ? phones.join(' / ') : (data.branch.phone || ''),
+              address: data.branch.address || '',
+              email: emails.length > 0 ? emails.join(' / ') : '',
+            })
+            const pricingType: 'retail' | 'wholesale' = data.branch.pricingType ?? 'retail'
+            const allowModeToggle: boolean = data.branch.allowModeToggle ?? true
+            setBranchPricingConfig({ pricingType, allowModeToggle })
+            setIsWholesaleMode(pricingType === 'wholesale')
+          }
         }
       }
     } catch {
@@ -858,13 +894,25 @@ function SalesPageContent() {
       return
     }
     // Save cart to session storage and navigate to payment page
-    // Capture the branchId from the cookie at the moment the cashier clicks
-    // "Complete Sale" so the payment page always fetches the receipt phone for
-    // THIS branch, regardless of what the cookie says when it mounts.
-    const activeBranchIdCookie = document.cookie
-      .split('; ')
-      .find(row => row.startsWith('selected_branch='))
-      ?.split('=')[1] || null
+    // Branch from the STORE (single client truth) — captured here so the
+    // payment page and the sale POST always attribute the sale to the branch
+    // the cart was actually built under. A branch details snapshot rides
+    // along so the receipt prints correctly even fully offline.
+    // Branch for this sale: the branch the cart was BUILT under (held order's
+    // original branch if recalled, else the store's current branch). This is
+    // the single stamp that flows to the payment page and the sale POST.
+    const branchForSale = heldBranchId || useBranchStore.getState().currentBranchId
+    const storeBranch = useBranchStore
+      .getState()
+      .branches.find(b => b._id === branchForSale)
+    const branchSnapshot = storeBranch
+      ? {
+          name: storeBranch.name,
+          phone: storeBranch.phone || (storeBranch.phones || []).filter((p: string) => p.trim()).join(' / '),
+          address: storeBranch.address || '',
+          email: storeBranch.email || (storeBranch.emails || []).filter((e: string) => e.trim()).join(' / '),
+        }
+      : null
 
     // Generate a one-time idempotency key for this cart submission.
     // The API will reject any second POST that carries the same key so
@@ -877,7 +925,11 @@ function SalesPageContent() {
       saleEndpoint: '/api/sales',
       returnUrl: '/dashboard/sales',
       saleType: isWholesaleMode ? 'wholesale' : 'retail',
-      branchId: activeBranchIdCookie,
+      branchId: branchForSale
+        // Legacy fallback: store not yet hydrated — last resort, cookie
+        || document.cookie.split('; ').find(r => r.startsWith('selected_branch='))?.split('=')[1]
+        || null,
+      branch: branchSnapshot,
       idempotencyKey,
     }))
     router.push('/dashboard/sales/payment')
@@ -889,6 +941,7 @@ function SalesPageContent() {
     // Clear cart
     setCart([])
     setCartDiscount(0)
+    setHeldBranchId(null)
     sessionStorage.removeItem('activeCart')
     sessionStorage.removeItem('activeCartDiscount')
   }
@@ -922,6 +975,10 @@ function SalesPageContent() {
       id: `hold-${Date.now()}`,
       cart,
       cartDiscount,
+      // Stamp the branch the cart was built under — the stock/price data
+      // belongs to THIS branch. On recall we can detect a branch mismatch
+      // and on completion the sale is attributed here, not wherever we are now.
+      branchId: heldBranchId || useBranchStore.getState().currentBranchId,
       heldAt: new Date().toISOString(),
     })
     localStorage.setItem('heldOrders', JSON.stringify(held))
@@ -932,6 +989,7 @@ function SalesPageContent() {
     // Clear the cart
     setCart([])
     setCartDiscount(0)
+    setHeldBranchId(null)
     sessionStorage.removeItem('activeCart')
     sessionStorage.removeItem('activeCartDiscount')
 
@@ -996,6 +1054,20 @@ function SalesPageContent() {
               <HeldOrders onRecall={(order) => {
                 setCart(order.cart)
                 setCartDiscount(order.cartDiscount)
+                // Remember the branch this order was held under — the cart's
+                // stock/price data belongs to it, and the completed sale must
+                // be attributed there.
+                const heldUnder = (order as any).branchId || null
+                setHeldBranchId(heldUnder)
+                if (heldUnder && heldUnder !== storeBranchId) {
+                  const heldName = useBranchStore
+                    .getState()
+                    .branches.find(b => b._id === heldUnder)?.name || 'another branch'
+                  toast.warning(
+                    `This order was held at ${heldName}. You're currently at a different branch — the sale will still be attributed to ${heldName}. Verify stock there before completing.`,
+                    { duration: 8000 }
+                  )
+                }
               }} />
             </div>
           </div>

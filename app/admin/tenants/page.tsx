@@ -3,7 +3,17 @@
 import { useState, useEffect } from 'react'
 import { useRouter } from 'next/navigation'
 import Link from 'next/link'
+import { Plus, Building2, Pencil, Trash2 } from 'lucide-react'
 import { featuresToModuleKeys, MODULES } from '@/lib/modules'
+import {
+  AdminButton,
+  Badge,
+  Card,
+  EmptyState,
+  LoadingRows,
+  PageHeader,
+  StatusPill,
+} from '@/components/admin/ui'
 
 interface Tenant {
   _id: string
@@ -53,86 +63,161 @@ export default function TenantsPage() {
     })
   }
 
+  if (loading) return <LoadingRows rows={5} />
+
   return (
     <div>
-      <div className="flex items-center justify-between mb-6">
-        <h1 className="text-xl font-bold text-gray-900">Tenants</h1>
-        <Link href="/admin/tenants/new" className="bg-green-600 hover:bg-green-700 text-white text-sm font-medium px-4 py-2 rounded-lg">
-          + New Tenant
+      <PageHeader
+        title="Tenants"
+        description={`${tenants.length} tenant${tenants.length === 1 ? '' : 's'} on the platform`}
+      >
+        <Link href="/admin/tenants/new">
+          <AdminButton>
+            <Plus size={16} />
+            New Tenant
+          </AdminButton>
         </Link>
-      </div>
+      </PageHeader>
 
-      {loading ? (
-        <p className="text-gray-500 text-sm">Loading...</p>
-      ) : tenants.length === 0 ? (
-        <div className="text-center py-16">
-          <p className="text-gray-500 mb-4">No tenants yet.</p>
-          <Link href="/admin/tenants/new" className="text-green-600 font-medium text-sm hover:underline">
-            Create your first tenant →
-          </Link>
-        </div>
+      {tenants.length === 0 ? (
+        <EmptyState
+          title="No tenants yet"
+          description="Create your first tenant to get a shop up and running."
+          action={
+            <Link href="/admin/tenants/new">
+              <AdminButton>
+                <Plus size={16} />
+                Create your first tenant
+              </AdminButton>
+            </Link>
+          }
+        />
       ) : (
-        <div className="bg-white rounded-xl border border-gray-200 overflow-hidden">
-          <table className="w-full text-sm">
-            <thead className="bg-gray-50 border-b border-gray-200">
-              <tr>
-                <th className="text-left px-4 py-3 font-medium text-gray-600">Subdomain</th>
-                <th className="text-left px-4 py-3 font-medium text-gray-600">Shop Name</th>
-                <th className="text-left px-4 py-3 font-medium text-gray-600">Modules</th>
-                <th className="text-left px-4 py-3 font-medium text-gray-600">Status</th>
-                <th className="text-left px-4 py-3 font-medium text-gray-600">Created</th>
-                <th className="px-4 py-3" />
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-gray-100">
-              {tenants.map(t => {
-                const enabledModules = getEnabledModules(t.features || {})
-                return (
-                  <tr key={t._id} className="hover:bg-gray-50">
-                    <td className="px-4 py-3 font-mono text-green-700">{t.subdomain}</td>
-                    <td className="px-4 py-3 text-gray-800">{t.shopName || '—'}</td>
-                    <td className="px-4 py-3">
-                      <div className="flex flex-wrap gap-1">
-                        {enabledModules.length > 0 ? (
-                          enabledModules.map(moduleName => (
-                            <span key={moduleName} className="bg-blue-50 text-blue-700 text-xs px-2 py-0.5 rounded">
-                              {moduleName}
-                            </span>
-                          ))
-                        ) : (
-                          <span className="text-gray-400 text-xs">None</span>
-                        )}
-                      </div>
-                    </td>
-                    <td className="px-4 py-3">
-                      <button
-                        onClick={() => toggleActive(t._id, t.isActive)}
-                        className={`text-xs font-medium px-2 py-1 rounded-full ${
-                          t.isActive ? 'bg-green-100 text-green-700' : 'bg-gray-100 text-gray-500'
-                        }`}
-                      >
-                        {t.isActive ? 'Active' : 'Inactive'}
-                      </button>
-                    </td>
-                    <td className="px-4 py-3 text-gray-500">
+        <>
+          {/* Mobile: card list */}
+          <div className="space-y-3 md:hidden">
+            {tenants.map(t => {
+              const enabledModules = getEnabledModules(t.features || {})
+              return (
+                <Card key={t._id} className="p-4">
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="min-w-0">
+                      <p className="truncate font-medium text-gray-900">{t.shopName || '—'}</p>
+                      <p className="mt-0.5 truncate font-mono text-xs text-emerald-700">{t.subdomain}</p>
+                    </div>
+                    <StatusPill
+                      active={t.isActive}
+                      onClick={() => toggleActive(t._id, t.isActive)}
+                    />
+                  </div>
+                  <div className="mt-3 flex flex-wrap gap-1.5">
+                    {enabledModules.length > 0 ? (
+                      enabledModules.slice(0, 4).map(m => (
+                        <Badge key={m} tone="blue">{m}</Badge>
+                      ))
+                    ) : (
+                      <span className="text-xs text-gray-400">No modules</span>
+                    )}
+                    {enabledModules.length > 4 && (
+                      <Badge tone="gray">+{enabledModules.length - 4} more</Badge>
+                    )}
+                  </div>
+                  <div className="mt-4 flex items-center justify-between border-t border-gray-100 pt-3">
+                    <span className="text-xs text-gray-400">
                       {new Date(t.createdAt).toLocaleDateString()}
-                    </td>
-                    <td className="px-4 py-3">
-                      <div className="flex gap-2 justify-end">
-                        <Link href={`/admin/tenants/${t._id}`} className="text-xs text-blue-600 hover:underline">
-                          Edit
-                        </Link>
-                        <button onClick={() => deleteTenant(t._id, t.subdomain)} className="text-xs text-red-500 hover:underline">
-                          Delete
-                        </button>
-                      </div>
-                    </td>
+                    </span>
+                    <div className="flex gap-1">
+                      <Link
+                        href={`/admin/tenants/${t._id}`}
+                        className="flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-xs font-medium text-blue-600 hover:bg-blue-50"
+                      >
+                        <Pencil size={13} /> Edit
+                      </Link>
+                      <button
+                        onClick={() => deleteTenant(t._id, t.subdomain)}
+                        className="flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-xs font-medium text-red-500 hover:bg-red-50"
+                      >
+                        <Trash2 size={13} /> Delete
+                      </button>
+                    </div>
+                  </div>
+                </Card>
+              )
+            })}
+          </div>
+
+          {/* Desktop: table */}
+          <Card className="hidden overflow-hidden md:block">
+            <div className="overflow-x-auto">
+              <table className="w-full text-sm">
+                <thead className="border-b border-gray-200 bg-gray-50">
+                  <tr>
+                    <th className="px-4 py-3 text-left font-medium text-gray-600">Subdomain</th>
+                    <th className="px-4 py-3 text-left font-medium text-gray-600">Shop Name</th>
+                    <th className="px-4 py-3 text-left font-medium text-gray-600">Modules</th>
+                    <th className="px-4 py-3 text-left font-medium text-gray-600">Status</th>
+                    <th className="px-4 py-3 text-left font-medium text-gray-600">Created</th>
+                    <th className="py-3 pr-4" />
                   </tr>
-                )
-              })}
-            </tbody>
-          </table>
-        </div>
+                </thead>
+                <tbody className="divide-y divide-gray-100">
+                  {tenants.map(t => {
+                    const enabledModules = getEnabledModules(t.features || {})
+                    return (
+                      <tr key={t._id} className="hover:bg-gray-50">
+                        <td className="px-4 py-3">
+                          <div className="flex items-center gap-2.5">
+                            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-emerald-50 text-emerald-600">
+                              <Building2 size={15} />
+                            </span>
+                            <span className="font-mono text-emerald-700">{t.subdomain}</span>
+                          </div>
+                        </td>
+                        <td className="px-4 py-3 text-gray-800">{t.shopName || '—'}</td>
+                        <td className="px-4 py-3">
+                          <div className="flex max-w-xs flex-wrap gap-1">
+                            {enabledModules.length > 0 ? (
+                              enabledModules.map(moduleName => (
+                                <Badge key={moduleName} tone="blue">{moduleName}</Badge>
+                              ))
+                            ) : (
+                              <span className="text-xs text-gray-400">None</span>
+                            )}
+                          </div>
+                        </td>
+                        <td className="px-4 py-3">
+                          <StatusPill
+                            active={t.isActive}
+                            onClick={() => toggleActive(t._id, t.isActive)}
+                          />
+                        </td>
+                        <td className="px-4 py-3 text-gray-500">
+                          {new Date(t.createdAt).toLocaleDateString()}
+                        </td>
+                        <td className="py-3 pr-4">
+                          <div className="flex justify-end gap-1">
+                            <Link
+                              href={`/admin/tenants/${t._id}`}
+                              className="rounded-lg px-2.5 py-1.5 text-xs font-medium text-blue-600 hover:bg-blue-50"
+                            >
+                              Edit
+                            </Link>
+                            <button
+                              onClick={() => deleteTenant(t._id, t.subdomain)}
+                              className="rounded-lg px-2.5 py-1.5 text-xs font-medium text-red-500 hover:bg-red-50"
+                            >
+                              Delete
+                            </button>
+                          </div>
+                        </td>
+                      </tr>
+                    )
+                  })}
+                </tbody>
+              </table>
+            </div>
+          </Card>
+        </>
       )}
     </div>
   )
