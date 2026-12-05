@@ -123,13 +123,13 @@ function useProductSearch(query: string) {
     timer.current = setTimeout(async () => {
       setLoading(true)
       try {
-        const res = await branchFetch(`/api/products?search=${encodeURIComponent(query)}&limit=20`)
+        const res = await branchFetch(`/api/products?search=${encodeURIComponent(query)}&namesOnly=true&limit=20`)
         if (res.ok) {
           const data = await res.json()
           setResults(data.products || [])
         }
       } catch { /* ignore */ } finally { setLoading(false) }
-    }, 280)
+    }, 150)
     return () => { if (timer.current) clearTimeout(timer.current) }
   }, [query])
 

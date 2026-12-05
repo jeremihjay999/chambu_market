@@ -13,8 +13,32 @@ export async function GET(request: NextRequest) {
     const { searchParams } = new URL(request.url)
     const category = searchParams.get('category')
     const search = searchParams.get('search')
+    const namesOnly = searchParams.get('namesOnly') === 'true'
+    const limitParam = parseInt(searchParams.get('limit') || '0')
     const ownerId = payload.type === 'staff' && payload.adminId ? payload.adminId : payload.userId
     const branchContext = await getBranchContext(request)
+
+    // ── namesOnly mode: lightweight name-search for pickers (no inventory join) ──
+    // Used by components that only need a product label + _id (e.g. Product History
+    // search). Skips the full ProductInventory scan, returns only display fields,
+    // and uses a limit so the response is small. Fast even on large catalogs.
+    if (namesOnly && search) {
+      const nameQuery: any = {
+        userId: ownerId,
+        $or: [
+          { productName: { $regex: search, $options: 'i' } },
+          { brand:        { $regex: search, $options: 'i' } },
+          { model:        { $regex: search, $options: 'i' } },
+          { barcode:      { $regex: search, $options: 'i' } },
+        ],
+      }
+      const products = await models.Product
+        .find(nameQuery)
+        .select('productName brand model variant')
+        .limit(limitParam || 20)
+        .lean()
+      return NextResponse.json({ products })
+    }
 
     let query: any = { userId: ownerId }
     if (category && category !== 'all') query.category = category
