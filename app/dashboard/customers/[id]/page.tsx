@@ -333,6 +333,12 @@ function CustomerDetailContent() {
   const [attachExcess, setAttachExcess]     = useState('')
   const [attaching, setAttaching]           = useState(false)
 
+  // ── Ledger lazy load ───────────────────────────────────────────────────────
+  // The ledger is expensive (full subdoc scan + name resolution) so we skip it
+  // on initial load and fetch it only when the Unallocated tab is first opened.
+  const [ledgerLoaded, setLedgerLoaded]   = useState(false)
+  const [ledgerLoading, setLedgerLoading] = useState(false)
+
   // ── Load ───────────────────────────────────────────────────────────────────
   useEffect(() => { load(); loadSupport() }, [id])
 
@@ -346,8 +352,11 @@ function CustomerDetailContent() {
   async function load() {
     setLoading(true)
     setIsOffline(false)
+    setLedgerLoaded(false)   // force ledger re-fetch on next Unallocated tab visit
     try {
       const [custRes, salesRes, depositsRes] = await Promise.all([
+        // No ledger on initial load — saves the full subdocument scan +
+        // name-resolution queries. The Unallocated tab fetches it on demand.
         fetch(`/api/customers/${id}`),
         fetch(`/api/sales?customerId=${id}&ignoreBranch=true`),
         fetch(`/api/customers/${id}/deposits?all=true`),
@@ -364,6 +373,22 @@ function CustomerDetailContent() {
       else toast.error('Failed to load customer details')
     }
     setLoading(false)
+  }
+
+  async function loadLedger() {
+    if (ledgerLoaded) return  // already fetched — don't re-fetch on tab switch
+    setLedgerLoading(true)
+    try {
+      const res = await fetch(`/api/customers/${id}?includeLedger=true`)
+      if (res.ok) {
+        const data = await res.json()
+        // Merge the ledger into the existing customer object without
+        // triggering a full re-render of the page (sales/deposits unchanged)
+        setCustomer(prev => prev ? { ...prev, ledger: data.customer.ledger || [] } : prev)
+        setLedgerLoaded(true)
+      }
+    } catch { toast.error('Failed to load payment history') }
+    setLedgerLoading(false)
   }
 
   async function loadSupport() {
@@ -799,7 +824,11 @@ function CustomerDetailContent() {
                 { key: 'unallocated', label: 'Unallocated Payments', count: unallocatedCount },
                 { key: 'deposits',    label: 'Store Credit',         count: depositsCount },
               ] as { key: PageTab; label: string; count: number }[]).map(tab => (
-                <button key={tab.key} onClick={() => setActiveTab(tab.key)}
+                <button key={tab.key} onClick={() => {
+                    setActiveTab(tab.key)
+                    // Load ledger lazily the first time Unallocated tab is opened
+                    if (tab.key === 'unallocated') loadLedger()
+                  }}
                   className={`flex items-center gap-2 px-4 py-2.5 text-sm font-medium border-b-2 transition-colors -mb-px ${
                     activeTab === tab.key
                       ? 'border-green-600 text-green-700'
@@ -987,7 +1016,12 @@ function CustomerDetailContent() {
             ══════════════════════════════════════════════════════════════ */}
             {activeTab === 'unallocated' && (
               <div>
-                {unallocatedPayments.length === 0 ? (
+                {ledgerLoading ? (
+                  <div className="py-16 text-center text-sm text-gray-400">
+                    <Clock size={28} className="mx-auto mb-3 text-gray-300 animate-pulse" />
+                    <p>Loading payment history…</p>
+                  </div>
+                ) : unallocatedPayments.length === 0 ? (
                   <div className="py-16 text-center text-sm text-gray-400 bg-white rounded-lg border border-gray-200">
                     <Link2 size={32} className="mx-auto mb-3 text-gray-300" />
                     <p className="font-medium">No unallocated payments</p>

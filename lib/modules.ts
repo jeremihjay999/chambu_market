@@ -124,6 +124,14 @@ export const CORE_MODULE: ModuleDefinition = {
       defaultOn: true,
     },
     {
+      key: 'core.online-orders',
+      label: 'Online Orders',
+      description: 'Orders submitted from the public online store',
+      href: '/dashboard/online-orders',
+      adminOnly: true,
+      defaultOn: true,
+    },
+    {
       key: 'core.settings',
       label: 'Settings',
       description: 'Business settings and configuration',

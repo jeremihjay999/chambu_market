@@ -70,6 +70,7 @@ const quotationShareSchema = new mongoose.Schema(
   { collection: 'quotation_shares' }
 )
 
+// ─── Shop API Keys ────────────────────────────────────────────────────────────
 // Sale receipt share registry — same pattern as quotation shares.
 // Maps a public receipt token to the tenant DB that holds the sale.
 // The public /r/[token] route uses this to look up the sale without auth.

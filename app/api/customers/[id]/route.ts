@@ -12,9 +12,25 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
     const { models, conn } = await getTenantDB(request)
     const { id } = await params
     const ownerId = payload.type === 'staff' && payload.adminId ? payload.adminId : payload.userId
+    const { searchParams } = new URL(request.url)
 
-    const customer = await models.Customer.findOne({ _id: id, userId: ownerId }).lean() as any
+    // includeLedger defaults to FALSE — the embedded ledger can be hundreds of
+    // subdocuments per customer. Callers that only need the profile (name, phone,
+    // balances) skip the name-resolution queries entirely and get a fast response.
+    // Pass ?includeLedger=true to get the full ledger with collectedByName resolved.
+    const includeLedger = searchParams.get('includeLedger') === 'true'
+
+    const projection = includeLedger ? undefined : { ledger: 0 }
+    const customer = await models.Customer.findOne(
+      { _id: id, userId: ownerId },
+      projection
+    ).lean() as any
     if (!customer) return NextResponse.json({ error: 'Customer not found' }, { status: 404 })
+
+    // If ledger was excluded, return immediately — no name-resolution needed
+    if (!includeLedger) {
+      return NextResponse.json({ customer: { ...customer, ledger: [] } })
+    }
 
     // Resolve collectedBy names for every ledger entry so the client
     // can display "james kanyua" instead of a raw ObjectId

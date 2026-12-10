@@ -1,6 +1,7 @@
 'use client'
 
-import { useState, useEffect, useRef } from 'react'
+import { useState, useEffect, useRef, Suspense } from 'react'
+import { useSearchParams } from 'next/navigation'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
@@ -112,13 +113,26 @@ function Section({ title, desc, children }: { title: string; desc?: string; chil
 
 // ── Main page ────────────────────────────────────────────────────────────────
 export default function SettingsPage() {
+  return (
+    <Suspense>
+      <SettingsPageInner />
+    </Suspense>
+  )
+}
+
+function SettingsPageInner() {
+  const searchParams = useSearchParams()
   const [loading, setLoading]       = useState(true)
   const [isOffline, setIsOffline]   = useState(false)
   const [saving, setSaving]         = useState(false)
   const [autoSaving, setAutoSaving] = useState(false)
   const [savedFlash, setSavedFlash] = useState(false)
   const [dirty, setDirty]           = useState(false)
-  const [activeNav, setActiveNav]   = useState<NavKey>('general')
+  const [activeNav, setActiveNav]   = useState<NavKey>(() => {
+    const tab = searchParams.get('tab') as NavKey | null
+    if (tab && NAV.some(n => n.key === tab)) return tab
+    return 'general'
+  })
   const fileRef = useRef<HTMLInputElement>(null)
 
   const [general, setGeneral] = useState<GeneralSettings>({
@@ -838,6 +852,7 @@ export default function SettingsPage() {
           {activeNav === 'branches' && (
             <BranchesSettings />
           )}
+
 
         </main>
       </div>

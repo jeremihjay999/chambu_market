@@ -41,6 +41,7 @@ const HREF_ICONS: Record<string, LucideIcon> = {
   '/dashboard/staff':                UserCog,
   '/dashboard/stock-transfers':      Repeat2,
   '/dashboard/settings':             Settings,
+  '/dashboard/online-orders':        ShoppingBag,
   '/dashboard/rental-services':      BedDouble,
   '/dashboard/rentals':              Building2,
   '/dashboard/pharmacy/pos':         Pill,
@@ -368,7 +369,10 @@ export function Sidebar({ collapsed, onCollapsedChange }: SidebarProps) {
     const visibleFeatures = coreModule.features.filter(
       f => features[f.key] === true && canSeeFeature(f)
     )
-    return visibleFeatures.map(renderNavItem)
+    return visibleFeatures.map(f => {
+      const item = renderNavItem(f)
+      return item
+    })
   }
 
   // ── Collapse toggle tab — floats off the right edge of the sidebar ────────

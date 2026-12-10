@@ -1122,6 +1122,7 @@ function InventoryPageContent() {
       <StockInModal
         open={isStockInOpen}
         onOpenChange={setIsStockInOpen}
+        initialProducts={products}
         onSuccess={() => {
           setIsStockInOpen(false)
           fetchProducts()

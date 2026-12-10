@@ -15,6 +15,7 @@ import {
   stockTransferSchema, notificationSchema, bankProviderSchema,
   paymentMethodSchema,
   depositSchema,
+  onlineOrderSchema,
 } from '@/lib/models/schemas'
 
 export function getModels(conn: mongoose.Connection) {
@@ -59,5 +60,6 @@ export function getModels(conn: mongoose.Connection) {
     BankProvider:               conn.models.BankProvider               || conn.model('BankProvider',               bankProviderSchema),
     PaymentMethod:              conn.models.PaymentMethod              || conn.model('PaymentMethod',              paymentMethodSchema),
     Deposit:                    conn.models.Deposit                    || conn.model('Deposit',                    depositSchema),
+    OnlineOrder:                conn.models.OnlineOrder                || conn.model('OnlineOrder',                onlineOrderSchema),
   }
 }

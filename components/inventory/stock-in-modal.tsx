@@ -78,9 +78,11 @@ interface StockInModalProps {
   open: boolean
   onOpenChange: (open: boolean) => void
   onSuccess: () => void
+  /** Products already loaded by the parent page — skips the duplicate fetch. */
+  initialProducts?: ProductMeta[]
 }
 
-export function StockInModal({ open, onOpenChange, onSuccess }: StockInModalProps) {
+export function StockInModal({ open, onOpenChange, onSuccess, initialProducts }: StockInModalProps) {
   const [suppliers, setSuppliers]           = useState<Supplier[]>([])
   const [products, setProducts]             = useState<ProductMeta[]>([])
   const [supplierId, setSupplierId]         = useState('')
@@ -146,7 +148,9 @@ export function StockInModal({ open, onOpenChange, onSuccess }: StockInModalProp
       setLoadingData(true)
       const [suppliersRes, productsRes, bankRes, customRes, branchesRes] = await Promise.all([
         fetch('/api/suppliers'),
-        fetch('/api/products'),
+        // Skip the product fetch when the parent page already has the full list —
+        // avoids running the same expensive branch-scoped ProductInventory query twice.
+        initialProducts && initialProducts.length > 0 ? null : fetch('/api/products'),
         fetch('/api/bank-providers'),
         fetch('/api/payment-methods'),
         fetch('/api/branches?status=active'),
@@ -155,9 +159,11 @@ export function StockInModal({ open, onOpenChange, onSuccess }: StockInModalProp
         const d = await suppliersRes.json()
         setSuppliers(d.suppliers || [])
       }
-      if (productsRes.ok) {
+      if (productsRes && productsRes.ok) {
         const d = await productsRes.json()
         setProducts(d.products || [])
+      } else if (initialProducts && initialProducts.length > 0) {
+        setProducts(initialProducts)
       }
       if (bankRes.ok) {
         const d = await bankRes.json()

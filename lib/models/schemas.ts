@@ -1567,3 +1567,58 @@ depositSchema.index({ userId: 1, customerId: 1, status: 1, createdAt: -1 })  // 
 depositSchema.index({ userId: 1, branchId: 1, status: 1, createdAt: -1 })   // report scope
 depositSchema.index({ userId: 1, receiptNo: 1 }, { unique: true })
 depositSchema.pre('save', function (next) { (this as any).updatedAt = new Date(); next() })
+
+// ── OnlineOrder ───────────────────────────────────────────────────────────────
+// Customer order requests submitted from the public online storefront.
+// These are NOT sales — no stock is touched here.
+// A seller converts an online order to a POS sale through the UI, at which
+// point saleId is populated and status moves to 'completed'.
+export const onlineOrderSchema = new mongoose.Schema(
+  {
+    userId:    { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
+
+    // Short human-readable reference shown to the customer e.g. "ASB-20261209-A3F7"
+    reference: { type: String, required: true },
+
+    status: {
+      type: String,
+      enum: ['pending', 'confirmed', 'processing', 'completed', 'cancelled'],
+      default: 'pending',
+    },
+
+    customer: {
+      name:     { type: String, required: true },
+      phone:    { type: String, required: true },
+      delivery: { type: String, default: '' },   // address or collection instruction
+      notes:    { type: String, default: '' },
+    },
+
+    // Snapshots taken at order time — survive product edits / deletions
+    items: [{
+      productId:    { type: mongoose.Schema.Types.ObjectId, ref: 'Product' },
+      productName:  { type: String, required: true },
+      sellingPrice: { type: Number, required: true },
+      quantity:     { type: Number, required: true },
+      imageUrl:     { type: String, default: '' },
+    }],
+
+    subtotal:  { type: Number, required: true },
+    total:     { type: Number, required: true },
+
+    // Which branch fulfils this order (chosen by customer at checkout)
+    branchId:  { type: mongoose.Schema.Types.ObjectId, ref: 'Branch', default: null },
+    branchName:{ type: String, default: '' },   // denormalised snapshot
+
+    source:    { type: String, default: 'online_store' },
+
+    // Linked POS sale — null until seller processes the order
+    saleId:    { type: mongoose.Schema.Types.ObjectId, ref: 'Sale', default: null },
+
+    seenAt:    { type: Date, default: null },   // null = unread
+    paidAt:    { type: Date, default: null },   // null = unpaid
+  },
+  { collection: 'online_orders', timestamps: true }
+)
+onlineOrderSchema.index({ userId: 1, status: 1, createdAt: -1 })
+onlineOrderSchema.index({ userId: 1, createdAt: -1 })
+onlineOrderSchema.index({ userId: 1, reference: 1 }, { unique: true })
