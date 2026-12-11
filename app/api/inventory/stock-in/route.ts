@@ -130,17 +130,18 @@ export async function POST(request: NextRequest) {
       const product      = products.find((p: any) => p._id.toString() === item.productId)
       if (!product) continue
 
-      const previousStock = product.stock || 0
-      const newStock      = previousStock + item.quantity
-
       // ── 1. Update stock + buyingPrice ────────────────────────────────────
-      const productUpdate: any = {
-        stock: newStock,
-        updatedAt: new Date(),
-      }
-      // Update buyingPrice to the actual cost paid (if > 0)
+      // previousStock and newStock are read from ProductInventory (branch-scoped
+      // source of truth), NOT from Product.stock (the global/legacy field).
+      // Product.stock is updated via $inc — not an absolute set — so concurrent
+      // operations can never overwrite each other's changes.
+      let previousStock = 0
+      let newStock      = 0
+
+      // Build the buyingPrice update (applied regardless of branch path)
+      const buyingPriceUpdate: any = { updatedAt: new Date() }
       if (item.unitCost > 0) {
-        productUpdate.buyingPrice = item.unitCost
+        buyingPriceUpdate.buyingPrice = item.unitCost
       }
 
       if (branchId) {
@@ -151,23 +152,40 @@ export async function POST(request: NextRequest) {
         })
 
         if (inventory) {
-          inventory.stock   += item.quantity
-          inventory.lastUpdated = new Date()
+          // Read previousStock from the branch record — this is the accurate value
+          previousStock          = inventory.stock ?? 0
+          newStock               = previousStock + item.quantity
+          inventory.stock        = newStock
+          inventory.lastUpdated  = new Date()
           await inventory.save()
         } else {
+          // No branch record yet — opening stock for this branch is 0
+          previousStock = 0
+          newStock      = item.quantity
           await models.ProductInventory.create({
             userId:      ownerId,
             branchId:    branchId,
             productId:   productObjId,
-            stock:       item.quantity,
+            stock:       newStock,
             reserved:    0,
             lastUpdated: new Date(),
           })
         }
 
-        await models.Product.findByIdAndUpdate(productObjId, productUpdate)
+        // Keep Product.stock in sync via $inc (not absolute set) so it
+        // accurately reflects the sum of all branch additions over time.
+        await models.Product.findByIdAndUpdate(productObjId, {
+          $inc: { stock: item.quantity },
+          ...buyingPriceUpdate,
+        })
       } else {
-        await models.Product.findByIdAndUpdate(productObjId, productUpdate)
+        // No branch context — legacy single-branch path: fall back to Product.stock
+        previousStock = product.stock ?? 0
+        newStock      = previousStock + item.quantity
+        await models.Product.findByIdAndUpdate(productObjId, {
+          stock: newStock,
+          ...buyingPriceUpdate,
+        })
       }
 
       // ── 2. For lot-tracked products: create ProductBatch records ──────────

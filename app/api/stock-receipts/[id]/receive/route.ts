@@ -134,11 +134,12 @@ export async function POST(
       const product = products.find((p: any) => p._id.toString() === item.productId)
       if (!product) continue
 
-      const previousStock = product.stock || 0
-      const newStock = previousStock + item.quantity
+      // previousStock/newStock from ProductInventory (branch), not Product.stock (global)
+      let previousStock = 0
+      let newStock      = 0
 
-      const productUpdate: any = { stock: newStock, updatedAt: new Date() }
-      if (item.unitCost > 0) productUpdate.buyingPrice = item.unitCost
+      const buyingPriceUpdate: any = { updatedAt: new Date() }
+      if (item.unitCost > 0) buyingPriceUpdate.buyingPrice = item.unitCost
 
       if (branchId) {
         const inventory = await models.ProductInventory.findOne({
@@ -147,21 +148,37 @@ export async function POST(
           productId: productObjId,
         })
         if (inventory) {
-          inventory.stock += item.quantity
+          previousStock         = inventory.stock ?? 0
+          newStock              = previousStock + item.quantity
+          inventory.stock       = newStock
           inventory.lastUpdated = new Date()
           await inventory.save()
         } else {
+          previousStock = 0
+          newStock      = item.quantity
           await models.ProductInventory.create({
             userId: ownerId,
             branchId: branchId,
             productId: productObjId,
-            stock: item.quantity,
+            stock: newStock,
             reserved: 0,
             lastUpdated: new Date(),
           })
         }
+        // $inc keeps Product.stock as a running total without overwriting
+        await models.Product.findByIdAndUpdate(productObjId, {
+          $inc: { stock: item.quantity },
+          ...buyingPriceUpdate,
+        })
+      } else {
+        // Legacy path: no branch context
+        previousStock = product.stock ?? 0
+        newStock      = previousStock + item.quantity
+        await models.Product.findByIdAndUpdate(productObjId, {
+          stock: newStock,
+          ...buyingPriceUpdate,
+        })
       }
-      await models.Product.findByIdAndUpdate(productObjId, productUpdate)
 
       await (models as any).StockLedger.create({
         userId:       ownerId,
