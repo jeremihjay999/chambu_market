@@ -38,6 +38,23 @@ async function isAuthorised(request: NextRequest): Promise<boolean> {
 }
 
 // ── Tenant connection ─────────────────────────────────────────────────────────
+/** Strips double-slash and leading-slash issues from MongoDB URIs */
+function repairUri(uri: string): string {
+  if (!uri) return uri
+  const qIdx = uri.indexOf('?')
+  const hostPart = qIdx >= 0 ? uri.slice(0, qIdx) : uri
+  const queryPart = qIdx >= 0 ? uri.slice(qIdx) : ''
+  const schemeEnd = hostPart.indexOf('//') + 2
+  const pathStart = hostPart.indexOf('/', schemeEnd)
+  if (pathStart < 0) return uri
+  const authority = hostPart.slice(0, pathStart)
+  // Strip ALL leading slashes and collapse multiple path segments to just the db name
+  const rawPath = hostPart.slice(pathStart).replace(/^\/+/, '')
+  if (!rawPath) return uri
+  const dbName = rawPath.split('/').filter(Boolean).pop() || rawPath
+  return `${authority}/${dbName}${queryPart}`
+}
+
 async function connectTenant(mongoUri: string, mongoUriFallback: string): Promise<mongoose.Connection> {
   const opts: mongoose.ConnectOptions = {
     serverSelectionTimeoutMS: 15000,
@@ -45,9 +62,9 @@ async function connectTenant(mongoUri: string, mongoUriFallback: string): Promis
     family: 4,
   }
   try {
-    return await mongoose.createConnection(mongoUri, opts).asPromise()
+    return await mongoose.createConnection(repairUri(mongoUri), opts).asPromise()
   } catch {
-    return await mongoose.createConnection(mongoUriFallback, opts).asPromise()
+    return await mongoose.createConnection(repairUri(mongoUriFallback), opts).asPromise()
   }
 }
 
