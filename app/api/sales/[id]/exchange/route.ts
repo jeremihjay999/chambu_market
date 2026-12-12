@@ -27,6 +27,17 @@ interface NewItemInput {
   discount?: number              // per-item discount in KSh (applied after override/catalog price)
 }
 
+interface ExchangePaymentInput {
+  method: string           // cash | card | mobile_money | bank | credit | custom
+  amount: number
+  bankProviderId?: string
+  bankProviderName?: string
+  customMethodId?: string
+  customMethodName?: string
+  mpesaCode?: string
+  mpesaPhone?: string
+}
+
 interface ExchangeRequest {
   returnedItems: ReturnedItemInput[]
   newItems: NewItemInput[]
@@ -34,7 +45,13 @@ interface ExchangeRequest {
   reason: string
   notes?: string
 
-  // Payment for any positive price difference
+  // Customer attribution — required when any payment method is 'credit'
+  customerId?: string | null
+
+  // Full split-payment array — preferred over the flat legacy fields
+  payments?: ExchangePaymentInput[]
+
+  // Legacy flat fields — still accepted so old clients / existing tests keep working
   paymentMethod?: string
   bankProviderId?: string
   bankProviderName?: string
@@ -70,6 +87,8 @@ export async function POST(
       newItems,
       reason,
       notes,
+      customerId,
+      payments,
       paymentMethod,
       bankProviderId,
       bankProviderName,
@@ -270,6 +289,130 @@ export async function POST(
     )
     const priceDifference = Math.round((totalNewValue - totalReturnedValue) * 100) / 100
 
+    // ── Validate and normalise payment entries (only relevant when customer pays extra) ──
+    // The client sends a `payments` array.  For backward compat we also accept
+    // the old flat fields and coerce them into a single-entry array.
+    type ValidatedPayment = {
+      method: string
+      amount: number
+      bankProviderId: string | null
+      bankProviderName: string
+      customMethodId: string | null
+      customMethodName: string
+      mpesaCode: string
+      mpesaPhone: string
+    }
+
+    let validatedPayments: ValidatedPayment[] = []
+
+    if (priceDifference > 0) {
+      // Prefer the new payments array; fall back to legacy flat fields
+      const rawPayments: ExchangePaymentInput[] =
+        payments && payments.length > 0
+          ? payments
+          : paymentMethod
+          ? [{ method: paymentMethod, amount: priceDifference, bankProviderId, bankProviderName, customMethodId, customMethodName, mpesaCode, mpesaPhone }]
+          : []
+
+      if (rawPayments.length === 0) {
+        return NextResponse.json(
+          { error: 'At least one payment entry is required when the customer pays extra' },
+          { status: 400 }
+        )
+      }
+
+      for (const p of rawPayments) {
+        if (!p.method || typeof p.amount !== 'number' || p.amount < 0) {
+          return NextResponse.json(
+            { error: `Each payment entry must have a method and a non-negative amount` },
+            { status: 400 }
+          )
+        }
+        // Non-credit entries must have a positive amount (cash/card/etc actually collected)
+        if (p.method !== 'credit' && p.amount <= 0) {
+          return NextResponse.json(
+            { error: `${p.method} payment requires an amount greater than zero` },
+            { status: 400 }
+          )
+        }
+        // Credit entries must be 0 — no cash changes hands; debt is derived from the price difference
+        if (p.method === 'credit' && p.amount !== 0) {
+          return NextResponse.json(
+            { error: 'Credit payment amount must be 0 — the full remaining balance is posted to the customer account' },
+            { status: 400 }
+          )
+        }
+        if (p.method === 'bank' && !p.bankProviderName && !p.bankProviderId) {
+          return NextResponse.json({ error: 'Bank payment is missing a provider' }, { status: 400 })
+        }
+        if (p.method === 'custom' && !p.customMethodName && !p.customMethodId) {
+          return NextResponse.json({ error: 'Custom payment is missing a method name' }, { status: 400 })
+        }
+        validatedPayments.push({
+          method:           p.method,
+          amount:           Number(p.amount),
+          bankProviderId:   p.bankProviderId   ? new Types.ObjectId(p.bankProviderId) as any   : null,
+          bankProviderName: p.bankProviderName || '',
+          customMethodId:   p.customMethodId   ? new Types.ObjectId(p.customMethodId) as any   : null,
+          customMethodName: p.customMethodName || '',
+          mpesaCode:        p.mpesaCode        || '',
+          mpesaPhone:       p.mpesaPhone       || '',
+        })
+      }
+
+      const totalAmountPaid = validatedPayments.reduce((s, p) => s + p.amount, 0)
+      const hasCredit = validatedPayments.some(p => p.method === 'credit')
+      // When credit is in the mix, the shortfall goes on account — that's valid.
+      // Only block if no credit entry and cash collected is still short.
+      if (!hasCredit && totalAmountPaid < priceDifference - 0.01) {
+        return NextResponse.json(
+          {
+            error: `Total amount paid (KES ${totalAmountPaid.toLocaleString()}) is less than the price difference (KES ${priceDifference.toLocaleString()})`,
+          },
+          { status: 400 }
+        )
+      }
+    }
+
+    const totalAmountPaid  = validatedPayments.reduce((s, p) => s + p.amount, 0)
+    const changeGiven      = priceDifference > 0 ? Math.max(0, totalAmountPaid - priceDifference) : 0
+
+    // Legacy flat fields — derived from the first payment entry for backward compat
+    const legacyPayment = validatedPayments[0] ?? null
+
+    // ── Credit payment: validate customer and write ledger ────────────────────
+    // Credit means the shop hands out goods without full payment — the shortfall
+    // is posted to the customer's creditBalance as a debt, exactly as the main
+    // sales route does for underpaid sales.
+    const creditPayments = validatedPayments.filter(p => p.method === 'credit')
+    // The credit entry's amount = cash paid now against that credit (often 0).
+    // The actual debt = priceDifference minus all cash/card/etc collected (including any partial cash on the credit entry).
+    const totalCashCollected = validatedPayments.reduce((s, p) => s + p.amount, 0)
+    const creditAmount = Math.max(0, Math.round((priceDifference - totalCashCollected) * 100) / 100)
+
+    let resolvedCustomerId: Types.ObjectId | null = null
+    let resolvedCustomerName = ''
+    if (creditAmount > 0) {
+      // Resolve customerId: prefer what the client sent; fall back to the sale's own customerId
+      const rawCustomerId = customerId || sale.customerId?.toString() || null
+      if (!rawCustomerId) {
+        return NextResponse.json(
+          { error: 'Credit payment requires a registered customer. Assign a customer to this sale first.' },
+          { status: 400 }
+        )
+      }
+      resolvedCustomerId = new Types.ObjectId(rawCustomerId)
+
+      // Validate the customer exists in this tenant — but do NOT write to the ledger yet.
+      // The ledger write happens at approval time, not on submission, so pending exchanges
+      // don't create premature debt entries that would double-post on approval.
+      const customer = await models.Customer.findOne({ _id: resolvedCustomerId, userId: ownerId })
+      if (!customer) {
+        return NextResponse.json({ error: 'Customer not found' }, { status: 404 })
+      }
+      resolvedCustomerName = customer.name || ''
+    }
+
     // ── Build and persist the exchange entry (status: pending) ────────────────
     const exchangeEntry: any = {
       // Multi-item arrays (primary data)
@@ -294,16 +437,36 @@ export async function POST(
       processedAt: new Date(),
       status: 'pending',
 
-      paymentMethod:    paymentMethod    || '',
-      bankProviderId:   bankProviderId   || null,
-      bankProviderName: bankProviderName || '',
-      customMethodId:   customMethodId   || null,
-      customMethodName: customMethodName || '',
-      mpesaCode:        mpesaCode        || '',
-      mpesaPhone:       mpesaPhone       || '',
+      // Customer attribution for credit payments
+      customerId:   resolvedCustomerId,
+      creditAmount,
+
+      // ── New: full split-payment array ───────────────────────────────────────
+      exchangePayments: validatedPayments,
+      amountPaid:       totalAmountPaid,
+      changeGiven,
+
+      // ── Legacy flat fields (derived from first payment entry) ───────────────
+      paymentMethod:    legacyPayment?.method    || '',
+      bankProviderId:   legacyPayment?.bankProviderId   || null,
+      bankProviderName: legacyPayment?.bankProviderName || '',
+      customMethodId:   legacyPayment?.customMethodId   || null,
+      customMethodName: legacyPayment?.customMethodName || '',
+      mpesaCode:        legacyPayment?.mpesaCode        || '',
+      mpesaPhone:       legacyPayment?.mpesaPhone       || '',
     }
 
     await models.Sale.findByIdAndUpdate(saleId, { $push: { exchanges: exchangeEntry } })
+
+    // Assign customer to the sale if one was resolved (credit payment) and the
+    // sale doesn't already have one. Use $set only when customerId is currently
+    // null/missing — avoids overwriting an existing customer on retries.
+    if (resolvedCustomerId) {
+      await models.Sale.findByIdAndUpdate(
+        { _id: saleId, $or: [{ customerId: null }, { customerId: { $exists: false } }] },
+        { $set: { customerId: resolvedCustomerId, customerName: resolvedCustomerName } }
+      )
+    }
 
     return NextResponse.json({
       success: true,
@@ -326,6 +489,18 @@ export async function POST(
         totalReturnedValue,
         totalNewValue,
         priceDifference,
+        amountPaid: totalAmountPaid,
+        changeGiven,
+        creditAmount,
+        customerId: resolvedCustomerId?.toString() || null,
+        payments: validatedPayments.map(p => ({
+          method:           p.method,
+          amount:           p.amount,
+          bankProviderName: p.bankProviderName,
+          customMethodName: p.customMethodName,
+          mpesaCode:        p.mpesaCode,
+          mpesaPhone:       p.mpesaPhone,
+        })),
         status: 'pending',
       },
     }, { status: 200 })

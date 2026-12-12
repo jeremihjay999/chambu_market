@@ -12,7 +12,7 @@ import {
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
-import { ArrowRightLeft, Search, Plus, X, Pencil, Check, CreditCard, Banknote, Smartphone, Building2, Wallet } from 'lucide-react'
+import { ArrowRightLeft, Search, Plus, X, Pencil, Check, CreditCard, Banknote, Smartphone, Building2, Wallet, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { getCachedBankProviders, cacheBankProviders, getCachedPaymentMethods, cachePaymentMethods } from '@/lib/indexeddb'
 
@@ -42,6 +42,7 @@ interface Sale {
   orderNumber: string
   items: SaleItem[]
   customerId?: string
+  customerName?: string   // display name of the linked customer — shown when credit is selected
   total: number
   status: string
   createdAt: string
@@ -82,6 +83,19 @@ interface CustomMethod {
   type: string
 }
 
+// A single row in the split-payment panel
+interface PaymentRow {
+  id: string
+  method: string          // cash | card | mobile_money | bank | credit | custom
+  amount: string          // string so the input is controlled without coercion
+  bankProviderId: string
+  bankProviderName: string
+  customMethodId: string
+  customMethodName: string
+  mpesaPhone: string
+  mpesaCode: string
+}
+
 // ── Helpers ───────────────────────────────────────────────────────────────────
 
 function formatProductName(p: Product): string {
@@ -116,12 +130,24 @@ export function ExchangeModal({ open, onOpenChange, sale, onSuccess }: ExchangeM
   // Reason / notes / payment
   const [reason, setReason] = useState('')
   const [notes, setNotes] = useState('')
-  const [paymentMethod, setPaymentMethod] = useState('cash')
-  const [selectedBankId, setSelectedBankId] = useState('')
+  // Payment panel — mirrors the make-sale payment page pattern:
+  // selectedMethod = the method button currently highlighted (the "picker" state)
+  // paymentAmount  = the amount typed in the input before clicking Add Payment
+  // paymentEntries = confirmed entries (what actually gets submitted)
+  const [selectedMethod, setSelectedMethod]   = useState('')
+  const [paymentAmount, setPaymentAmount]     = useState('')
+  const [paymentEntries, setPaymentEntries]   = useState<PaymentRow[]>([])
+  const [selectedBankId, setSelectedBankId]   = useState('')
+  const [showBankSelect, setShowBankSelect]   = useState(false)
   const [selectedCustomMethodId, setSelectedCustomMethodId] = useState('')
-  const [mpesaPhone, setMpesaPhone] = useState('')
-  const [mpesaCode, setMpesaCode] = useState('')
-  const [bankProviders, setBankProviders] = useState<BankProvider[]>([])
+  const [mpesaPhone, setMpesaPhone]           = useState('')
+  const [mpesaCode, setMpesaCode]             = useState('')
+  const [bankProviders, setBankProviders]     = useState<BankProvider[]>([])
+  // Inline customer assignment — used when credit is selected and sale has no customer
+  const [assignedCustomer, setAssignedCustomer]         = useState<{ _id: string; name: string; phone?: string; creditBalance?: number } | null>(null)
+  const [customerSearchQuery, setCustomerSearchQuery]   = useState('')
+  const [customerSearchResults, setCustomerSearchResults] = useState<Array<{ _id: string; name: string; phone?: string; creditBalance?: number }>>([])
+  const [customerSearchLoading, setCustomerSearchLoading] = useState(false)
   const [customMethods, setCustomMethods] = useState<CustomMethod[]>([])
 
   // Eagerly load from IndexedDB on first mount so methods are available
@@ -194,13 +220,33 @@ export function ExchangeModal({ open, onOpenChange, sale, onSuccess }: ExchangeM
     setShowNewPicker(false)
     setReason('')
     setNotes('')
-    setPaymentMethod('cash')
+    setSelectedMethod('')
+    setPaymentAmount('')
+    setPaymentEntries([])
     setSelectedBankId('')
+    setShowBankSelect(false)
     setSelectedCustomMethodId('')
     setMpesaPhone('')
     setMpesaCode('')
+    setAssignedCustomer(null)
+    setCustomerSearchQuery('')
+    setCustomerSearchResults([])
     setEditingLineId(null)
     setEditingPriceValue('')
+  }
+
+  async function searchCustomersInline(q: string) {
+    setCustomerSearchQuery(q)
+    if (!q.trim()) { setCustomerSearchResults([]); return }
+    setCustomerSearchLoading(true)
+    try {
+      const res = await fetch(`/api/customers?search=${encodeURIComponent(q)}`)
+      if (res.ok) {
+        const data = await res.json()
+        setCustomerSearchResults(data.customers || [])
+      }
+    } catch {}
+    setCustomerSearchLoading(false)
   }
 
   // ── Return basket operations ───────────────────────────────────────────────
@@ -303,6 +349,76 @@ export function ExchangeModal({ open, onOpenChange, sale, onSuccess }: ExchangeM
     }
   }
 
+  // ── Payment panel operations (mirrors make-sale payment page) ─────────────
+
+  function selectExchangePaymentMethod(method: string) {
+    setSelectedMethod(method)
+    const remaining = Math.max(0, priceDifference - paymentEntries.reduce((s, e) => s + (parseFloat(e.amount) || 0), 0))
+    if (method === 'credit') {
+      setPaymentAmount('0')  // credit is always 0 — no cash changes hands
+    } else {
+      setPaymentAmount(remaining > 0 ? String(remaining) : '')
+    }
+    setMpesaPhone('')
+    setMpesaCode('')
+    setSelectedBankId('')
+    setShowBankSelect(method === 'bank')
+    if (method !== 'custom') setSelectedCustomMethodId('')
+  }
+
+  function addExchangePaymentEntry() {
+    if (!selectedMethod) { toast.error('Select a payment method'); return }
+    const amount = selectedMethod === 'credit' ? 0 : (parseFloat(paymentAmount) || 0)
+    if (selectedMethod !== 'credit' && amount <= 0) { toast.error('Enter payment amount'); return }
+    if (selectedMethod === 'credit' && !effectiveCustomerId) { toast.error('Select a customer first to use credit'); return }
+    if (selectedMethod === 'bank' && !selectedBankId) { toast.error('Select a bank provider'); return }
+    if (selectedMethod === 'custom' && !selectedCustomMethodId) { toast.error('Select a payment method'); return }
+
+    const bankName = bankProviders.find(b => b._id === selectedBankId)?.name || ''
+    const customName = customMethods.find(m => m._id === selectedCustomMethodId)?.name || ''
+
+    setPaymentEntries(prev => [...prev, {
+      id: uid(),
+      method: selectedMethod,
+      amount: String(amount),
+      bankProviderId: selectedBankId,
+      bankProviderName: bankName,
+      customMethodId: selectedCustomMethodId,
+      customMethodName: customName,
+      mpesaPhone,
+      mpesaCode,
+    }])
+    // Reset picker
+    setSelectedMethod('')
+    setPaymentAmount('')
+    setMpesaPhone('')
+    setMpesaCode('')
+    setSelectedBankId('')
+    setShowBankSelect(false)
+    setSelectedCustomMethodId('')
+  }
+
+  function removePaymentEntry(id: string) {
+    setPaymentEntries(prev => prev.filter(e => e.id !== id))
+  }
+
+  function updateEntryAmount(id: string, val: string) {
+    setPaymentEntries(prev => prev.map(e => e.id === id ? { ...e, amount: val } : e))
+  }
+
+  function getEntryLabel(entry: PaymentRow): string {
+    if (entry.method === 'custom') return entry.customMethodName || 'Custom'
+    if (entry.method === 'bank')   return entry.bankProviderName  || 'Bank'
+    const map: Record<string, string> = {
+      cash: 'Cash', card: 'Card', credit: 'Credit',
+      mpesa_stk: 'M-Pesa STK', mpesa_manual: 'M-Pesa Code',
+    }
+    return map[entry.method] || entry.method
+  }
+
+  // When priceDifference flips to > 0 and there are no rows yet, seed one
+  // This runs in render — derived value, not state — handled in JSX instead.
+
   // ── Totals ─────────────────────────────────────────────────────────────────
 
   function effectivePrice(line: NewLine): number {
@@ -317,6 +433,21 @@ export function ExchangeModal({ open, onOpenChange, sale, onSuccess }: ExchangeM
     (sum, l) => sum + l.quantity * effectivePrice(l), 0
   )
   const priceDifference = Math.round((totalNewValue - totalReturnedValue) * 100) / 100
+
+  // ── Payment panel derived values ───────────────────────────────────────────
+  const totalEntered    = paymentEntries.reduce((s, e) => s + (parseFloat(e.amount) || 0), 0)
+  const hasCreditEntry  = paymentEntries.some(e => e.method === 'credit')
+  // Effective customer: use sale's existing customer, or the one assigned inline
+  const effectiveCustomerId   = sale?.customerId || assignedCustomer?._id || null
+  const effectiveCustomerName = sale?.customerName || assignedCustomer?.name || null
+  // Credit entries are always amount=0, so totalEntered = cash collected only.
+  // debt = priceDifference - cash collected = what gets posted to customer account.
+  const debtAmount      = priceDifference > 0 && hasCreditEntry ? Math.max(0, Math.round((priceDifference - totalEntered) * 100) / 100) : 0
+  // covered = all entries total >= difference, OR credit is in the list (covers remainder on account)
+  const isCovered       = priceDifference <= 0 || hasCreditEntry || totalEntered >= priceDifference - 0.01
+  const changeAmount    = priceDifference > 0 && !hasCreditEntry ? Math.max(0, totalEntered - priceDifference) : 0
+  const stillOwed       = priceDifference > 0 && !hasCreditEntry ? Math.max(0, priceDifference - totalEntered) : 0
+  const remainingForPicker = Math.max(0, priceDifference - totalEntered)
 
   // ── Filtered lists for pickers ────────────────────────────────────────────
 
@@ -356,14 +487,18 @@ export function ExchangeModal({ open, onOpenChange, sale, onSuccess }: ExchangeM
       toast.error('Add at least one new item')
       return
     }
-    // Payment method completeness checks (only when customer pays extra)
+    // Payment validation — only when customer pays extra
     if (priceDifference > 0) {
-      if (paymentMethod === 'bank' && !selectedBankId) {
-        toast.error('Please select a bank provider')
+      if (paymentEntries.length === 0) {
+        toast.error('Add at least one payment method')
         return
       }
-      if (paymentMethod === 'custom' && !selectedCustomMethodId) {
-        toast.error('Please select a payment method')
+      if (hasCreditEntry && !effectiveCustomerId) {
+        toast.error('Credit payment requires a registered customer — search and select one above')
+        return
+      }
+      if (!isCovered) {
+        toast.error(`Still owed KES ${stillOwed.toLocaleString()} — add more payment or use credit`)
         return
       }
     }
@@ -397,28 +532,31 @@ export function ExchangeModal({ open, onOpenChange, sale, onSuccess }: ExchangeM
           })),
           reason: reason.trim(),
           notes: notes.trim(),
-          paymentMethod,
-          ...(paymentMethod === 'bank' && selectedBankId ? {
-            bankProviderId: selectedBankId,
-            bankProviderName: bankProviders.find(b => b._id === selectedBankId)?.name || '',
-          } : {}),
-          ...(paymentMethod === 'custom' && selectedCustomMethodId ? {
-            customMethodId: selectedCustomMethodId,
-            customMethodName: customMethods.find(m => m._id === selectedCustomMethodId)?.name || '',
-          } : {}),
-          ...((paymentMethod === 'mpesa_stk' || paymentMethod === 'mpesa_manual') ? {
-            mpesaPhone,
-            mpesaCode,
-          } : {}),
+          customerId: effectiveCustomerId || null,
+          payments: priceDifference > 0
+            ? paymentEntries.map(e => ({
+                method:           e.method,
+                amount:           parseFloat(e.amount) || 0,
+                bankProviderId:   e.bankProviderId   || undefined,
+                bankProviderName: e.bankProviderName || undefined,
+                customMethodId:   e.customMethodId   || undefined,
+                customMethodName: e.customMethodName || undefined,
+                mpesaPhone:       e.mpesaPhone       || undefined,
+                mpesaCode:        e.mpesaCode        || undefined,
+              }))
+            : [],
         }),
       })
 
       if (res.ok) {
         const data = await res.json()
-        const diff = data.exchange?.priceDifference ?? priceDifference
+        const diff    = data.exchange?.priceDifference ?? priceDifference
+        const change  = data.exchange?.changeGiven ?? 0
         let msg = `Exchange submitted for ${sale.orderNumber}`
-        if (diff > 0) msg += ` • Customer pays KES ${Math.abs(diff).toLocaleString()}`
-        else if (diff < 0) msg += ` • Customer receives credit KES ${Math.abs(diff).toLocaleString()}`
+        if (diff > 0) {
+          msg += ` • Customer pays KES ${Math.abs(diff).toLocaleString()}`
+          if (change > 0) msg += ` • Change KES ${change.toLocaleString()}`
+        } else if (diff < 0) msg += ` • Customer receives credit KES ${Math.abs(diff).toLocaleString()}`
         else msg += ' • 1:1 swap'
         toast.success(msg)
         handleReset()
@@ -827,101 +965,314 @@ export function ExchangeModal({ open, onOpenChange, sale, onSuccess }: ExchangeM
               </div>
             )}
 
-            {/* ── PAYMENT METHOD (only when customer pays extra) ─────────── */}
+            {/* ── PAYMENT (mirrors make-sale payment page, only when customer pays extra) ── */}
             {priceDifference > 0 && returnLines.length > 0 && newLines.length > 0 && (
               <div className="space-y-3">
-                <Label className="text-sm font-medium block">
-                  Customer pays KES {priceDifference.toLocaleString()} via
+                <Label className="text-sm font-semibold block">
+                  Customer pays <span className="text-orange-600">KES {priceDifference.toLocaleString()}</span>
+                  {effectiveCustomerName && (
+                    <span className="ml-2 text-xs font-normal text-muted-foreground">— {effectiveCustomerName}</span>
+                  )}
                 </Label>
 
-                {/* Method buttons — same grid as payment page */}
-                <div className="grid grid-cols-3 sm:grid-cols-4 gap-2">
+                {/* Method grid */}
+                <div className="grid grid-cols-3 sm:grid-cols-6 gap-2">
                   {[
-                    { id: 'cash', label: 'Cash', icon: <Banknote className="w-5 h-5 mb-0.5" /> },
-                    { id: 'mpesa_stk', label: 'M-Pesa STK', icon: <Smartphone className="w-5 h-5 mb-0.5" /> },
-                    { id: 'mpesa_manual', label: 'M-Pesa Code', icon: <Smartphone className="w-5 h-5 mb-0.5" /> },
-                    { id: 'card', label: 'Card', icon: <CreditCard className="w-5 h-5 mb-0.5" /> },
-                    { id: 'bank', label: 'Bank', icon: <Building2 className="w-5 h-5 mb-0.5" /> },
-                    { id: 'credit', label: 'Credit', icon: <Wallet className="w-5 h-5 mb-0.5" /> },
+                    { id: 'cash',         label: 'Cash',        icon: <Banknote   className="w-6 h-6 mb-1" /> },
+                    { id: 'mpesa_stk',    label: 'M-Pesa STK',  icon: <Smartphone className="w-6 h-6 mb-1" /> },
+                    { id: 'mpesa_manual', label: 'M-Pesa Code', icon: <Smartphone className="w-6 h-6 mb-1" /> },
+                    { id: 'card',         label: 'Card',        icon: <CreditCard className="w-6 h-6 mb-1" /> },
+                    { id: 'bank',         label: 'Bank',        icon: <Building2  className="w-6 h-6 mb-1" /> },
+                    { id: 'credit',       label: 'Credit',      icon: <Wallet     className="w-6 h-6 mb-1" /> },
                     ...customMethods.map(m => ({
                       id: `custom:${m._id}`,
                       label: m.name,
-                      icon: <Wallet className="w-5 h-5 mb-0.5" />,
+                      icon: <Wallet className="w-6 h-6 mb-1" />,
                     })),
-                  ].map(method => {
-                    const isCustom = method.id.startsWith('custom:')
-                    const activeId = isCustom ? `custom:${selectedCustomMethodId}` : paymentMethod
-                    const isActive = activeId === method.id
+                  ].map(opt => {
+                    const isCustom = opt.id.startsWith('custom:')
+                    const activeId = isCustom ? `custom:${selectedCustomMethodId}` : selectedMethod
+                    const isActive = activeId === opt.id
                     return (
                       <button
-                        key={method.id}
+                        key={opt.id}
                         type="button"
                         onClick={() => {
                           if (isCustom) {
-                            const customId = method.id.replace('custom:', '')
-                            setPaymentMethod('custom')
-                            setSelectedCustomMethodId(customId)
-                            setSelectedBankId('')
+                            const cid = opt.id.replace('custom:', '')
+                            setSelectedMethod('custom')
+                            setSelectedCustomMethodId(cid)
+                            const remaining = Math.max(0, priceDifference - paymentEntries.reduce((s, e) => s + (parseFloat(e.amount) || 0), 0))
+                            setPaymentAmount(remaining > 0 ? String(remaining) : '')
+                            setShowBankSelect(false)
                           } else {
-                            setPaymentMethod(method.id)
-                            setSelectedCustomMethodId('')
-                            if (method.id !== 'bank') setSelectedBankId('')
+                            selectExchangePaymentMethod(opt.id)
                           }
                         }}
-                        className={`flex flex-col items-center justify-center p-2 rounded-lg border transition-all text-xs font-medium ${
+                        className={`flex flex-col items-center justify-center p-2 rounded-lg border transition-all ${
                           isActive
-                            ? 'border-green-500 bg-green-50 text-green-700'
-                            : 'border-gray-200 text-gray-600 hover:border-green-300 hover:bg-gray-50'
+                            ? 'border-green-500 bg-green-50'
+                            : 'border-gray-200 hover:border-green-300 hover:bg-gray-50'
                         }`}
                       >
-                        {method.icon}
-                        {method.label}
+                        {isActive
+                          ? <span className="w-6 h-6 mb-1 text-green-600">{opt.icon}</span>
+                          : <span className="w-6 h-6 mb-1 text-gray-600">{opt.icon}</span>}
+                        <span className="text-xs font-medium text-center truncate w-full">{opt.label}</span>
                       </button>
                     )
                   })}
                 </div>
 
-                {/* Bank provider selector */}
-                {paymentMethod === 'bank' && (
-                  bankProviders.length > 0 ? (
-                    <select
-                      value={selectedBankId}
-                      onChange={e => setSelectedBankId(e.target.value)}
-                      className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-green-500"
-                    >
-                      <option value="">Select bank provider…</option>
-                      {bankProviders.map(b => (
-                        <option key={b._id} value={b._id}>{b.name}</option>
-                      ))}
-                    </select>
-                  ) : (
-                    <p className="text-xs text-amber-700 bg-amber-50 border border-amber-200 rounded px-3 py-2">
-                      No bank providers configured. Add one in Settings → Payment.
-                    </p>
-                  )
+                {/* Enter Details panel — appears when a method is selected */}
+                {selectedMethod && (
+                  <div className="p-3 border border-green-200 rounded-lg bg-green-50 space-y-2">
+                    <h3 className="text-sm font-semibold">Enter Details</h3>
+
+                    {/* Credit info / customer assignment */}
+                    {selectedMethod === 'credit' && !effectiveCustomerId && (
+                      <div className="space-y-2">
+                        <div className="text-xs text-amber-700 bg-amber-50 border border-amber-300 rounded px-2 py-1.5">
+                          ⚠️ No customer on this sale — search and assign one to post credit
+                        </div>
+                        <div className="relative">
+                          <Search size={13} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-gray-400" />
+                          <Input
+                            className="pl-7 h-8 text-sm"
+                            placeholder="Search customer by name or phone…"
+                            value={customerSearchQuery}
+                            onChange={e => searchCustomersInline(e.target.value)}
+                            autoFocus
+                          />
+                        </div>
+                        {customerSearchLoading && (
+                          <p className="text-xs text-muted-foreground px-1">Searching…</p>
+                        )}
+                        {!customerSearchLoading && customerSearchResults.length > 0 && (
+                          <div className="border border-gray-200 rounded-lg overflow-hidden max-h-40 overflow-y-auto">
+                            {customerSearchResults.map(c => (
+                              <button
+                                key={c._id}
+                                type="button"
+                                onClick={() => {
+                                  setAssignedCustomer(c)
+                                  setCustomerSearchQuery('')
+                                  setCustomerSearchResults([])
+                                }}
+                                className="w-full text-left px-3 py-2 hover:bg-gray-50 border-b border-gray-100 last:border-0"
+                              >
+                                <p className="text-sm font-medium">{c.name}</p>
+                                <p className="text-xs text-gray-500">
+                                  {c.phone}
+                                  {(c.creditBalance ?? 0) > 0 && (
+                                    <span className="text-red-500 ml-2">Owes KES {c.creditBalance!.toLocaleString()}</span>
+                                  )}
+                                </p>
+                              </button>
+                            ))}
+                          </div>
+                        )}
+                        {!customerSearchLoading && customerSearchQuery.trim() && customerSearchResults.length === 0 && (
+                          <p className="text-xs text-muted-foreground px-1">No customers found</p>
+                        )}
+                      </div>
+                    )}
+                    {selectedMethod === 'credit' && effectiveCustomerId && (
+                      <div className="text-xs bg-blue-50 border border-blue-200 rounded px-2 py-1.5 flex items-center justify-between">
+                        <div>
+                          <p className="font-medium text-blue-800">{effectiveCustomerName}</p>
+                          <p className="text-blue-600">Unpaid balance will be added to their account</p>
+                        </div>
+                        {/* Only allow clearing if it was assigned inline (not the sale's original customer) */}
+                        {assignedCustomer && (
+                          <button
+                            type="button"
+                            onClick={() => { setAssignedCustomer(null); setCustomerSearchQuery('') }}
+                            className="text-blue-400 hover:text-blue-700 ml-2"
+                          >
+                            <X size={14} />
+                          </button>
+                        )}
+                      </div>
+                    )}
+
+                    {/* Amount */}
+                    <div>
+                      <Label className="text-xs font-medium mb-1 block">
+                        {selectedMethod === 'cash'   ? 'Cash Received *' :
+                         selectedMethod === 'credit' ? 'Amount Received' :
+                         'Amount *'}
+                      </Label>
+                      {selectedMethod === 'credit' ? (
+                        <div className="h-9 flex items-center px-3 bg-gray-100 border border-gray-200 rounded text-sm font-semibold text-gray-500">
+                          KES 0 — full balance goes on account
+                        </div>
+                      ) : (
+                        <Input
+                          type="number"
+                          min={0}
+                          step="0.01"
+                          value={paymentAmount}
+                          onChange={e => setPaymentAmount(e.target.value)}
+                          placeholder="Enter amount"
+                          className="h-9 text-base font-semibold"
+                          autoFocus
+                        />
+                      )}
+                      {selectedMethod === 'credit' && effectiveCustomerId && (
+                        <p className="text-xs text-blue-600 mt-1">
+                          Full amount (KES {remainingForPicker.toFixed(2)}) will be added to {effectiveCustomerName || 'customer'}&apos;s credit balance
+                        </p>
+                      )}
+                    </div>
+
+                    {/* Bank selector */}
+                    {showBankSelect && (
+                      <div>
+                        <Label className="text-xs font-medium mb-1 block">Bank *</Label>
+                        {bankProviders.length > 0 ? (
+                          <select
+                            value={selectedBankId}
+                            onChange={e => setSelectedBankId(e.target.value)}
+                            className="w-full px-2 py-1.5 text-sm border border-gray-300 rounded-md"
+                          >
+                            <option value="">Select Bank</option>
+                            {bankProviders.map(b => (
+                              <option key={b._id} value={b._id}>{b.name}</option>
+                            ))}
+                          </select>
+                        ) : (
+                          <p className="text-xs text-amber-700 bg-amber-50 border border-amber-200 rounded px-2 py-1.5">
+                            No bank providers configured. Add one in Settings → Payment.
+                          </p>
+                        )}
+                      </div>
+                    )}
+
+                    {/* M-Pesa fields */}
+                    {(selectedMethod === 'mpesa_stk' || selectedMethod === 'mpesa_manual') && (
+                      <div className="grid grid-cols-2 gap-2">
+                        <div>
+                          <Label className="text-xs font-medium mb-1 block">Phone (optional)</Label>
+                          <Input
+                            type="tel"
+                            value={mpesaPhone}
+                            onChange={e => setMpesaPhone(e.target.value)}
+                            placeholder="0712345678"
+                            className="h-9"
+                          />
+                        </div>
+                        {selectedMethod === 'mpesa_manual' && (
+                          <div>
+                            <Label className="text-xs font-medium mb-1 block">Transaction Code (optional)</Label>
+                            <Input
+                              value={mpesaCode}
+                              onChange={e => setMpesaCode(e.target.value.toUpperCase())}
+                              placeholder="QGH7XYZ"
+                              className="uppercase h-9"
+                            />
+                          </div>
+                        )}
+                      </div>
+                    )}
+
+                    {/* Add / Cancel */}
+                    <div className="flex gap-2">
+                      <Button
+                        type="button"
+                        onClick={addExchangePaymentEntry}
+                        disabled={selectedMethod === 'credit' && !effectiveCustomerId}
+                        className="flex-1 bg-green-600 hover:bg-green-700 h-9 text-sm"
+                      >
+                        Add Payment
+                      </Button>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        onClick={() => { setSelectedMethod(''); setPaymentAmount(''); setMpesaPhone(''); setMpesaCode(''); setSelectedBankId(''); setShowBankSelect(false); setSelectedCustomMethodId('') }}
+                        className="h-9 text-sm"
+                      >
+                        Cancel
+                      </Button>
+                    </div>
+                  </div>
                 )}
 
-                {/* M-Pesa fields */}
-                {(paymentMethod === 'mpesa_manual' || paymentMethod === 'mpesa_stk') && (
-                  <div className="grid grid-cols-2 gap-2">
-                    <div>
-                      <Label className="text-xs text-muted-foreground">Phone (optional)</Label>
-                      <Input
-                        value={mpesaPhone}
-                        onChange={e => setMpesaPhone(e.target.value)}
-                        placeholder="e.g. 0712345678"
-                        className="h-8 text-sm mt-1"
-                      />
+                {/* Confirmed entries list */}
+                {paymentEntries.length > 0 && (
+                  <div className="space-y-1.5">
+                    {paymentEntries.map(entry => (
+                      <div key={entry.id} className="flex items-center gap-2 p-2 bg-white border border-gray-200 rounded">
+                        <div className="flex-1 min-w-0">
+                          <p className="text-sm font-medium truncate">{getEntryLabel(entry)}</p>
+                          {entry.mpesaCode && <p className="text-xs text-gray-500">Code: {entry.mpesaCode}</p>}
+                          {entry.method === 'credit' && (
+                            <p className="text-xs text-blue-600">Full balance on account</p>
+                          )}
+                        </div>
+                        <Input
+                          type="number"
+                          value={entry.amount}
+                          onChange={e => entry.method !== 'credit' ? updateEntryAmount(entry.id, e.target.value) : undefined}
+                          readOnly={entry.method === 'credit'}
+                          className={`w-24 text-right font-semibold h-8 text-sm ${entry.method === 'credit' ? 'bg-gray-100 text-gray-500 cursor-not-allowed' : ''}`}
+                          step="0.01"
+                          min={0}
+                          placeholder={entry.method === 'credit' ? '0' : ''}
+                        />
+                        <button
+                          type="button"
+                          onClick={() => removePaymentEntry(entry.id)}
+                          className="p-1.5 text-red-500 hover:bg-red-50 rounded"
+                        >
+                          <Trash2 size={16} />
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                )}
+
+                {/* Summary bar */}
+                {paymentEntries.length > 0 && (
+                  <div className="bg-gradient-to-r from-green-50 to-blue-50 p-3 rounded-lg">
+                    <div className="grid grid-cols-3 gap-3 text-sm">
+                      <div>
+                        <p className="text-xs text-gray-600">Amount Owed</p>
+                        <p className="text-base font-bold">KES {priceDifference.toLocaleString()}</p>
+                      </div>
+                      <div>
+                        <p className="text-xs text-gray-600">Collected</p>
+                        <p className="text-base font-bold text-green-600">KES {totalEntered.toLocaleString()}</p>
+                      </div>
+                      <div>
+                        {hasCreditEntry && debtAmount > 0 ? (
+                          <>
+                            <p className="text-xs text-gray-600">On Account</p>
+                            <p className="text-base font-bold text-blue-600">KES {debtAmount.toLocaleString()}</p>
+                          </>
+                        ) : changeAmount > 0 ? (
+                          <>
+                            <p className="text-xs text-gray-600">Change</p>
+                            <p className="text-base font-bold text-blue-600">KES {changeAmount.toLocaleString()}</p>
+                          </>
+                        ) : stillOwed > 0 ? (
+                          <>
+                            <p className="text-xs text-gray-600">Still Owed</p>
+                            <p className="text-base font-bold text-red-600">KES {stillOwed.toLocaleString()}</p>
+                          </>
+                        ) : (
+                          <>
+                            <p className="text-xs text-gray-600">Balance</p>
+                            <p className="text-base font-bold text-green-600">KES 0.00</p>
+                          </>
+                        )}
+                      </div>
                     </div>
-                    <div>
-                      <Label className="text-xs text-muted-foreground">M-Pesa Code (optional)</Label>
-                      <Input
-                        value={mpesaCode}
-                        onChange={e => setMpesaCode(e.target.value)}
-                        placeholder="e.g. QHX1234ABC"
-                        className="h-8 text-sm mt-1"
-                      />
-                    </div>
+                    {!isCovered && (
+                      <div className="mt-2 p-2 bg-amber-100 border border-amber-300 rounded text-xs text-amber-800">
+                        ⚠️ KES {stillOwed.toLocaleString()} still uncovered — add more payment or use credit to defer
+                      </div>
+                    )}
                   </div>
                 )}
               </div>
@@ -970,8 +1321,9 @@ export function ExchangeModal({ open, onOpenChange, sale, onSuccess }: ExchangeM
                   submitting ||
                   returnLines.length === 0 ||
                   newLines.length === 0 ||
-                  (priceDifference > 0 && paymentMethod === 'bank' && !selectedBankId) ||
-                  (priceDifference > 0 && paymentMethod === 'custom' && !selectedCustomMethodId)
+                  (priceDifference > 0 && paymentEntries.length === 0) ||
+                  (priceDifference > 0 && !isCovered) ||
+                  (priceDifference > 0 && hasCreditEntry && !effectiveCustomerId)
                 }
               >
                 {submitting ? 'Submitting…' : 'Process Exchange'}

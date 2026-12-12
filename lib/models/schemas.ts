@@ -226,6 +226,11 @@ export const saleSchema = new mongoose.Schema(
       notes:               String,
       processedBy:         { type: mongoose.Schema.Types.ObjectId, ref: 'Staff' },
       processedAt:         { type: Date, default: Date.now },
+
+      // Customer attribution — required when any payment is 'credit'
+      // Links the debt ledger entry back to this exchange for audit and reporting
+      customerId:          { type: mongoose.Schema.Types.ObjectId, ref: 'Customer', default: null },
+      creditAmount:        { type: Number, default: 0 },  // sum of all credit-method payments; posted to customer.creditBalance
       
       // Approval workflow
       status:              { type: String, enum: ['pending', 'approved', 'rejected'], default: 'pending' },
@@ -233,7 +238,26 @@ export const saleSchema = new mongoose.Schema(
       approvedAt:          Date,
       
       // Dynamic payment tracking (for price difference)
-      paymentMethod:       { type: String, default: '' }, // cash, mobile_money, bank, custom, credit, etc.
+      // ── New: full split-payment array (mirrors sale.payments) ────────────
+      // Each entry records exactly how much was collected via a given method.
+      // amountPaid = sum of all entries; change = amountPaid - priceDifference.
+      exchangePayments: [{
+        method:           { type: String, required: true },  // cash | card | mobile_money | bank | credit | custom
+        amount:           { type: Number, required: true },
+        bankProviderId:   { type: mongoose.Schema.Types.ObjectId, ref: 'BankProvider' },
+        bankProviderName: { type: String, default: '' },
+        customMethodId:   { type: mongoose.Schema.Types.ObjectId, ref: 'PaymentMethod' },
+        customMethodName: { type: String, default: '' },
+        mpesaCode:        { type: String, default: '' },
+        mpesaPhone:       { type: String, default: '' },
+        timestamp:        { type: Date, default: Date.now },
+      }],
+      // Computed totals stored for fast reporting — derived from exchangePayments
+      amountPaid:          { type: Number, default: 0 },  // sum of exchangePayments[].amount
+      changeGiven:         { type: Number, default: 0 },  // amountPaid - priceDifference (when > 0)
+
+      // ── Legacy flat fields (kept for backward compat — old records only) ──
+      paymentMethod:       { type: String, default: '' },
       bankProviderId:      { type: mongoose.Schema.Types.ObjectId, ref: 'BankProvider' },
       bankProviderName:    { type: String, default: '' },
       customMethodId:      { type: mongoose.Schema.Types.ObjectId, ref: 'PaymentMethod' },

@@ -217,66 +217,122 @@ export async function PATCH(
       const returnedSummary = returnedItems.map(r => r.productName).join(', ')
       const newSummary = newItems.map(n => n.productName).join(', ')
 
-      if (sale.customerId && priceDifference !== 0) {
-        const customer = await models.Customer.findById(sale.customerId)
+      if (priceDifference !== 0) {
+        // Resolve the customer: prefer the exchange's own customerId (set at submission
+        // for credit exchanges on previously walk-in sales), fall back to the sale's customer.
+        const effectiveCustomerId = ex.customerId || sale.customerId
+        const customer = effectiveCustomerId ? await models.Customer.findById(effectiveCustomerId) : null
+
         if (customer) {
           if (priceDifference > 0) {
-            // Customer owes extra — add to debt when paymentMethod is credit
-            if (ex.paymentMethod === 'credit') {
-              customer.creditBalance = (customer.creditBalance || 0) + priceDifference
-              customer.ledger.push({
-                date: new Date(),
-                type: 'purchase',
-                amount: priceDifference,
-                balance: customer.creditBalance,
-                saleId,
-                note: `Exchange surcharge: [${returnedSummary}] → [${newSummary}]`,
-              })
+            // Customer owes extra — check whether credit was used
+            // Support both new exchangePayments[] array and legacy flat paymentMethod
+            const hasCreditPayment =
+              (ex.exchangePayments && ex.exchangePayments.some((p: any) => p.method === 'credit')) ||
+              ex.paymentMethod === 'credit'
+
+            if (hasCreditPayment) {
+              // Compute debt = priceDifference - all cash collected
+              // (credit entries have amount=0 so they don't reduce the debt)
+              const cashCollected = (ex.exchangePayments || [])
+                .filter((p: any) => p.method !== 'credit')
+                .reduce((s: number, p: any) => s + (p.amount || 0), 0)
+              const debtToPost = Math.max(0, Math.round((priceDifference - cashCollected) * 100) / 100)
+
+              if (debtToPost > 0) {
+                customer.creditBalance = (customer.creditBalance || 0) + debtToPost
+                customer.ledger.push({
+                  date: new Date(),
+                  type: 'purchase',
+                  amount: debtToPost,
+                  balance: customer.creditBalance,
+                  saleId,
+                  note: `Exchange surcharge: [${returnedSummary}] → [${newSummary}]`,
+                })
+                await customer.save()
+              }
             }
-            // For cash/other methods the cashier collected the amount at the counter;
-            // no ledger entry needed.
+            // For cash/card/etc methods the cashier collected at the counter — no ledger entry needed.
           } else {
-            // Customer gets credit back
-            const creditAmount = Math.abs(priceDifference)
-            customer.creditBalance = (customer.creditBalance || 0) - creditAmount
+            // Customer gets credit back (they returned a more expensive item)
+            const creditBack = Math.abs(priceDifference)
+            customer.creditBalance = (customer.creditBalance || 0) - creditBack
             customer.ledger.push({
               date: new Date(),
               type: 'payment',
-              amount: -creditAmount,
+              amount: -creditBack,
               balance: customer.creditBalance,
               saleId,
               note: `Exchange credit: [${returnedSummary}] → [${newSummary}]`,
             })
+            await customer.save()
           }
-          await customer.save()
         }
       }
 
-      // ── Update sale totals and status ─────────────────────────────────────
-      const approvedExchanges = sale.exchanges.filter((e: any) => 
+      // ── Reconcile sale financials ─────────────────────────────────────────
+      // The sale document must reflect the final economic reality after the
+      // exchange: updated total, updated payments, correct debt and status.
+
+      // Sum of priceDifferences across all approved exchanges (including this one).
+      const approvedExchanges = sale.exchanges.filter((e: any) =>
         e._id.toString() === exchangeId ? true : e.status === 'approved'
       )
       const newTotalExchanged = approvedExchanges.reduce(
         (sum: number, e: any) => sum + (e.priceDifference || 0), 0
       )
 
-      // Use findByIdAndUpdate to write only the fields we're changing.
-      // This avoids triggering full-document validation (which would reject
-      // existing exchange subdocuments that were saved before 'reason' became
-      // optional) while still being precise about what we intend to update.
-      await models.Sale.findByIdAndUpdate(
-        saleId,
-        {
-          $set: {
-            [`exchanges.${exchangeIndex}.status`]: status,
-            [`exchanges.${exchangeIndex}.approvedBy`]: new Types.ObjectId(ownerId),
-            [`exchanges.${exchangeIndex}.approvedAt`]: new Date(),
-            totalExchanged: newTotalExchanged,
-            status: 'exchanged',
-          },
+      // 1. Recompute sale.total — sum of original total plus ALL approved exchange
+      //    price differences (including this one being approved right now).
+      //    newTotalExchanged already includes this exchange's priceDifference.
+      const reconciledTotal = Math.round(((sale.total || 0) + newTotalExchanged - (sale.totalExchanged || 0)) * 100) / 100
+
+      // 2. Collect cash payments from this exchange (non-credit entries) to push
+      //    into sale.payments so they appear in Total Paid on the customer page.
+      const exchangeCashPayments = (ex.exchangePayments || [])
+        .filter((p: any) => p.method !== 'credit')
+        .map((p: any) => ({
+          method:           p.method === 'mpesa_stk' || p.method === 'mpesa_manual' ? 'mobile_money' : p.method,
+          amount:           p.amount,
+          bankProviderId:   p.bankProviderId   || null,
+          bankProviderName: p.bankProviderName || '',
+          customMethodId:   p.customMethodId   || null,
+          customMethodName: p.customMethodName || '',
+          mpesaCode:        p.mpesaCode        || '',
+          mpesaPhone:       p.mpesaPhone       || '',
+          timestamp:        new Date(),
+        }))
+
+      // 3. Recompute debt and paymentStatus.
+      //    Total paid = original payments + exchange cash payments just added.
+      const originalPaid = (sale.payments || []).reduce((s: number, p: any) => s + (p.amount || 0), 0)
+      const exchangeCashCollected = exchangeCashPayments.reduce((s: number, p: any) => s + (p.amount || 0), 0)
+      const totalPaidAfterExchange = Math.round((originalPaid + exchangeCashCollected) * 100) / 100
+      const newDebt = Math.max(0, Math.round((reconciledTotal - totalPaidAfterExchange) * 100) / 100)
+      const newPaymentStatus: 'paid' | 'partial' | 'unpaid' =
+        newDebt <= 0 ? 'paid' : totalPaidAfterExchange > 0 ? 'partial' : 'unpaid'
+
+      // ── Update sale totals and status ─────────────────────────────────────
+      const saleUpdate: any = {
+        $set: {
+          [`exchanges.${exchangeIndex}.status`]:     status,
+          [`exchanges.${exchangeIndex}.approvedBy`]: new Types.ObjectId(ownerId),
+          [`exchanges.${exchangeIndex}.approvedAt`]: new Date(),
+          totalExchanged:  newTotalExchanged,
+          total:           reconciledTotal,
+          debt:            newDebt,
+          paymentStatus:   newPaymentStatus,
+          amountPaid:      totalPaidAfterExchange,
+          status:          'exchanged',
         },
-        { runValidators: false }
-      )
+      }
+
+      // Push cash payments from the exchange into sale.payments
+      if (exchangeCashPayments.length > 0) {
+        saleUpdate.$push = { payments: { $each: exchangeCashPayments } }
+      }
+
+      await models.Sale.findByIdAndUpdate(saleId, saleUpdate, { runValidators: false })
     } else {
       // Rejection: only update the exchange status fields
       await models.Sale.findByIdAndUpdate(

@@ -97,9 +97,21 @@ interface ExchangeItem {
   status?: 'pending' | 'approved' | 'rejected'
   approvedBy?: string
   approvedAt?: string
+  // Legacy flat payment fields (old records)
   paymentMethod?: string
   customMethodName?: string
   bankProviderName?: string
+  // New split-payment fields
+  exchangePayments?: Array<{
+    method: string
+    amount: number
+    bankProviderName?: string
+    customMethodName?: string
+    mpesaCode?: string
+    mpesaPhone?: string
+  }>
+  amountPaid?: number
+  changeGiven?: number
 }
 
 interface OrderDetailsDialogProps {
@@ -682,6 +694,15 @@ export function OrderDetailsDialog({ open, onOpenChange, order: initialOrder, ca
                         const totalRetQty = retItems.reduce((s, i) => s + i.quantity, 0)
                         const totalRcvQty = rcvItems.reduce((s, i) => s + i.quantity, 0)
 
+                        // Resolve payment display — prefer new exchangePayments[], fall back to legacy flat field
+                        const hasExchangePayments = exchange.exchangePayments && exchange.exchangePayments.length > 0
+                        const exchangePayments: Array<{ method: string; amount: number; bankProviderName?: string; customMethodName?: string; mpesaCode?: string; mpesaPhone?: string }> =
+                          hasExchangePayments
+                            ? exchange.exchangePayments!
+                            : exchange.paymentMethod && exchange.priceDifference > 0
+                            ? [{ method: exchange.paymentMethod, amount: exchange.priceDifference, bankProviderName: exchange.bankProviderName, customMethodName: exchange.customMethodName }]
+                            : []
+
                         return (
                         <tr key={index} className="border-t border-blue-200">
                           <td className="p-3">
@@ -718,14 +739,40 @@ export function OrderDetailsDialog({ open, onOpenChange, order: initialOrder, ca
                             </div>
                           </td>
                           <td className="p-3 text-right">
-                            <div>
-                              <p className={exchange.priceDifference >= 0 ? 'text-red-600 font-semibold' : 'text-green-600 font-semibold'}>
-                                {exchange.priceDifference >= 0 ? '+' : ''}{formatCurrency(Math.abs(exchange.priceDifference))}
+                            <div className="space-y-1">
+                              <p className={exchange.priceDifference >= 0 ? 'text-orange-600 font-semibold' : 'text-green-600 font-semibold'}>
+                                {exchange.priceDifference > 0 ? 'Customer paid extra' : exchange.priceDifference < 0 ? 'Customer credited' : '1:1 swap'}
                               </p>
-                              {exchange.paymentMethod && exchange.priceDifference > 0 && (
-                                <p className="text-xs text-muted-foreground">
-                                  via {exchange.customMethodName || exchange.bankProviderName || exchange.paymentMethod}
-                                </p>
+                              <p className="font-bold">
+                                {exchange.priceDifference !== 0 ? formatCurrency(Math.abs(exchange.priceDifference)) : '—'}
+                              </p>
+                              {/* Per-method breakdown */}
+                              {exchangePayments.length > 0 && (
+                                <div className="mt-1.5 space-y-0.5 text-left border-t border-blue-100 pt-1.5">
+                                  {exchangePayments.map((p, pi) => {
+                                    const label = p.customMethodName || p.bankProviderName ||
+                                      ({ cash: 'Cash', mobile_money: 'M-Pesa', mpesa_stk: 'M-Pesa STK', mpesa_manual: 'M-Pesa Code', card: 'Card', bank: 'Bank', credit: 'Credit' } as Record<string, string>)[p.method] ||
+                                      p.method
+                                    return (
+                                      <div key={pi} className="flex justify-between gap-3 text-xs text-muted-foreground">
+                                        <span>{label}</span>
+                                        <span className="font-medium tabular-nums">{formatCurrency(p.amount)}</span>
+                                      </div>
+                                    )
+                                  })}
+                                  {exchangePayments.length > 1 && (
+                                    <div className="flex justify-between gap-3 text-xs font-semibold border-t border-blue-100 pt-0.5">
+                                      <span>Total paid</span>
+                                      <span className="tabular-nums">{formatCurrency(exchangePayments.reduce((s, p) => s + p.amount, 0))}</span>
+                                    </div>
+                                  )}
+                                  {exchange.changeGiven! > 0 && (
+                                    <div className="flex justify-between gap-3 text-xs font-semibold text-blue-600">
+                                      <span>Change given</span>
+                                      <span className="tabular-nums">{formatCurrency(exchange.changeGiven!)}</span>
+                                    </div>
+                                  )}
+                                </div>
                               )}
                             </div>
                           </td>
@@ -818,11 +865,14 @@ export function OrderDetailsDialog({ open, onOpenChange, order: initialOrder, ca
                         )}
                       </div>
                       
-                      <div className="flex justify-between items-center">
+                      <div className="flex justify-between items-start">
                         <div>
                           <p className="text-xs text-muted-foreground">Price Difference</p>
-                          <p className={`font-bold ${exchange.priceDifference >= 0 ? 'text-red-600' : 'text-green-600'}`}>
-                            {exchange.priceDifference >= 0 ? '+' : ''}{formatCurrency(Math.abs(exchange.priceDifference))}
+                          <p className={`font-bold ${exchange.priceDifference >= 0 ? 'text-orange-600' : 'text-green-600'}`}>
+                            {exchange.priceDifference !== 0 ? formatCurrency(Math.abs(exchange.priceDifference)) : '—'}
+                          </p>
+                          <p className="text-xs text-muted-foreground">
+                            {exchange.priceDifference > 0 ? 'Customer paid extra' : exchange.priceDifference < 0 ? 'Customer credited' : '1:1 swap'}
                           </p>
                         </div>
                         <Badge variant={
@@ -835,6 +885,46 @@ export function OrderDetailsDialog({ open, onOpenChange, order: initialOrder, ca
                            'Pending'}
                         </Badge>
                       </div>
+
+                      {/* Payment breakdown (mobile) */}
+                      {(() => {
+                        const hasEP = exchange.exchangePayments && exchange.exchangePayments.length > 0
+                        const eps: Array<{ method: string; amount: number; bankProviderName?: string; customMethodName?: string }> =
+                          hasEP
+                            ? exchange.exchangePayments!
+                            : exchange.paymentMethod && exchange.priceDifference > 0
+                            ? [{ method: exchange.paymentMethod, amount: exchange.priceDifference, bankProviderName: exchange.bankProviderName, customMethodName: exchange.customMethodName }]
+                            : []
+                        if (eps.length === 0) return null
+                        return (
+                          <div className="border border-blue-100 rounded-lg px-3 py-2 space-y-1 bg-white text-xs">
+                            <p className="font-semibold text-muted-foreground mb-1">Payment breakdown</p>
+                            {eps.map((p, pi) => {
+                              const label = p.customMethodName || p.bankProviderName ||
+                                ({ cash: 'Cash', mobile_money: 'M-Pesa', mpesa_stk: 'M-Pesa STK', mpesa_manual: 'M-Pesa Code', card: 'Card', bank: 'Bank', credit: 'Credit' } as Record<string, string>)[p.method] ||
+                                p.method
+                              return (
+                                <div key={pi} className="flex justify-between">
+                                  <span className="text-muted-foreground">{label}</span>
+                                  <span className="font-medium tabular-nums">{formatCurrency(p.amount)}</span>
+                                </div>
+                              )
+                            })}
+                            {eps.length > 1 && (
+                              <div className="flex justify-between font-semibold border-t border-blue-100 pt-1">
+                                <span>Total paid</span>
+                                <span className="tabular-nums">{formatCurrency(eps.reduce((s, p) => s + p.amount, 0))}</span>
+                              </div>
+                            )}
+                            {exchange.changeGiven! > 0 && (
+                              <div className="flex justify-between font-semibold text-blue-600">
+                                <span>Change given</span>
+                                <span className="tabular-nums">{formatCurrency(exchange.changeGiven!)}</span>
+                              </div>
+                            )}
+                          </div>
+                        )
+                      })()}
 
                       {userType === 'user' && exchange.status === 'pending' && (
                         <div className="flex gap-2 pt-2">

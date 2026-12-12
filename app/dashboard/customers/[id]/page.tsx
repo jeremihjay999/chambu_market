@@ -78,6 +78,28 @@ interface Sale {
   branchId?: string
   branchName?: string
   returns?: Array<{ productName: string; quantity: number }>
+  exchanges?: Array<{
+    _id?: string
+    status: 'pending' | 'approved' | 'rejected'
+    priceDifference: number
+    processedAt: string
+    approvedAt?: string
+    reason?: string
+    // returned items
+    returnedItems?: Array<{ productName: string; quantity: number; price: number }>
+    returnedProductName?: string
+    quantityReturned?: number
+    // new items
+    newItems?: Array<{ productName: string; quantity: number; effectivePrice: number }>
+    newProductName?: string
+    quantityReceived?: number
+    // payment
+    exchangePayments?: Array<{ method: string; amount: number; bankProviderName?: string; customMethodName?: string }>
+    paymentMethod?: string
+    bankProviderName?: string
+    customMethodName?: string
+    creditAmount?: number
+  }>
 }
 
 interface ActiveDeposit {
@@ -995,6 +1017,91 @@ function CustomerDetailContent() {
                                 <p className="text-xs text-orange-600 bg-orange-50 border border-orange-100 rounded px-3 py-1.5">
                                   Returns: {sale.returns.map(r => `${r.productName} ×${r.quantity}`).join(', ')}
                                 </p>
+                              )}
+
+                              {/* Exchange history */}
+                              {sale.exchanges && sale.exchanges.filter(ex => ex.status === 'approved').length > 0 && (
+                                <div className="space-y-2">
+                                  {sale.exchanges.filter(ex => ex.status === 'approved').map((ex, ei) => {
+                                    const retItems = ex.returnedItems && ex.returnedItems.length > 0
+                                      ? ex.returnedItems
+                                      : ex.returnedProductName
+                                      ? [{ productName: ex.returnedProductName, quantity: ex.quantityReturned ?? 0 }]
+                                      : []
+                                    const newItems = ex.newItems && ex.newItems.length > 0
+                                      ? ex.newItems
+                                      : ex.newProductName
+                                      ? [{ productName: ex.newProductName, quantity: ex.quantityReceived ?? 0, effectivePrice: 0 }]
+                                      : []
+
+                                    // Resolve payment label
+                                    let pmtLabel = ''
+                                    if (ex.exchangePayments && ex.exchangePayments.length > 0) {
+                                      pmtLabel = ex.exchangePayments.map(p => {
+                                        if (p.method === 'credit') return 'Credit'
+                                        if (p.method === 'cash') return 'Cash'
+                                        if (p.method === 'mobile_money') return 'M-Pesa'
+                                        if (p.method === 'card') return 'Card'
+                                        if (p.method === 'bank') return p.bankProviderName || 'Bank'
+                                        if (p.method === 'custom') return p.customMethodName || 'Custom'
+                                        return p.method
+                                      }).filter((v, i, a) => a.indexOf(v) === i).join(' + ')
+                                    } else if (ex.paymentMethod) {
+                                      pmtLabel = ex.customMethodName || ex.bankProviderName || ex.paymentMethod
+                                    }
+
+                                    const exDate = ex.approvedAt || ex.processedAt
+
+                                    return (
+                                      <div key={ei} className="rounded-md border border-blue-200 bg-blue-50/40 overflow-hidden">
+                                        <div className="px-3 py-1.5 bg-blue-100/60 border-b border-blue-200 flex items-center justify-between">
+                                          <span className="text-xs font-semibold text-blue-700">Exchange #{ei + 1}</span>
+                                          <span className="text-xs text-blue-500">{exDate ? fmtDate(exDate) : ''}</span>
+                                        </div>
+                                        <div className="px-3 py-2 space-y-2 text-xs">
+                                          {/* Returned */}
+                                          <div>
+                                            <p className="text-gray-400 font-medium mb-0.5">Returned</p>
+                                            {retItems.map((r, i) => (
+                                              <p key={i} className="text-gray-700">{r.productName} ×{r.quantity}</p>
+                                            ))}
+                                          </div>
+                                          {/* Received */}
+                                          <div>
+                                            <p className="text-gray-400 font-medium mb-0.5">Received</p>
+                                            {newItems.map((n, i) => (
+                                              <p key={i} className="text-gray-700">{n.productName} ×{n.quantity}
+                                                {n.effectivePrice > 0 && <span className="text-gray-400 ml-1">@ {fmtKES(n.effectivePrice)}</span>}
+                                              </p>
+                                            ))}
+                                          </div>
+                                          {/* Financials */}
+                                          <div className="border-t border-blue-100 pt-1.5 flex flex-wrap gap-x-4 gap-y-0.5">
+                                            {ex.priceDifference !== 0 && (
+                                              <span className={ex.priceDifference > 0 ? 'text-orange-600 font-semibold' : 'text-green-600 font-semibold'}>
+                                                {ex.priceDifference > 0
+                                                  ? `Customer paid extra ${fmtKES(ex.priceDifference)}`
+                                                  : `Credit back ${fmtKES(Math.abs(ex.priceDifference))}`}
+                                              </span>
+                                            )}
+                                            {ex.priceDifference === 0 && (
+                                              <span className="text-gray-500">1:1 swap — no price difference</span>
+                                            )}
+                                            {pmtLabel && (
+                                              <span className="text-gray-500">via {pmtLabel}</span>
+                                            )}
+                                            {(ex.creditAmount ?? 0) > 0 && (
+                                              <span className="text-red-600 font-medium">{fmtKES(ex.creditAmount!)} on account</span>
+                                            )}
+                                            {ex.reason && (
+                                              <span className="text-gray-400 w-full">Reason: {ex.reason}</span>
+                                            )}
+                                          </div>
+                                        </div>
+                                      </div>
+                                    )
+                                  })}
+                                </div>
                               )}
 
                               <button onClick={() => sendOrderWhatsApp(sale)} disabled={!customer.phone}
