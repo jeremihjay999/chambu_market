@@ -360,13 +360,15 @@ export async function POST(request: NextRequest) {
     }
 
     // ── PRE-VALIDATE BRANCH INVENTORY ────────────────────────────────────────
-    // Every item must exist in the deduction branch's inventory BEFORE we touch
-    // anything (customers included). Previously a missing ProductInventory
-    // record was skipped silently — the sale completed and stock was deducted
-    // NOWHERE (phantom stock). This is also the guard for "cart built at
-    // Branch A, cookie now says Branch B": fail loudly instead of recording a
-    // wrong-branch sale.
-    if (branchContext) {
+    // Sales are branch-scoped: without a resolvable branch we cannot attribute
+    // deductions, so refuse rather than record phantom stock.
+    if (!branchContext) {
+      return NextResponse.json({
+        error: 'No branch context available for this sale. Select a branch and retry.',
+      }, { status: 400 })
+    }
+
+    {
       const itemProductIds = (data.items || [])
         .filter((i: any) => i.productId)
         .map((i: any) => new Types.ObjectId(i.productId))
@@ -446,43 +448,37 @@ export async function POST(request: NextRequest) {
           ? Math.round(item.quantity * item.boxSize)
           : item.quantity
 
-        // Multi-branch: update ProductInventory (branch-specific stock)
-        if (branchContext) {
-          const inventory = await models.ProductInventory.findOne({
+        // Branch-scoped deduction. Conditional atomic decrement — succeeds only
+        // while the branch holds enough stock, preventing lost updates and
+        // negative balances without any legacy global field.
+        const inv = await models.ProductInventory.findOneAndUpdate(
+          {
             userId:    ownerId,
             branchId:  branchContext,
             productId: productObjId,
-          })
+            stock:     { $gte: baseQty },
+          },
+          { $inc: { stock: -baseQty }, $set: { lastUpdated: new Date() } },
+          { new: true }
+        )
 
-          if (inventory) {
-            previousStock          = inventory.stock ?? 0
-            newStock               = Math.max(0, previousStock - baseQty)
-            inventory.stock        = newStock
-            inventory.lastUpdated  = new Date()
-            await inventory.save()
-          } else {
-            // Should be unreachable — pre-validation above guarantees coverage.
-            console.error(`[sales] No ProductInventory found for product ${productObjId} in branch ${branchContext} (pre-validation missed it)`)
-            continue
-          }
-
-          // Also update Product.stock for backward compatibility (legacy field)
-          await models.Product.findByIdAndUpdate(
-            productObjId,
-            { $inc: { stock: -baseQty }, updatedAt: new Date() }
-          )
+        if (inv) {
+          previousStock = inv.stock + baseQty
+          newStock      = inv.stock
         } else {
-          // Legacy single-branch: update Product.stock only
-          const product = await models.Product.findById(productObjId).select('stock').lean() as any
-          if (!product) continue
-
-          previousStock = product.stock ?? 0
+          // Insufficient branch stock — floor at zero rather than oversell below it
+          const current = await models.ProductInventory.findOne({
+            userId: ownerId,
+            branchId: branchContext,
+            productId: productObjId,
+          })
+          previousStock = current?.stock ?? 0
           newStock      = Math.max(0, previousStock - baseQty)
-
-          await models.Product.findByIdAndUpdate(
-            productObjId,
-            { $inc: { stock: -baseQty }, updatedAt: new Date() }
+          await models.ProductInventory.updateOne(
+            { userId: ownerId, branchId: branchContext, productId: productObjId },
+            { stock: newStock, lastUpdated: new Date() }
           )
+          console.warn(`[sales] Branch stock floor applied for product ${productObjId} in branch ${branchContext} (${previousStock} → ${newStock})`)
         }
 
         // ── Lot tracking: decrement each ProductBatch in the breakdown ──────────

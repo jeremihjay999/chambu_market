@@ -95,6 +95,10 @@ export async function POST(
     const sale = await models.Sale.findOne({ _id: saleId, userId: ownerId })
     if (!sale) return NextResponse.json({ error: 'Sale not found' }, { status: 404 })
 
+    // Branch where this sale was recorded — stock checks must use it, not the
+    // requester's ambient branch context (legacy sales fall back to ambient).
+    const effectiveBranch = sale.branchId?.toString() || branchContext
+
     // ── Validate returned items ───────────────────────────────────────────────
     // Each returned item must:
     //   1. Have a valid productId and quantity > 0
@@ -197,17 +201,24 @@ export async function POST(
       }
 
       // Use branch-level inventory when available — that is the number the UI
-      // displays, so the validation must check the same source.
+      // displays, so the validation must check the same source. Scoped to the
+      // SALE's branch so availability is judged where the goods will be handed
+      // out at approval time. Without a resolvable branch, fall back to the
+      // tenant-wide availability across all branch records.
       let currentStock: number
-      if (branchContext) {
+      if (effectiveBranch) {
         const inv = await models.ProductInventory.findOne({
           userId: ownerId,
-          branchId: branchContext,
+          branchId: effectiveBranch,
           productId: productObjId,
         }).lean() as any
         currentStock = inv?.stock ?? 0
       } else {
-        currentStock = product.stock || 0
+        const availabilityAgg = await models.ProductInventory.aggregate([
+          { $match: { userId: ownerId, productId: productObjId } },
+          { $group: { _id: '$productId', total: { $sum: '$stock' } } },
+        ])
+        currentStock = availabilityAgg[0]?.total ?? 0
       }
 
       if (currentStock < ni.quantity) {

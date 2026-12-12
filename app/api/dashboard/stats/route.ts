@@ -299,7 +299,7 @@ export async function GET(request: NextRequest) {
             : models.Product.countDocuments({ userId: ownerObjId }),
           branchObjId
             ? models.ProductInventory.countDocuments({ userId: ownerObjId, branchId: branchObjId, stock: { $lt: 10 } })
-            : models.Product.countDocuments({ userId: ownerObjId, $expr: { $lt: ['$stock', { $ifNull: ['$lowStockThreshold', 10] }] } }),
+            : models.ProductInventory.countDocuments({ userId: ownerObjId, stock: { $lt: 10 } }),
         ])
         staffProducts = { total, lowStockItems, stockValue: 0, totalStock: 0, outOfStockItems: 0 }
       }
@@ -340,14 +340,34 @@ export async function GET(request: NextRequest) {
       }
       productStats = { total: (inventories as any[]).length, totalStock, stockValue, stockValueAtCost, estimatedProfit: stockValue - stockValueAtCost, lowStockItems: lowStockCount, outOfStockItems: outOfStockCount }
     } else {
+      // No branch scope: aggregate all branch inventory per product and join
+      // catalog prices/thresholds for the owner-level product stats.
+      const invAggOwner = await models.ProductInventory.aggregate([
+        { $match: { userId: ownerObjId } },
+        { $group: { _id: '$productId', stock: { $sum: '$stock' } } },
+        { $lookup: { from: 'products', localField: '_id', foreignField: '_id', as: 'prod' } },
+        { $unwind: '$prod' },
+      ])
+      const productMap = new Map((products as any[]).map((p: any) => [p._id.toString(), p]))
+      let totalStock = 0, stockValue = 0, stockValueAtCost = 0, lowStockCount = 0, outOfStockCount = 0
+      for (const row of invAggOwner as any[]) {
+        const p = productMap.get(row._id?.toString())
+        if (!p) continue
+        const stock = row.stock || 0
+        totalStock += stock
+        stockValue += stock * (p.sellingPrice || 0)
+        stockValueAtCost += stock * (p.buyingPrice || 0)
+        if (stock < (p.lowStockThreshold || 10)) lowStockCount++
+        if (stock === 0) outOfStockCount++
+      }
       productStats = {
         total: (products as any[]).length,
-        totalStock: (products as any[]).reduce((s: number, p: any) => s + p.stock, 0),
-        stockValue: (products as any[]).reduce((s: number, p: any) => s + (p.stock * p.sellingPrice), 0),
-        stockValueAtCost: (products as any[]).reduce((s: number, p: any) => s + (p.stock * (p.buyingPrice || 0)), 0),
-        estimatedProfit: (products as any[]).reduce((s: number, p: any) => s + (p.stock * ((p.sellingPrice || 0) - (p.buyingPrice || 0))), 0),
-        lowStockItems: (products as any[]).filter((p: any) => p.stock < (p.lowStockThreshold || 10)).length,
-        outOfStockItems: (products as any[]).filter((p: any) => p.stock === 0).length,
+        totalStock,
+        stockValue,
+        stockValueAtCost,
+        estimatedProfit: stockValue - stockValueAtCost,
+        lowStockItems: lowStockCount,
+        outOfStockItems: outOfStockCount,
       }
     }
 

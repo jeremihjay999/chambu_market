@@ -39,33 +39,49 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
     const endTime = new Date()
     const durationMinutes = Math.ceil((endTime.getTime() - new Date(rental.startTime).getTime()) / (1000 * 60))
 
-    // Restore stock for returned items
+    // Restore stock for returned items — branch-scoped, ledger-recorded
+    if (!branchContext) {
+      return NextResponse.json({
+        error: 'No branch context available — stock cannot be restored for this rental return.',
+      }, { status: 400 })
+    }
+
     for (const item of rental.items) {
       const productId = new Types.ObjectId(item.productId)
 
-      if (branchContext) {
-        // Multi-branch: update ProductInventory
-        const inventory = await models.ProductInventory.findOne({
+      const inv = await models.ProductInventory.findOneAndUpdate(
+        {
           userId: ownerId,
           branchId: branchContext,
           productId,
-        })
+        },
+        {
+          $inc: { stock: item.quantity },
+          $set: { lastUpdated: new Date() },
+          $setOnInsert: {
+            userId: ownerId,
+            branchId: branchContext,
+            productId,
+            reserved: 0,
+          },
+        },
+        { upsert: true, new: true }
+      )
 
-        if (inventory) {
-          inventory.stock += item.quantity
-          inventory.lastUpdated = new Date()
-          await inventory.save()
-        }
+      const prevStock = (inv?.stock ?? item.quantity) - item.quantity
 
-        // Also update Product.stock for backward compatibility
-        await models.Product.findByIdAndUpdate(
-          productId,
-          { $inc: { stock: item.quantity }, updatedAt: new Date() }
-        )
-      } else {
-        // Legacy: update Product.stock only
-        await models.Product.findByIdAndUpdate(productId, { $inc: { stock: item.quantity } })
-      }
+      await (models as any).StockLedger.create({
+        userId: ownerId,
+        branchId: new Types.ObjectId(branchContext),
+        productId: productId,
+        type: 'RETURN',
+        quantity: item.quantity,
+        previousStock: prevStock,
+        newStock: inv?.stock ?? item.quantity,
+        reason: 'Rental return',
+        notes: `Returned from rental ${rental._id}`,
+        timestamp: new Date(),
+      })
     }
 
     rental.endTime = endTime

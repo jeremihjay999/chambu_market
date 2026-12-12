@@ -366,17 +366,8 @@ export async function POST(request: NextRequest) {
       { upsert: true }
     )
 
-    // Update the legacy Product.stock field to the target branch total
-    // (single-branch scenario — only do this if there's one branch; multi-branch
-    //  users should rely on ProductInventory)
-    const allBranches = await models.Branch.countDocuments({ userId: ownerId })
-    if (allBranches === 1) {
-      await models.Product.findByIdAndUpdate(batch.productId, {
-        stock:     targetNewStock,
-        updatedAt: new Date(),
-      })
-    }
-
+    // Product.stock field has been removed (Stage 12); ProductInventory is
+    // the sole source of branch stock — no Product update required here.
     return NextResponse.json({
       success: true,
       ...preview,

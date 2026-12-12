@@ -83,6 +83,7 @@ export async function POST(request: NextRequest) {
 
     const adjustments: any[]    = []
     const batchAdjustments: any[] = []
+    const staleCountWarnings: any[] = []
     let totalDifference = 0
 
     for (const count of counts as CountItem[]) {
@@ -155,16 +156,37 @@ export async function POST(request: NextRequest) {
           (sum: number, b: any) => sum + (b.quantity || 0), 0
         )
 
-        // Update branch inventory + legacy field with the recomputed total
+        // Capture the pre-count branch balance for the product-level anchor row
+        const invBefore = await models.ProductInventory.findOne({
+          userId: ownerId, branchId, productId: productObjId,
+        })
+        const prevBranchStock = invBefore?.stock ?? 0
+        const lotDelta = recomputedStock - prevBranchStock
+
+        // Update branch inventory with the recomputed total (upsert-safe)
         await models.ProductInventory.findOneAndUpdate(
           { userId: ownerId, branchId, productId: productObjId },
           { stock: recomputedStock, lastUpdated: new Date() },
           { upsert: true }
         )
-        await models.Product.findByIdAndUpdate(productObjId, {
-          stock:     recomputedStock,
-          updatedAt: new Date(),
-        })
+        // Product-level ADJUSTMENT anchor row — the count balance future
+        // reconciliation replays anchor on. Written after the per-batch rows
+        // so it is the LAST "Stock count adjustment" entry for this product.
+        if (lotDelta !== 0 || prevBranchStock !== recomputedStock) {
+          await (models as any).StockLedger.create({
+            userId:        ownerId,
+            branchId:      new Types.ObjectId(branchId),
+            productId:     productObjId,
+            staffId:       staffId ? new Types.ObjectId(staffId) : null,
+            type:          'ADJUSTMENT',
+            quantity:      lotDelta,
+            previousStock: prevBranchStock,
+            newStock:      recomputedStock,
+            reason:        reason || 'Stock count adjustment',
+            notes:         notes || '',
+            timestamp:     new Date(),
+          })
+        }
 
         adjustments.push({
           productId:   count.productId,
@@ -180,18 +202,33 @@ export async function POST(request: NextRequest) {
       }
 
       // ── B. STANDARD (non-lot) PRODUCT ──────────────────────────────────────
-      const difference = count.physicalStock - count.systemStock
-      if (difference === 0) continue
-
-      totalDifference += Math.abs(difference)
-
+      // The server re-reads the live branch balance — the client's systemStock
+      // is advisory only. A stale count (client value differs from live stock)
+      // is flagged in the response so the UI can warn staff.
       const inventory = await models.ProductInventory.findOne({
           userId:    ownerId,
           branchId,
           productId: productObjId,
         })
 
-        if (inventory) {
+      const serverStock = inventory?.stock ?? 0
+      const staleCount = typeof count.systemStock === 'number' && count.systemStock !== serverStock
+      if (staleCount) {
+        staleCountWarnings.push({
+          productId: count.productId,
+          productName: product.productName,
+          clientSystemStock: count.systemStock,
+          liveBranchStock: serverStock,
+          note: 'Count sheet was opened before submission — adjustment computed against live branch stock',
+        })
+      }
+
+      const difference = count.physicalStock - serverStock
+      if (difference === 0) continue
+
+      totalDifference += Math.abs(difference)
+
+      if (inventory) {
           inventory.stock      = count.physicalStock
           inventory.lastUpdated = new Date()
           await inventory.save()
@@ -204,11 +241,6 @@ export async function POST(request: NextRequest) {
             lastUpdated: new Date(),
           })
         }
-        await models.Product.findByIdAndUpdate(productObjId, {
-          stock:     count.physicalStock,
-          updatedAt: new Date(),
-        })
-
       await (models as any).StockLedger.create({
         userId:        ownerId,
         branchId:      new Types.ObjectId(branchId),
@@ -216,7 +248,7 @@ export async function POST(request: NextRequest) {
         staffId:       staffId ? new Types.ObjectId(staffId) : null,
         type:          'ADJUSTMENT',
         quantity:      difference,
-        previousStock: count.systemStock,
+        previousStock: serverStock,
         newStock:      count.physicalStock,
         reason:        reason || 'Stock count adjustment',
         notes:         notes  || '',
@@ -227,7 +259,7 @@ export async function POST(request: NextRequest) {
         productId:   count.productId,
         productName: product.productName,
         trackLots:   false,
-        systemStock:   count.systemStock,
+        systemStock:   serverStock,
         physicalStock: count.physicalStock,
         difference,
       })
@@ -249,6 +281,7 @@ export async function POST(request: NextRequest) {
       totalDifference,
       adjustments,
       batchAdjustments,
+      staleCountWarnings: staleCountWarnings.length > 0 ? staleCountWarnings : undefined,
     }, { status: 201 })
 
   } catch (error) {

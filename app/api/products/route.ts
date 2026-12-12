@@ -83,8 +83,17 @@ export async function GET(request: NextRequest) {
       return NextResponse.json({ products: canSeeBuyingPrice(payload) ? products : stripBuyingPrice(products) })
     }
 
-    // No branch context: return all products (catalog view for owner)
+    // No branch context: catalog view — stock comes from the sum of all branch
+    // inventory records (ProductInventory), never from a legacy product field.
     const products = await models.Product.find(query).sort({ createdAt: -1 }).lean()
+    const invAgg = await models.ProductInventory.aggregate([
+      { $match: { userId: ownerId } },
+      { $group: { _id: '$productId', stock: { $sum: '$stock' } } },
+    ])
+    const stockById = new Map<string, number>(
+      invAgg.map((a: any) => [a._id.toString(), a.stock])
+    )
+    products.forEach((p: any) => { p.stock = stockById.get(p._id.toString()) ?? 0 })
     return NextResponse.json({ products: canSeeBuyingPrice(payload) ? products : stripBuyingPrice(products) })
   } catch (error) {
     console.error('[products] GET error:', error)
@@ -152,11 +161,15 @@ export async function POST(request: NextRequest) {
       }
     }
 
-    // Create product catalog entry (stock field is deprecated but kept for backward compatibility)
-    const product = new models.Product({ 
-      ...cleanedData, 
+    // Capture the opening stock for branch seeding BEFORE stripping the legacy
+    // catalog field — Product documents no longer store stock.
+    const openingQty = Number(cleanedData.stock) || 0
+    delete cleanedData.stock
+
+    // Create product catalog entry (branch inventory is the stock store)
+    const product = new models.Product({
+      ...cleanedData,
       userId: ownerId,
-      stock: cleanedData.stock || 0,  // Keep for backward compatibility
     })
     await product.save()
 
@@ -165,10 +178,25 @@ export async function POST(request: NextRequest) {
       userId: ownerId,
       branchId,
       productId: product._id,
-      stock: cleanedData.stock || 0,
+      stock: openingQty,
       reserved: 0,
       lastUpdated: new Date(),
     })
+
+    // Opening-balance ledger anchor so future reconciliation has a baseline
+    if (openingQty > 0) {
+      await (models as any).StockLedger.create({
+        userId:       ownerId,
+        branchId:     new Types.ObjectId(branchId),
+        productId:    product._id,
+        type:         'IMPORT',
+        quantity:     openingQty,
+        previousStock: 0,
+        newStock:     openingQty,
+        reason:       'Product creation opening balance',
+        timestamp:    new Date(),
+      })
+    }
 
     return NextResponse.json(product, { status: 201 })
   } catch (error) {

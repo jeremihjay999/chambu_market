@@ -25,6 +25,15 @@ export async function POST(request: NextRequest) {
     const body = await request.json()
     const { type, productId, quantity, reason, notes } = body
 
+    // Manual write-offs are branch-scoped — no ambient branch means we cannot
+    // attribute the deduction, so refuse rather than corrupt balances.
+    if (!branchContext) {
+      return NextResponse.json(
+        { error: 'Branch context is required to record a stock movement' },
+        { status: 400 }
+      )
+    }
+
     // Validate required fields
     if (!type || !productId || !quantity || !reason) {
       return NextResponse.json(
@@ -60,36 +69,47 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: 'Product not found' }, { status: 404 })
     }
 
-    const previousStock = product.stock || 0
+    // ── Branch-scoped deduction ──────────────────────────────────────────────
+    // previousStock/newStock come from ProductInventory.stock for the request's
+    // branch — the authoritative per-branch figure the POS trades on.
+    const inventory = await models.ProductInventory.findOne({
+      userId:    ownerId,
+      branchId:  branchContext,
+      productId: productObjId,
+    })
 
-    // Validate sufficient stock
-    if (quantity > previousStock) {
+    if (!inventory) {
       return NextResponse.json(
-        { error: `Insufficient stock. Current stock: ${previousStock}, requested: ${quantity}` },
+        { error: `No inventory record for this product in the current branch. Record stock-in first.` },
         { status: 400 }
       )
     }
 
-    const newStock = previousStock - quantity
+    const prevStock = inventory.stock ?? 0
 
-    // Update product stock
-    await models.Product.findByIdAndUpdate(
-      productObjId,
-      {
-        stock: newStock,
-        updatedAt: new Date(),
-      }
-    )
+    // Validate sufficient stock against the branch record
+    if (quantity > prevStock) {
+      return NextResponse.json(
+        { error: `Insufficient stock. Current branch stock: ${prevStock}, requested: ${quantity}` },
+        { status: 400 }
+      )
+    }
+
+    const newStock = prevStock - quantity
+
+    inventory.stock       = newStock
+    inventory.lastUpdated = new Date()
+    await inventory.save()
 
     // Create movement entry (quantity is negative for stock reduction)
     const movement = await (models as any).StockLedger.create({
       userId: ownerId,
-      branchId: branchContext ? new Types.ObjectId(branchContext) : null,
+      branchId: new Types.ObjectId(branchContext),
       productId: productObjId,
       staffId: staffId ? new Types.ObjectId(staffId) : null,
       type,
       quantity: -quantity, // negative because stock is being reduced
-      previousStock,
+      previousStock: prevStock,
       newStock,
       reason: reason.trim(),
       notes: notes?.trim() || '',
@@ -103,7 +123,7 @@ export async function POST(request: NextRequest) {
         type,
         productName: product.productName,
         quantity,
-        previousStock,
+        previousStock: prevStock,
         newStock,
         reason,
       },

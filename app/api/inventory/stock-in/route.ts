@@ -172,20 +172,8 @@ export async function POST(request: NextRequest) {
           })
         }
 
-        // Keep Product.stock in sync via $inc (not absolute set) so it
-        // accurately reflects the sum of all branch additions over time.
-        await models.Product.findByIdAndUpdate(productObjId, {
-          $inc: { stock: item.quantity },
-          ...buyingPriceUpdate,
-        })
-      } else {
-        // No branch context — legacy single-branch path: fall back to Product.stock
-        previousStock = product.stock ?? 0
-        newStock      = previousStock + item.quantity
-        await models.Product.findByIdAndUpdate(productObjId, {
-          stock: newStock,
-          ...buyingPriceUpdate,
-        })
+        // Keep buyingPrice current with the actual cost paid
+        await models.Product.findByIdAndUpdate(productObjId, buyingPriceUpdate)
       }
 
       // ── 2. For lot-tracked products: create ProductBatch records ──────────

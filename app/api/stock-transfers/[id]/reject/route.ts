@@ -14,6 +14,9 @@ export async function PUT(
     const payload = await getAuthPayload()
     if (!payload) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
 
+    // Resolve route params first — the staff authorisation check below needs id
+    const { id } = await params
+
     // Only managers of the receiving branch or owners can reject transfers
     if (payload.type === 'staff') {
       const { models } = await getTenantDB(request)
@@ -43,7 +46,6 @@ export async function PUT(
 
     const { models } = await getTenantDB(request)
     const ownerId = payload.type === 'staff' && payload.adminId ? payload.adminId : payload.userId
-    const { id } = await params
     const body = await request.json()
     const { reason } = body
 
@@ -95,15 +97,6 @@ export async function PUT(
         } catch (error: any) {
           console.error(`Failed to release reservation for item ${item.itemName}:`, error)
           // Continue anyway - best effort
-        }
-
-        // Sync global Product.stock — restore the quantity that was deducted on transfer creation
-        if (item.productId) {
-          await models.Product.findByIdAndUpdate(
-            new Types.ObjectId(item.productId.toString()),
-            { $inc: { stock: item.quantitySent }, updatedAt: new Date() },
-            { session }
-          )
         }
       }
 

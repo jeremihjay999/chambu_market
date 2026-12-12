@@ -47,13 +47,30 @@ export async function GET(request: NextRequest) {
           (product.stock || 0) < (product.lowStockThreshold || 0)
         )
     } else {
-      // No branch context: use raw product stock
-      lowStockProducts = await models.Product.find({
+      // No branch context: low stock is judged from summed branch inventory,
+      // never from a legacy product-level stock field.
+      const invAgg = await models.ProductInventory.aggregate([
+        { $match: { userId: ownerId } },
+        { $group: { _id: '$productId', stock: { $sum: '$stock' } } },
+        { $lookup: { from: 'products', localField: '_id', foreignField: '_id', as: 'prod' } },
+        { $unwind: '$prod' },
+        { $addFields: { threshold: { $ifNull: ['$prod.lowStockThreshold', 0] } } },
+      ])
+      const lowRows = invAgg.filter((r: any) => (r.stock ?? 0) < (r.threshold ?? 0))
+      const lowIds = new Set(lowRows.map((r: any) => r._id.toString()))
+      const stockById = new Map<string, number>(invAgg.map((r: any) => [r._id.toString(), r.stock ?? 0]))
+      lowStockProducts = (await models.Product.find({
         userId: ownerId,
-        $expr: { $lt: ['$stock', '$lowStockThreshold'] }
+        _id: { $in: lowRows.map((r: any) => r._id) },
       })
         .populate('supplierId', 'name')
-        .lean()
+        .lean())
+        .map((product: any) => ({
+          ...product,
+          stock: lowIds.has(product._id.toString())
+            ? stockById.get(product._id.toString()) ?? 0
+            : 0,
+        }))
     }
 
     // Transform to standard restocking format

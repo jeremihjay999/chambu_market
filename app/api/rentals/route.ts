@@ -70,31 +70,28 @@ export async function POST(request: NextRequest) {
       const productId = new Types.ObjectId(item.productId)
 
       if (branchContext) {
-        // Multi-branch: update ProductInventory
-        const inventory = await models.ProductInventory.findOne({
-          userId: ownerId,
-          branchId: branchContext,
-          productId,
-        })
-
-        if (inventory) {
-          inventory.stock -= item.quantity
-          inventory.lastUpdated = new Date()
-          await inventory.save()
+        // Branch-scoped deduction — conditional atomic decrement, floor at 0
+        const inv = await models.ProductInventory.findOneAndUpdate(
+          {
+            userId: ownerId,
+            branchId: branchContext,
+            productId,
+            stock: { $gte: item.quantity },
+          },
+          { $inc: { stock: -item.quantity }, $set: { lastUpdated: new Date() } },
+          { new: true }
+        )
+        if (!inv) {
+          const current = await models.ProductInventory.findOne({
+            userId: ownerId, branchId: branchContext, productId,
+          })
+          await models.ProductInventory.updateOne(
+            { userId: ownerId, branchId: branchContext, productId },
+            { stock: Math.max(0, (current?.stock ?? 0) - item.quantity), lastUpdated: new Date() }
+          )
         }
-
-        // Also update Product.stock for backward compatibility
-        await models.Product.findByIdAndUpdate(
-          productId,
-          { $inc: { stock: -item.quantity }, updatedAt: new Date() }
-        )
-      } else {
-        // Legacy: update Product.stock only
-        await models.Product.findByIdAndUpdate(
-          productId,
-          { $inc: { stock: -item.quantity } }
-        )
       }
+      // No legacy Product.stock update
     }
 
     const rental = new models.Rental({

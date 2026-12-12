@@ -24,6 +24,9 @@ export async function PUT(request: NextRequest, { params }: { params: Promise<{ 
     if (cleanedData.categoryId === '') cleanedData.categoryId = undefined
     if (cleanedData.branchId === '') cleanedData.branchId = undefined
 
+    // Stock lives in ProductInventory — product edits must never touch it
+    delete cleanedData.stock
+
     // Round prices to 2 decimal places on save
     const r2 = (v: any) => v != null ? Math.round(parseFloat(v) * 100) / 100 : v
     if (cleanedData.sellingPrice != null) cleanedData.sellingPrice = r2(cleanedData.sellingPrice)

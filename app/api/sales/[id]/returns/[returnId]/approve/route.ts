@@ -46,6 +46,12 @@ export async function PATCH(
       return NextResponse.json({ error: 'Sale not found' }, { status: 404 })
     }
 
+    // ── Branch resolution ──────────────────────────────────────────────────
+    // Stock must be restored to the branch where the SALE was recorded, not
+    // wherever the approver happens to be browsing. Fall back to the ambient
+    // branch context only for legacy sales that carry no branchId.
+    const effectiveBranch = sale.branchId?.toString() || branchContext
+
     // Find the return entry
     const returnIndex = sale.returns.findIndex((r: any) => r._id.toString() === returnId)
     if (returnIndex === -1) {
@@ -68,6 +74,13 @@ export async function PATCH(
     if (status === 'approved') {
       const productObjId = returnEntry.productId
 
+      // Stock restoration is branch-scoped: the sale's branch is required.
+      if (!effectiveBranch) {
+        return NextResponse.json({
+          error: 'This sale has no branch recorded — restore stock via a manual stock count instead.',
+        }, { status: 400 })
+      }
+
       // Get current product stock
       const product = await models.Product.findOne({
         _id: productObjId,
@@ -75,40 +88,46 @@ export async function PATCH(
       })
 
       if (product) {
-        const previousStock = product.stock || 0
-        let newStock = previousStock
+        let previousStock = 0
+        let newStock = 0
         let movementType = ''
 
+        // Branch-scoped balance: read ProductInventory.stock for the SALE's
+        // branch — the authoritative per-branch figure the POS trades on.
+        const invBefore = await models.ProductInventory.findOne({
+          userId: ownerId,
+          branchId: effectiveBranch,
+          productId: productObjId,
+        })
+        const branchPrevStock = invBefore?.stock ?? 0
+
         if (returnEntry.condition === 'resellable') {
-          // Return to inventory
-          newStock = previousStock + returnEntry.quantity
+          // Return to inventory — restore to the sale's branch additively
           movementType = 'RETURN'
-          
-          // Update product stock
-          await models.Product.findByIdAndUpdate(
-            productObjId,
+
+          previousStock = branchPrevStock
+          newStock = branchPrevStock + returnEntry.quantity
+
+          await models.ProductInventory.findOneAndUpdate(
             {
-              stock: newStock,
-              updatedAt: new Date(),
-            }
+              userId: ownerId,
+              branchId: effectiveBranch,
+              productId: productObjId,
+            },
+            {
+              $inc: { stock: returnEntry.quantity },
+              $set: { lastUpdated: new Date() },
+              $setOnInsert: {
+                userId: ownerId,
+                branchId: effectiveBranch,
+                productId: productObjId,
+                reserved: 0,
+              },
+            },
+            { upsert: true }
           )
 
-          // Update ProductInventory if multi-branch
-          if (branchContext) {
-            await models.ProductInventory.findOneAndUpdate(
-              {
-                userId: ownerId,
-                branchId: branchContext,
-                productId: productObjId,
-              },
-              {
-                $inc: { stock: returnEntry.quantity },
-                lastUpdated: new Date(),
-              }
-            )
-          }
-
-          // ── Lot tracking: reverse the specific ProductBatch ─────────────────
+          // ── Lot tracking: reverse the specific ProductBatch ─────────────
           // returnEntry.batchId is set at return-request time from the original
           // sale line item.  Use it directly — more reliable than scanning
           // sale.items when the same product appears on multiple lot lines.
@@ -117,7 +136,7 @@ export async function PATCH(
           if (batchIdToReverse) {
             try {
               const batch = await (models as any).ProductBatch.findOne({
-                _id:    batchIdToReverse,
+                _id: batchIdToReverse,
                 userId: ownerId,
               })
 
@@ -136,15 +155,16 @@ export async function PATCH(
             }
           }
         } else if (returnEntry.condition === 'damaged') {
-          // Do not restock - record as damage
-          newStock = previousStock
+          // Do not restock - record as damage. Balance unchanged.
+          previousStock = branchPrevStock
+          newStock = branchPrevStock
           movementType = 'DAMAGE'
         }
 
-        // Create stock ledger entry
+        // Create stock ledger entry — branch-scoped snapshots
         await (models as any).StockLedger.create({
           userId: ownerId,
-          branchId: branchContext ? new Types.ObjectId(branchContext) : null,
+          branchId: new Types.ObjectId(effectiveBranch),
           productId: productObjId,
           saleId: saleId,
           staffId: returnEntry.returnedBy || null,

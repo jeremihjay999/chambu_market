@@ -71,6 +71,16 @@ export async function getShopProducts(
 
   console.log(`[shop/get-products] found ${raw.length} products for tenant`)
 
+  // ── 5. Availability from branch inventory sums (ProductInventory) ────────
+  // The legacy product catalog no longer carries stock; aggregate per product.
+  const invAgg = await conn.db.collection('product_inventory').aggregate([
+    { $match: { userId: ownerId } },
+    { $group: { _id: '$productId', stock: { $sum: '$stock' } } },
+  ]).toArray() as any[]
+  const stockById = new Map<string, number>(
+    invAgg.map((a: any) => [a._id.toString(), a.stock])
+  )
+
   return raw.map((p: any) => ({
     _id:          p._id.toString(),
     productName:  p.productName  || '',
@@ -80,7 +90,7 @@ export async function getShopProducts(
     category:     p.category     || '',
     description:  p.description  || '',
     sellingPrice: p.sellingPrice || 0,
-    stock:        p.stock        || 0,
+    stock:        stockById.get(p._id.toString()) ?? 0,
     images:       Array.isArray(p.images) ? p.images : [],
   }))
 }

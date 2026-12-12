@@ -59,9 +59,22 @@ export async function POST(request: NextRequest) {
           stock: inventoryMap.get(product._id.toString())?.stock ?? 0
         }))
     } else {
-      products = await models.Product.find({ userId })
+      // No branch context: sum branch inventory per product so coverage math
+      // uses real availability, never a legacy product field.
+      const productsRaw = await models.Product.find({ userId })
         .populate('supplierId', 'name')
         .lean()
+      const invAggNoBranch = await models.ProductInventory.aggregate([
+        { $match: { userId } },
+        { $group: { _id: '$productId', stock: { $sum: '$stock' } } },
+      ])
+      const stockByIdNoBranch = new Map<string, number>(
+        invAggNoBranch.map((r: any) => [r._id.toString(), r.stock ?? 0])
+      )
+      products = productsRaw.map((product: any) => ({
+        ...product,
+        stock: stockByIdNoBranch.get(product._id.toString()) ?? 0,
+      }))
     }
 
     // Batch fetch all stock movements (last 30 days) — avoids N+1 queries

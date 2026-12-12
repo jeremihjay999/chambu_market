@@ -153,10 +153,8 @@ export async function POST(
       createdBatches.push({ lotId, lotLabel, quantity: qty, _id: batch._id })
     }
 
-    // Update aggregate stock counters
-    await models.Product.findByIdAndUpdate(id, {
-      $inc: { stock: totalQty }, updatedAt: new Date(),
-    })
+    // Update aggregate stock counter — ProductInventory only (lot setup is
+    // always branch-scoped; without a branch, skip the inventory write)
     if (effectiveBranchId) {
       await models.ProductInventory.findOneAndUpdate(
         { userId: ownerId, branchId: effectiveBranchId, productId: new Types.ObjectId(id) },

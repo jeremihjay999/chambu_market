@@ -66,17 +66,13 @@ export async function PUT(
         batch.status = 'active'
       }
 
-      // Adjust aggregate inventory counters
+      // Adjust aggregate inventory counters — ProductInventory only
       if (branchContext) {
         await models.ProductInventory.findOneAndUpdate(
           { userId: ownerId, branchId: branchContext, productId: batch.productId },
           { $inc: { stock: batchDiff }, lastUpdated: new Date() }
         )
       }
-      await models.Product.findByIdAndUpdate(batch.productId, {
-        $inc:      { stock: batchDiff },
-        updatedAt: new Date(),
-      })
 
       // Write audit entry
       await (models as any).StockLedger.create({
@@ -143,7 +139,7 @@ export async function DELETE(
 
     const removedQty = batch.quantity
 
-    // Reverse aggregate counters before deleting
+    // Reverse aggregate counters before deleting — ProductInventory only
     if (removedQty > 0) {
       if (branchContext) {
         await models.ProductInventory.findOneAndUpdate(
@@ -151,10 +147,6 @@ export async function DELETE(
           { $inc: { stock: -removedQty }, lastUpdated: new Date() }
         )
       }
-      await models.Product.findByIdAndUpdate(batch.productId, {
-        $inc:      { stock: -removedQty },
-        updatedAt: new Date(),
-      })
     }
 
     await batch.deleteOne()

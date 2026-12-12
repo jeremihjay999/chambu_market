@@ -2,6 +2,7 @@ import { getTenantDB } from '@/lib/tenant/get-db'
 import { getAuthPayload } from '@/lib/jwt'
 import { canSeeBuyingPrice, buyingPriceForbidden } from '@/lib/buying-price'
 import { NextRequest, NextResponse } from 'next/server'
+import { Types } from 'mongoose'
 import Papa from 'papaparse'
 import * as XLSX from 'xlsx'
 
@@ -88,35 +89,72 @@ export async function POST(request: NextRequest) {
     const duplicates = valid.filter(p => dupeKeys.has(`${p.productName}|${p.category}`))
 
     let inserted: any[] = []
-    if (newProducts.length) inserted = await models.Product.insertMany(newProducts)
+    // Strip the legacy stock field from catalog documents — branch inventory is
+    // the sole stock store; capture the imported opening quantities separately.
+    const openingStockById = new Map<string, number>()
+    if (newProducts.length) {
+      const docsForInsert = newProducts.map((p: any) => {
+        const qty = Number(p.stock) || 0
+        const doc = { ...p }
+        delete doc.stock
+        return { doc, qty }
+      })
+      inserted = await models.Product.insertMany(docsForInsert.map(d => d.doc))
+      inserted.forEach((doc: any, i: number) => {
+        openingStockById.set(doc._id.toString(), docsForInsert[i].qty)
+      })
+    }
 
     // Create / update branch-scoped inventory records for every inserted product
+    // NEW products only: seed the branch record with the imported stock and
+    // write an IMPORT ledger row so the opening balance is anchored in history.
+    const importLedgerRows: any[] = []
     if (branchId && inserted.length) {
       const bulkOps = inserted.map((product: any) => ({
         updateOne: {
           filter: { userId: ownerId, branchId, productId: product._id },
           update: {
-            $set: {
-              stock:       product.stock ?? 0,
-              lastUpdated: new Date(),
-            },
             $setOnInsert: {
               userId:    ownerId,
               branchId,
               productId:  product._id,
+              stock:      openingStockById.get(product._id.toString()) ?? 0,
               reserved:   0,
-              createdAt:  new Date(),
+              createdAt:   new Date(),
             },
+            $set: { lastUpdated: new Date() },
           },
           upsert: true,
         },
       }))
       await models.ProductInventory.bulkWrite(bulkOps, { ordered: false })
       console.log(`[import] Upserted ${bulkOps.length} ProductInventory records for branch ${branchId}`)
+
+      const branchOid = new Types.ObjectId(branchId)
+      for (const product of inserted) {
+        const qty = openingStockById.get(product._id.toString()) ?? 0
+        if (qty <= 0) continue
+        importLedgerRows.push({
+          userId:       ownerId,
+          branchId:     branchOid,
+          productId:    product._id,
+          type:         'IMPORT',
+          quantity:     qty,
+          previousStock: 0,
+          newStock:     qty,
+          reason:       'Product import opening balance',
+          notes:        `Seeded from import file: ${file?.name || 'unnamed'}`,
+          timestamp:    new Date(),
+        })
+      }
     }
 
-    // Also upsert inventory for products that already existed in the catalog (duplicates)
-    // so re-importing the same file brings orphaned products into the branch
+    // Also bring products that already existed in the catalog (duplicates)
+    // into this branch — WITHOUT overwriting their stock. If the product has
+    // no branch record yet, seed it from the CSV value; otherwise leave the
+    // existing inventory untouched. A re-import can therefore never reset a
+    // branch's live inventory.
+    let stockProtectedCount = 0
     if (branchId && duplicates.length) {
       const existingProducts = await models.Product.find({
         userId: ownerId,
@@ -124,22 +162,62 @@ export async function POST(request: NextRequest) {
       }).lean() as any[]
 
       if (existingProducts.length) {
-        // Build a map from "productName|category" → CSV stock value
-        const stockMap = new Map(duplicates.map(p => [`${p.productName}|${p.category}`, p.stock ?? 0]))
+        const dupIds = new Set(existingProducts.map((p: any) => p._id.toString()))
+        // Which duplicates already have a branch inventory record?
+        const existingInv = await models.ProductInventory.find({
+          userId: ownerId,
+          branchId,
+          productId: { $in: existingProducts.map((p: any) => p._id) },
+        }).select('productId').lean() as any[]
+        const hasInv = new Set(existingInv.map((i: any) => i.productId.toString()))
+        stockProtectedCount = [...dupIds].filter(id => hasInv.has(id)).length
 
         const dupBulkOps = existingProducts.map((product: any) => ({
           updateOne: {
             filter: { userId: ownerId, branchId, productId: product._id },
             update: {
-              $set:        { stock: stockMap.get(`${product.productName}|${product.category}`) ?? 0, lastUpdated: new Date() },
-              $setOnInsert: { userId: ownerId, branchId, productId: product._id, reserved: 0, createdAt: new Date() },
+              // Creation-only seed — existing records keep their live stock
+              $setOnInsert: {
+                userId:    ownerId,
+                branchId,
+                productId:  product._id,
+                reserved:   0,
+                createdAt:   new Date(),
+                stock:      0, // existing branch record creation defaults to 0;
+                                // owners seed via stock-in or stock count
+              },
+              $set: { lastUpdated: new Date() },
             },
             upsert: true,
           },
         }))
         await models.ProductInventory.bulkWrite(dupBulkOps, { ordered: false })
-        console.log(`[import] Upserted ${dupBulkOps.length} ProductInventory records for existing products in branch ${branchId}`)
+        console.log(`[import] Ensured ${dupBulkOps.length} ProductInventory records exist for existing products in branch ${branchId} (stock untouched)`)
+
+        // Ledger anchors for duplicates that had no branch record before
+        const branchOid = new Types.ObjectId(branchId)
+        for (const p of existingProducts) {
+          if (hasInv.has(p._id.toString())) continue
+          importLedgerRows.push({
+            userId:       ownerId,
+            branchId:     branchOid,
+            productId:    p._id,
+            type:         'IMPORT',
+            quantity:     0,
+            previousStock: 0,
+            newStock:     0,
+            reason:       'Product import — branch inventory initialised (no opening stock)',
+            notes:        `Catalogued from import file: ${file?.name || 'unnamed'}`,
+            timestamp:    new Date(),
+          })
+        }
       }
+    }
+
+    // Persist any import anchors collected above
+    if (importLedgerRows.length > 0) {
+      await (models as any).StockLedger.insertMany(importLedgerRows)
+      console.log(`[import] Wrote ${importLedgerRows.length} IMPORT ledger anchor rows`)
     }
 
     for (const name of uniqueCategories) {
@@ -151,6 +229,8 @@ export async function POST(request: NextRequest) {
       message: `Successfully imported ${inserted.length} products`,
       count: inserted.length, products: inserted,
       duplicatesSkipped: duplicates.length, categoriesCreated: createdCategories.length, newCategories: createdCategories,
+      existingBranchStockProtected: stockProtectedCount,
+      importAnchorsWritten: importLedgerRows.length,
       stats: { total: valid.length, imported: inserted.length, duplicates: duplicates.length, categoriesCreated: createdCategories.length },
     }, { status: 201 })
   } catch (error) {

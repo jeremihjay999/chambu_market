@@ -203,7 +203,15 @@ export async function DELETE(
     }
 
     // ── A. Stock reversal ─────────────────────────────────────────────────────
-    const effectiveBranch = sale.branchId?.toString() || branchContext || null
+    // Restore stock to the branch where the sale was recorded. Without a
+    // resolvable branch we cannot attribute the restore — refuse rather than
+    // credit an arbitrary branch.
+    const effectiveBranch = sale.branchId?.toString() || branchContext
+    if (!effectiveBranch) {
+      return NextResponse.json({
+        error: 'This order has no branch recorded — restore stock via a manual stock count instead.',
+      }, { status: 400 })
+    }
 
     for (const item of sale.items || []) {
       if (!item.productId) continue  // free-text / service line items — no stock
@@ -213,38 +221,26 @@ export async function DELETE(
         let previousStock = 0
         let newStock = 0
 
-        if (effectiveBranch) {
-          // Multi-branch path: restore ProductInventory + legacy Product.stock
-          const inventory = await models.ProductInventory.findOne({
+        const inv = await models.ProductInventory.findOneAndUpdate(
+          {
             userId:    ownerId,
             branchId:  effectiveBranch,
             productId: productObjId,
-          })
-
-          if (inventory) {
-            previousStock        = inventory.stock ?? 0
-            newStock             = previousStock + item.quantity
-            inventory.stock      = newStock
-            inventory.lastUpdated = new Date()
-            await inventory.save()
-          }
-
-          await models.Product.findByIdAndUpdate(
-            productObjId,
-            { $inc: { stock: item.quantity }, updatedAt: new Date() }
-          )
-        } else {
-          // Legacy single-branch path: restore Product.stock only
-          const product = await models.Product.findById(productObjId).select('stock').lean() as any
-          if (product) {
-            previousStock = product.stock ?? 0
-            newStock      = previousStock + item.quantity
-            await models.Product.findByIdAndUpdate(
-              productObjId,
-              { $inc: { stock: item.quantity }, updatedAt: new Date() }
-            )
-          }
-        }
+          },
+          {
+            $inc: { stock: item.quantity },
+            $set: { lastUpdated: new Date() },
+            $setOnInsert: {
+              userId:    ownerId,
+              branchId:  effectiveBranch,
+              productId: productObjId,
+              reserved:  0,
+            },
+          },
+          { upsert: true, new: true }
+        )
+        previousStock = (inv?.stock ?? item.quantity) - item.quantity
+        newStock      = inv?.stock ?? item.quantity
 
         // Restore lot / batch quantities if the sale line had a batchId
         if (item.batchId) {
@@ -268,7 +264,7 @@ export async function DELETE(
         try {
           await (models as any).StockLedger.create({
             userId:        ownerId,
-            branchId:      effectiveBranch ? new Types.ObjectId(effectiveBranch) : null,
+            branchId:      new Types.ObjectId(effectiveBranch),
             productId:     productObjId,
             saleId:        sale._id,
             staffId:       staffId ? new Types.ObjectId(staffId) : null,

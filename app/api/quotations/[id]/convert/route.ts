@@ -147,36 +147,35 @@ export async function POST(
 
     await sale.save()
 
-    // Update product stock
+    // Update product stock — branch-scoped, no legacy field
     for (const item of quotation.items) {
+      if (!item.productId) continue
       const productId = new Types.ObjectId(item.productId)
 
       if (branchContext) {
-        // Multi-branch: update ProductInventory
-        const inventory = await models.ProductInventory.findOne({
-          userId: ownerId,
-          branchId: branchContext,
-          productId,
-        })
-
-        if (inventory) {
-          inventory.stock -= item.quantity
-          inventory.lastUpdated = new Date()
-          await inventory.save()
+        const inv = await models.ProductInventory.findOneAndUpdate(
+          {
+            userId: ownerId,
+            branchId: branchContext,
+            productId,
+            stock: { $gte: item.quantity },
+          },
+          { $inc: { stock: -item.quantity }, $set: { lastUpdated: new Date() } },
+          { new: true }
+        )
+        if (!inv) {
+          // Floor at 0 when branch stock is insufficient
+          const current = await models.ProductInventory.findOne({
+            userId: ownerId, branchId: branchContext, productId,
+          })
+          const newStock = Math.max(0, (current?.stock ?? 0) - item.quantity)
+          await models.ProductInventory.updateOne(
+            { userId: ownerId, branchId: branchContext, productId },
+            { stock: newStock, lastUpdated: new Date() }
+          )
         }
-
-        // Also update Product.stock for backward compatibility
-        await models.Product.findByIdAndUpdate(
-          productId,
-          { $inc: { stock: -item.quantity }, updatedAt: new Date() }
-        )
-      } else {
-        // Legacy: update Product.stock only
-        await models.Product.findByIdAndUpdate(
-          productId,
-          { $inc: { stock: -item.quantity } }
-        )
       }
+      // No legacy Product.stock update — ProductInventory is the sole source
     }
 
     // Update quotation status and link to sale

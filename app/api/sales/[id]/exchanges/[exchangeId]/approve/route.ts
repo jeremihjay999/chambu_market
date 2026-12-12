@@ -39,6 +39,19 @@ export async function PATCH(
     const sale = await models.Sale.findOne({ _id: saleId, userId: ownerId })
     if (!sale) return NextResponse.json({ error: 'Sale not found' }, { status: 404 })
 
+    // ── Branch resolution ──────────────────────────────────────────────────
+    // Exchange stock movements belong to the branch where the SALE was
+    // recorded. The approver's ambient branch context is only a fallback for
+    // legacy sales that carry no branchId.
+    const effectiveBranch = sale.branchId?.toString() || branchContext
+
+    // Exchange stock movements are branch-scoped — the sale's branch is required.
+    if (!effectiveBranch) {
+      return NextResponse.json({
+        error: 'This sale has no branch recorded — process the exchange via a manual stock adjustment instead.',
+      }, { status: 400 })
+    }
+
     const exchangeIndex = sale.exchanges.findIndex((e: any) => e._id.toString() === exchangeId)
     if (exchangeIndex === -1) return NextResponse.json({ error: 'Exchange not found' }, { status: 404 })
 
@@ -70,24 +83,22 @@ export async function PATCH(
           console.warn(`[exchange/approve] EXCHANGE_IN: product not found ${productObjId}`)
           return
         }
-        const prevStock = product.stock || 0
-        const newStock = prevStock + quantity
 
-        await models.Product.findByIdAndUpdate(productObjId, {
-          stock: newStock,
-          updatedAt: new Date(),
-        })
+        let prevStock = 0
+        let newStock = 0
 
-        if (branchContext) {
-          await models.ProductInventory.findOneAndUpdate(
-            { userId: ownerId, branchId: branchContext, productId: productObjId },
-            { $inc: { stock: quantity }, lastUpdated: new Date() }
-          )
-        }
+        // Branch-scoped: increment additively and capture true snapshots
+        const inv = await models.ProductInventory.findOneAndUpdate(
+          { userId: ownerId, branchId: effectiveBranch, productId: productObjId },
+          { $inc: { stock: quantity }, $set: { lastUpdated: new Date() } },
+          { upsert: true, new: true }
+        )
+        prevStock = (inv?.stock ?? quantity) - quantity
+        newStock = inv?.stock ?? quantity
 
         await (models as any).StockLedger.create({
           userId: ownerId,
-          branchId: branchContext ? new Types.ObjectId(branchContext) : null,
+          branchId: new Types.ObjectId(effectiveBranch),
           productId: productObjId,
           saleId,
           staffId: ex.processedBy || null,
@@ -112,33 +123,43 @@ export async function PATCH(
           console.warn(`[exchange/approve] EXCHANGE_OUT: product not found ${productObjId}`)
           return
         }
-        const prevStock = product.stock || 0
-        const newStock = Math.max(0, prevStock - quantity)
 
-        await models.Product.findByIdAndUpdate(productObjId, {
-          stock: newStock,
-          updatedAt: new Date(),
-        })
+        let prevStock = 0
+        let newStock = 0
 
-        if (branchContext) {
-          // Read-then-write so we can floor at 0 — raw $inc can produce negative
-          // inventory values when stock is already low or previous ops were lossy.
-          const inv = await models.ProductInventory.findOne({
+        // Conditional atomic decrement — only succeeds when the branch holds
+        // enough stock, preventing both lost updates and negative balances.
+        const inv = await models.ProductInventory.findOneAndUpdate(
+          {
             userId: ownerId,
-            branchId: branchContext,
+            branchId: effectiveBranch,
+            productId: productObjId,
+            stock: { $gte: quantity },
+          },
+          { $inc: { stock: -quantity }, $set: { lastUpdated: new Date() } },
+          { new: true }
+        )
+        if (inv) {
+          prevStock = inv.stock + quantity
+          newStock = inv.stock
+        } else {
+          // Insufficient branch stock — floor at zero rather than go negative
+          const current = await models.ProductInventory.findOne({
+            userId: ownerId,
+            branchId: effectiveBranch,
             productId: productObjId,
           })
-          const invPrev = inv?.stock ?? 0
-          const invNew = Math.max(0, invPrev - quantity)
-          await models.ProductInventory.findOneAndUpdate(
-            { userId: ownerId, branchId: branchContext, productId: productObjId },
-            { stock: invNew, lastUpdated: new Date() }
+          prevStock = current?.stock ?? 0
+          newStock = Math.max(0, prevStock - quantity)
+          await models.ProductInventory.updateOne(
+            { userId: ownerId, branchId: effectiveBranch, productId: productObjId },
+            { stock: newStock, lastUpdated: new Date() }
           )
         }
 
         await (models as any).StockLedger.create({
           userId: ownerId,
-          branchId: branchContext ? new Types.ObjectId(branchContext) : null,
+          branchId: new Types.ObjectId(effectiveBranch),
           productId: productObjId,
           saleId,
           staffId: ex.processedBy || null,
