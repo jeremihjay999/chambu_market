@@ -459,13 +459,15 @@ export async function POST(
     await models.Sale.findByIdAndUpdate(saleId, { $push: { exchanges: exchangeEntry } })
 
     // Assign customer to the sale if one was resolved (credit payment) and the
-    // sale doesn't already have one. Use $set only when customerId is currently
-    // null/missing — avoids overwriting an existing customer on retries.
+    // sale doesn't already have one.
     if (resolvedCustomerId) {
-      await models.Sale.findByIdAndUpdate(
-        { _id: saleId, $or: [{ customerId: null }, { customerId: { $exists: false } }] },
-        { $set: { customerId: resolvedCustomerId, customerName: resolvedCustomerName } }
-      )
+      const existingSale = await models.Sale.findById(saleId).select('customerId').lean() as any
+      if (!existingSale?.customerId) {
+        await models.Sale.findByIdAndUpdate(
+          saleId,
+          { $set: { customerId: resolvedCustomerId, customerName: resolvedCustomerName } }
+        )
+      }
     }
 
     return NextResponse.json({
