@@ -493,11 +493,15 @@ export const rentalSchema = new mongoose.Schema(
     mpesaPhone:           String,
     status:               { type: String, enum: ['active', 'returned', 'overdue'], default: 'active' },
     notes:                String,
+    // Client-supplied idempotency key — prevents double-submission from
+    // double-clicks or network retries. Sparse so legacy rentals are excluded.
+    idempotencyKey:       { type: String, default: null },
   },
   { collection: 'rentals', timestamps: true }
 )
 rentalSchema.index({ userId: 1, createdAt: -1 })
 rentalSchema.index({ userId: 1, status: 1 })
+rentalSchema.index({ userId: 1, idempotencyKey: 1 }, { unique: true, sparse: true })
 
 // ── RentalService ─────────────────────────────────────────────────────────────
 export const rentalServiceSchema = new mongoose.Schema(
@@ -804,6 +808,9 @@ export const stockReceiptSchema = new mongoose.Schema(
     notes:           { type: String, default: '' },
     createdBy:       { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
     createdByModel:  { type: String, enum: ['User', 'Staff'], default: 'User' },
+    // Client-supplied idempotency key — prevents double-submission from
+    // network retries. Sparse so legacy receipts without the field are excluded.
+    idempotencyKey:  { type: String, default: null },
     createdAt:       { type: Date, default: Date.now },
     updatedAt:       { type: Date, default: Date.now },
   },
@@ -813,6 +820,7 @@ stockReceiptSchema.index({ userId: 1, createdAt: -1 })
 stockReceiptSchema.index({ userId: 1, paymentStatus: 1, createdAt: -1 })
 stockReceiptSchema.index({ userId: 1, supplierId: 1, createdAt: -1 })
 stockReceiptSchema.index({ userId: 1, receiptNumber: 1 }, { unique: true })
+stockReceiptSchema.index({ userId: 1, idempotencyKey: 1 }, { unique: true, sparse: true })
 stockReceiptSchema.pre('save', function (next) { (this as any).updatedAt = new Date(); next() })
 
 // ── ProductBatch ───────────────────────────────────────────────────────────────
@@ -1101,7 +1109,7 @@ export const quotationSchema = new mongoose.Schema(
     customerName: { type: String, required: true },
     customerPhone: { type: String, default: '' },
     customerEmail: { type: String, default: '' },
-    status:       { type: String, enum: ['draft', 'sent', 'accepted', 'expired', 'converted'], default: 'draft' },
+    status:       { type: String, enum: ['draft', 'sent', 'accepted', 'expired', 'converted', 'converting'], default: 'draft' },
     // Sent tick — set when the quotation is sent to the customer (e.g. via
     // WhatsApp). Replaces the status lifecycle for the "has it been sent?"
     // question; the legacy status field is kept only for backward compat.

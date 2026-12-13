@@ -117,6 +117,29 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: 'One or more products not found' }, { status: 404 })
     }
 
+    // ── Idempotency check ─────────────────────────────────────────────────────
+    // Client sends a one-time UUID as X-Idempotency-Key (same pattern as sales).
+    // Checked BEFORE any inventory writes so a network retry is fully safe.
+    // The sparse unique index on { userId, idempotencyKey } guarantees that
+    // even if two concurrent requests pass the read-check simultaneously, only
+    // one StockReceipt insert will succeed.
+    const idempotencyKey = request.headers.get('X-Idempotency-Key') || null
+    if (idempotencyKey) {
+      const existing = await (models as any).StockReceipt.findOne({
+        userId: ownerId,
+        idempotencyKey,
+      }).lean() as any
+      if (existing) {
+        return NextResponse.json({
+          success: true,
+          duplicate: true,
+          receiptNumber: existing.receiptNumber,
+          receiptId: existing._id.toString(),
+          message: 'Duplicate request — original stock-in already processed',
+        }, { status: 200 })
+      }
+    }
+
     // ── Process each line item ────────────────────────────────────────────────
     const movements: any[]  = []
     const batchesCreated: any[] = []
@@ -306,6 +329,7 @@ export async function POST(request: NextRequest) {
       notes:           notes || '',
       createdBy:       staffId ? new Types.ObjectId(staffId) : new Types.ObjectId(ownerId),
       createdByModel:  payload.type === 'staff' ? 'Staff' : 'User',
+      ...(idempotencyKey ? { idempotencyKey } : {}),
     })
 
     return NextResponse.json({

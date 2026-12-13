@@ -25,18 +25,31 @@ export async function POST(
       return NextResponse.json({ error: 'Quotation not found' }, { status: 404 })
     }
 
-    // Check if already converted
-    if (quotation.status === 'converted') {
+    // Check if expired (no point claiming it if it's expired)
+    if (new Date() > quotation.validUntil) {
       return NextResponse.json(
-        { error: 'Quotation has already been converted to a sale' },
+        { error: 'Quotation has expired. Please create a new quotation or extend the validity date.' },
         { status: 400 }
       )
     }
 
-    // Check if expired
-    if (new Date() > quotation.validUntil) {
+    // ── Atomic idempotency gate ───────────────────────────────────────────────
+    // Transition quotation from convertible → 'converting' as the FIRST write.
+    // If status is already 'converted' or 'converting', another request already
+    // claimed it — return immediately before any inventory is touched. This
+    // eliminates the TOCTOU race between reading status and writing inventory.
+    const claimed = await models.Quotation.findOneAndUpdate(
+      {
+        _id: id,
+        userId: ownerId,
+        status: { $nin: ['converted', 'converting'] },
+      },
+      { $set: { status: 'converting' } },
+      { new: false }
+    )
+    if (!claimed) {
       return NextResponse.json(
-        { error: 'Quotation has expired. Please create a new quotation or extend the validity date.' },
+        { error: 'Quotation has already been converted to a sale' },
         { status: 400 }
       )
     }
@@ -62,7 +75,7 @@ export async function POST(
 
     // Verify stock availability for each product
     const stockIssues = []
-    for (const item of quotation.items) {
+    for (const item of claimed.items) {
       const productId = new Types.ObjectId(item.productId)
       let availableStock = 0
 
@@ -111,36 +124,36 @@ export async function POST(
       }
     }
 
-    // Create sale from quotation
+    // Create sale from quotation using the claimed snapshot
     const sale = new models.Sale({
       userId: ownerId,
-      branchId: quotation.branchId || payload.branchId || null,
+      branchId: claimed.branchId || payload.branchId || null,
       staffId: payload.type === 'staff' ? payload.userId : null,
       orderNumber,
-      customerId: quotation.customerId,
-      customerName: quotation.customerName,
-      items: quotation.items.map((item: any) => ({
+      customerId: claimed.customerId,
+      customerName: claimed.customerName,
+      items: claimed.items.map((item: any) => ({
         productId: item.productId,
         productName: item.productName,
         quantity: item.quantity,
         price: item.unitPrice,
         discount: 0,
       })),
-      subtotal: quotation.subtotal,
-      discount: quotation.discount,
-      total: quotation.total,
-      amountPaid: amountPaid || quotation.total,
+      subtotal: claimed.subtotal,
+      discount: claimed.discount,
+      total: claimed.total,
+      amountPaid: amountPaid || claimed.total,
       paymentMethod: paymentMethod || 'cash',
       mpesaCode: mpesaCode || '',
       mpesaPhone: mpesaPhone || '',
       payments: payments || [{
         method: paymentMethod || 'cash',
-        amount: amountPaid || quotation.total,
+        amount: amountPaid || claimed.total,
         timestamp: new Date(),
       }],
-      debt: Math.max(0, quotation.total - (amountPaid || quotation.total)),
-      paymentStatus: (amountPaid || quotation.total) >= quotation.total ? 'paid' : 'partial',
-      notes: notes || `Converted from quotation ${quotation.quotationNumber}`,
+      debt: Math.max(0, claimed.total - (amountPaid || claimed.total)),
+      paymentStatus: (amountPaid || claimed.total) >= claimed.total ? 'paid' : 'partial',
+      notes: notes || `Converted from quotation ${claimed.quotationNumber}`,
       status: 'completed',
       createdAt: new Date(),
     })
@@ -148,7 +161,7 @@ export async function POST(
     await sale.save()
 
     // Update product stock — branch-scoped, no legacy field
-    for (const item of quotation.items) {
+    for (const item of claimed.items) {
       if (!item.productId) continue
       const productId = new Types.ObjectId(item.productId)
 
@@ -178,10 +191,11 @@ export async function POST(
       // No legacy Product.stock update — ProductInventory is the sole source
     }
 
-    // Update quotation status and link to sale
-    quotation.status = 'converted'
-    quotation.convertedToSaleId = sale._id
-    await quotation.save()
+    // Update quotation status and link to sale — finalise from 'converting' to 'converted'
+    await models.Quotation.findByIdAndUpdate(id, {
+      status: 'converted',
+      convertedToSaleId: sale._id,
+    })
 
     return NextResponse.json({
       success: true,
@@ -194,13 +208,14 @@ export async function POST(
         staffId: sale.staffId?.toString() || null,
       },
       quotation: {
-        ...quotation.toObject(),
-        _id: quotation._id.toString(),
-        userId: quotation.userId.toString(),
-        customerId: quotation.customerId.toString(),
-        branchId: quotation.branchId?.toString() || null,
-        createdBy: quotation.createdBy?.toString() || null,
-        convertedToSaleId: quotation.convertedToSaleId.toString(),
+        ...claimed.toObject(),
+        _id: claimed._id.toString(),
+        userId: claimed.userId.toString(),
+        customerId: claimed.customerId.toString(),
+        branchId: claimed.branchId?.toString() || null,
+        createdBy: claimed.createdBy?.toString() || null,
+        convertedToSaleId: sale._id.toString(),
+        status: 'converted',
       }
     })
   } catch (error: any) {

@@ -35,6 +35,17 @@ export async function POST(request: NextRequest) {
     const ownerId = payload.type === 'staff' && payload.adminId ? payload.adminId : payload.userId
     const branchContext = await getBranchContext(request)
 
+    // ── Idempotency check ─────────────────────────────────────────────────────
+    // Client sends X-Idempotency-Key (UUID minted when the cashier opens the
+    // rental form). Checked before any inventory writes.
+    const idempotencyKey = request.headers.get('X-Idempotency-Key') || null
+    if (idempotencyKey) {
+      const existing = await models.Rental.findOne({ userId: ownerId, idempotencyKey }).lean() as any
+      if (existing) {
+        return NextResponse.json({ rental: existing }, { status: 200 })
+      }
+    }
+
     // Validate stock for all items
     for (const item of data.items) {
       if (!item.productId || item.productId.toString().startsWith('demo_')) continue
@@ -101,6 +112,7 @@ export async function POST(request: NextRequest) {
       status: 'active', userId: ownerId,
       staffId: payload.type === 'staff' ? payload.userId : null,
       notes: data.notes,
+      ...(idempotencyKey ? { idempotencyKey } : {}),
     })
     await rental.save()
     return NextResponse.json({ rental }, { status: 201 })

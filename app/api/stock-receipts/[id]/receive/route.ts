@@ -54,21 +54,18 @@ export async function POST(
       return NextResponse.json({ error: 'Invalid receipt ID' }, { status: 400 })
     }
 
-    const receipt = await (models as any).StockReceipt.findOne({
+    const receiptExists = await (models as any).StockReceipt.findOne({
       _id: new Types.ObjectId(id),
       userId: new Types.ObjectId(ownerId),
     })
 
-    if (!receipt) {
+    if (!receiptExists) {
       return NextResponse.json({ error: 'Stock receipt not found' }, { status: 404 })
     }
 
-    if (receipt.paymentStatus !== 'prepaid') {
-      return NextResponse.json(
-        { error: 'Only prepaid receipts can receive goods' },
-        { status: 400 }
-      )
-    }
+    // NOTE: The paymentStatus check is handled atomically by the idempotency
+    // gate below — the separate check here is intentionally removed to avoid
+    // a TOCTOU race between reading the status and acting on it.
 
     const body = await request.json()
     const {
@@ -115,8 +112,33 @@ export async function POST(
       return NextResponse.json({ error: 'At least one item is required' }, { status: 400 })
     }
 
-    // ── Capture advance amount BEFORE we overwrite receipt.totalCost ──────────
-    const advancePaid = receipt.totalCost as number
+    // ── Idempotency gate ──────────────────────────────────────────────────────
+    // Atomically transition receipt from 'prepaid' → 'processing' as the FIRST
+    // write. If the receipt is not 'prepaid' (another request already claimed it
+    // or it was already settled), we return immediately — inventory is never
+    // touched. Using findOneAndUpdate with a condition instead of a separate
+    // read + save eliminates the race window between the status check above and
+    // the inventory writes below.
+    const claimed = await (models as any).StockReceipt.findOneAndUpdate(
+      {
+        _id: new Types.ObjectId(id),
+        userId: new Types.ObjectId(ownerId),
+        paymentStatus: 'prepaid',                // must still be prepaid
+      },
+      { $set: { paymentStatus: 'processing' } }, // claim it
+      { new: false }                             // return pre-update doc to get advance amount
+    )
+    if (!claimed) {
+      return NextResponse.json(
+        { error: 'Only prepaid receipts can receive goods (or this receipt is already being processed)' },
+        { status: 400 }
+      )
+    }
+
+    // ── Capture advance amount from the claimed document ──────────────────────
+    const advancePaid = claimed.totalCost as number
+    // Alias so the settlement section below can use `receipt` unchanged
+    const receipt = claimed
 
     // ── Load products ─────────────────────────────────────────────────────────
     const productIds = items.map((item: any) => new Types.ObjectId(item.productId))
