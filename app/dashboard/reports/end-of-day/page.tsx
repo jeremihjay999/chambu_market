@@ -1,11 +1,12 @@
  'use client'
 
 import { useState, useEffect } from 'react'
-import { Calendar, Download, Printer, AlertCircle, DollarSign, TrendingUp, CreditCard, Receipt, User, Wallet } from 'lucide-react'
+import { Calendar, Download, Printer, AlertCircle, DollarSign, TrendingUp, CreditCard, Receipt, User, Wallet, BarChart2, Package, ChevronDown, ChevronUp } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { useToast } from '@/hooks/use-toast'
 import { PermissionGuard } from '@/components/auth/permission-guard'
+import { useAuth } from '@/hooks/use-auth'
 
 interface EndOfDayReport {
   branch: {
@@ -34,6 +35,14 @@ interface EndOfDayReport {
     totalOutstandingPayables: number
     totalOutstandingAdvances: number
     totalOutstandingDeposits: number
+    // Profit fields (added)
+    totalCOGS: number
+    totalReturnsRefunded: number
+    netRevenue: number
+    grossProfit: number
+    netProfit: number
+    grossMarginPct: number
+    netMarginPct: number
   }
   paymentMethods: {
     methods: string[]
@@ -144,6 +153,46 @@ interface EndOfDayReport {
   }[]
 }
 
+interface InventoryMovement {
+  _id: string
+  timestamp: string
+  type: string
+  productId: string
+  productName: string
+  descriptor: string
+  category: string
+  quantity: number
+  previousStock: number
+  newStock: number
+  reference: string
+  orderNumber: string
+  reason: string
+  notes: string
+  supplierName: string
+  unitCost: number | null
+  lotLabel: string
+}
+
+interface InventoryReport {
+  movements: InventoryMovement[]
+  summary: {
+    totalUnitsIn: number
+    totalUnitsOut: number
+    unitsReceived: number
+    unitsSold: number
+    unitsReturned: number
+    unitsAdjusted: number
+    unitsTransferredIn: number
+    unitsTransferredOut: number
+    unitsDamaged: number
+    unitsExchangeIn: number
+    unitsExchangeOut: number
+    unitsImported: number
+    productsAffected: number
+    movementCount: number
+  }
+}
+
 export default function EndOfDayReportPage() {
   return (
     <PermissionGuard requiredPermission="pos.reports">
@@ -154,9 +203,17 @@ export default function EndOfDayReportPage() {
 
 function EndOfDayReportContent() {
   const { toast } = useToast()
+  const { user, permissions } = useAuth()
+  const canSeeCost = user?.type === 'user' || permissions?.['pos.buying-price'] === true
+
   const [date, setDate] = useState(new Date().toISOString().split('T')[0])
   const [report, setReport] = useState<EndOfDayReport | null>(null)
   const [loading, setLoading] = useState(false)
+
+  // Inventory section — loaded on demand
+  const [invReport, setInvReport] = useState<InventoryReport | null>(null)
+  const [invLoading, setInvLoading] = useState(false)
+  const [invExpanded, setInvExpanded] = useState(false)
 
   // Inject print styles
   useEffect(() => {
@@ -201,6 +258,7 @@ function EndOfDayReportContent() {
 
   const fetchReport = async () => {
     setLoading(true)
+    setInvReport(null)   // reset inventory when regenerating
     try {
       const res = await fetch(`/api/reports/end-of-day?date=${date}`)
       const data = await res.json()
@@ -214,6 +272,24 @@ function EndOfDayReportContent() {
       toast({ title: 'Failed to fetch report', variant: 'destructive' })
     } finally {
       setLoading(false)
+    }
+  }
+
+  const fetchInventory = async () => {
+    setInvLoading(true)
+    try {
+      const res = await fetch(`/api/reports/end-of-day/inventory?date=${date}`)
+      const data = await res.json()
+      if (res.ok) {
+        setInvReport(data)
+        setInvExpanded(true)
+      } else {
+        toast({ title: data.error || 'Failed to load inventory movements', variant: 'destructive' })
+      }
+    } catch {
+      toast({ title: 'Failed to load inventory movements', variant: 'destructive' })
+    } finally {
+      setInvLoading(false)
     }
   }
 
@@ -347,6 +423,70 @@ function EndOfDayReportContent() {
               <p className="text-xs text-red-600">{report.expenses.length} expenses</p>
             </div>
           </div>
+
+          {/* ── PROFIT SECTION ──────────────────────────────────────────── */}
+          {canSeeCost && (
+            <div className="bg-white rounded-lg border p-3">
+              <div className="flex items-center gap-2 mb-3">
+                <BarChart2 size={16} className="text-emerald-600" />
+                <h3 className="text-sm font-semibold text-emerald-700">Profit Summary</h3>
+              </div>
+
+              <div className="space-y-1 text-sm">
+                {/* Revenue */}
+                <div className="flex justify-between py-1 border-b">
+                  <span className="text-muted-foreground">Gross Revenue</span>
+                  <span className="font-medium">{formatCurrency(report.summary.totalSalesAmount)}</span>
+                </div>
+                {report.summary.totalReturnsRefunded > 0 && (
+                  <div className="flex justify-between py-1 border-b">
+                    <span className="text-red-600">Less: Returns &amp; Refunds</span>
+                    <span className="font-medium text-red-600">− {formatCurrency(report.summary.totalReturnsRefunded)}</span>
+                  </div>
+                )}
+                <div className="flex justify-between py-1 border-b font-semibold">
+                  <span>Net Revenue</span>
+                  <span>{formatCurrency(report.summary.netRevenue)}</span>
+                </div>
+
+                {/* COGS */}
+                <div className="flex justify-between py-1 border-b">
+                  <span className="text-red-600">Less: Cost of Goods Sold</span>
+                  <span className="font-medium text-red-600">− {formatCurrency(report.summary.totalCOGS)}</span>
+                </div>
+
+                {/* Gross profit */}
+                <div className={`flex justify-between py-1.5 border-b font-bold text-base ${report.summary.grossProfit >= 0 ? 'text-emerald-700' : 'text-red-700'}`}>
+                  <span>Gross Profit</span>
+                  <span>
+                    {formatCurrency(report.summary.grossProfit)}
+                    <span className="text-xs font-normal ml-1 opacity-70">
+                      ({report.summary.grossMarginPct.toFixed(1)}%)
+                    </span>
+                  </span>
+                </div>
+
+                {/* Expenses */}
+                {report.summary.totalExpenses > 0 && (
+                  <div className="flex justify-between py-1 border-b">
+                    <span className="text-red-600">Less: Expenses</span>
+                    <span className="font-medium text-red-600">− {formatCurrency(report.summary.totalExpenses)}</span>
+                  </div>
+                )}
+
+                {/* Net profit */}
+                <div className={`flex justify-between py-2 rounded-lg px-2 font-bold text-base mt-1 ${report.summary.netProfit >= 0 ? 'bg-emerald-50 text-emerald-800' : 'bg-red-50 text-red-800'}`}>
+                  <span>Net Profit</span>
+                  <span>
+                    {formatCurrency(report.summary.netProfit)}
+                    <span className="text-xs font-normal ml-1 opacity-70">
+                      ({report.summary.netMarginPct.toFixed(1)}%)
+                    </span>
+                  </span>
+                </div>
+              </div>
+            </div>
+          )}
 
           {/* Payment Methods Summary Cards */}
           <div className="bg-white rounded-lg border p-3">
@@ -822,6 +962,150 @@ function EndOfDayReportContent() {
               </div>
             </div>
           </div>
+
+          {/* ── INVENTORY MOVEMENTS SECTION ─────────────────────────────── */}
+          <div className="bg-white rounded-lg border print-page-break">
+            {/* Header row — always visible, click to load/expand */}
+            <div
+              className="flex items-center justify-between p-3 cursor-pointer hover:bg-gray-50 transition-colors print-hide"
+              onClick={() => {
+                if (!invReport) {
+                  fetchInventory()
+                } else {
+                  setInvExpanded(v => !v)
+                }
+              }}
+            >
+              <div className="flex items-center gap-2">
+                <Package size={16} className="text-indigo-600" />
+                <h3 className="text-sm font-semibold text-indigo-700">Daily Inventory Movements</h3>
+                {invReport && (
+                  <span className="text-xs bg-indigo-100 text-indigo-700 px-2 py-0.5 rounded-full">
+                    {invReport.summary.movementCount} movements · {invReport.summary.productsAffected} products
+                  </span>
+                )}
+              </div>
+              <div className="flex items-center gap-2">
+                {invLoading && (
+                  <div className="animate-spin rounded-full h-4 w-4 border-b-2 border-indigo-600" />
+                )}
+                {!invReport && !invLoading && (
+                  <span className="text-xs text-muted-foreground">Click to load</span>
+                )}
+                {invReport && (
+                  invExpanded ? <ChevronUp size={16} /> : <ChevronDown size={16} />
+                )}
+              </div>
+            </div>
+
+            {/* Print heading — only visible in print mode */}
+            <div className="hidden print:block p-3 border-b">
+              <div className="flex items-center gap-2">
+                <Package size={16} className="text-indigo-600" />
+                <h3 className="text-sm font-semibold text-indigo-700">Daily Inventory Movements</h3>
+              </div>
+            </div>
+
+            {/* Content */}
+            {(invExpanded || typeof window === 'undefined') && invReport && (
+              <div className="p-3 border-t">
+
+                {/* Summary chips */}
+                <div className="flex flex-wrap gap-2 mb-3">
+                  {[
+                    { label: 'Received',      value: invReport.summary.unitsReceived,       color: 'green' },
+                    { label: 'Sold',          value: invReport.summary.unitsSold,            color: 'blue' },
+                    { label: 'Returned',      value: invReport.summary.unitsReturned,        color: 'teal' },
+                    { label: 'Transferred ↑', value: invReport.summary.unitsTransferredIn,   color: 'cyan' },
+                    { label: 'Transferred ↓', value: invReport.summary.unitsTransferredOut,  color: 'orange' },
+                    { label: 'Adjusted',      value: Math.abs(invReport.summary.unitsAdjusted), color: 'purple' },
+                    { label: 'Damaged/Lost',  value: invReport.summary.unitsDamaged,         color: 'red' },
+                    { label: 'Imported',      value: invReport.summary.unitsImported,        color: 'gray' },
+                  ].filter(c => c.value > 0).map(c => (
+                    <span key={c.label} className={`text-xs px-2 py-1 rounded-full bg-${c.color}-100 text-${c.color}-800 font-medium`}>
+                      {c.label}: {c.value}
+                    </span>
+                  ))}
+                </div>
+
+                {invReport.movements.length === 0 ? (
+                  <p className="text-sm text-muted-foreground text-center py-4">No inventory movements recorded for this day.</p>
+                ) : (
+                  <div className="overflow-x-auto">
+                    <table className="w-full text-xs">
+                      <thead>
+                        <tr className="bg-indigo-50 text-indigo-800">
+                          <th className="text-left py-2 px-2 font-semibold rounded-tl">Time</th>
+                          <th className="text-left py-2 px-2 font-semibold">Product</th>
+                          <th className="text-left py-2 px-2 font-semibold">Type</th>
+                          <th className="text-right py-2 px-2 font-semibold">Qty</th>
+                          <th className="text-right py-2 px-2 font-semibold">Before</th>
+                          <th className="text-right py-2 px-2 font-semibold">After</th>
+                          <th className="text-left py-2 px-2 font-semibold rounded-tr">Reference / Notes</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {invReport.movements.map((m, i) => {
+                          const isIn      = m.quantity > 0
+                          const typeColor: Record<string, string> = {
+                            SALE:          'bg-blue-100 text-blue-800',
+                            STOCK_IN:      'bg-green-100 text-green-800',
+                            RETURN:        'bg-teal-100 text-teal-800',
+                            TRANSFER_IN:   'bg-cyan-100 text-cyan-800',
+                            TRANSFER_OUT:  'bg-orange-100 text-orange-800',
+                            ADJUSTMENT:    'bg-purple-100 text-purple-800',
+                            DAMAGE:        'bg-red-100 text-red-800',
+                            WASTAGE:       'bg-red-100 text-red-800',
+                            EXPIRED:       'bg-rose-100 text-rose-800',
+                            LOSS:          'bg-red-100 text-red-800',
+                            EXCHANGE_IN:   'bg-teal-100 text-teal-800',
+                            EXCHANGE_OUT:  'bg-amber-100 text-amber-800',
+                            IMPORT:        'bg-gray-100 text-gray-800',
+                            MANUAL:        'bg-gray-100 text-gray-800',
+                          }
+                          const refText = [
+                            m.orderNumber && `#${m.orderNumber}`,
+                            m.reference   && m.reference !== m.orderNumber && m.reference,
+                            m.supplierName && m.type === 'STOCK_IN' && m.supplierName,
+                            m.reason,
+                            m.lotLabel    && `Lot: ${m.lotLabel}`,
+                          ].filter(Boolean).join(' · ')
+
+                          return (
+                            <tr key={m._id} className={`border-b ${i % 2 === 0 ? 'bg-white' : 'bg-gray-50/50'} hover:bg-indigo-50/30 transition-colors`}>
+                              <td className="py-1.5 px-2 text-muted-foreground whitespace-nowrap">
+                                {new Date(m.timestamp).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}
+                              </td>
+                              <td className="py-1.5 px-2">
+                                <p className="font-medium leading-tight">{m.productName}</p>
+                                {m.descriptor && (
+                                  <p className="text-muted-foreground text-xs">{m.descriptor}</p>
+                                )}
+                              </td>
+                              <td className="py-1.5 px-2">
+                                <span className={`px-1.5 py-0.5 rounded text-xs font-medium ${typeColor[m.type] || 'bg-gray-100 text-gray-700'}`}>
+                                  {m.type.replace(/_/g, ' ')}
+                                </span>
+                              </td>
+                              <td className={`py-1.5 px-2 text-right font-bold ${isIn ? 'text-green-700' : 'text-red-700'}`}>
+                                {isIn ? '+' : ''}{m.quantity}
+                              </td>
+                              <td className="py-1.5 px-2 text-right text-muted-foreground">{m.previousStock}</td>
+                              <td className="py-1.5 px-2 text-right font-semibold">{m.newStock}</td>
+                              <td className="py-1.5 px-2 text-muted-foreground max-w-[180px] truncate" title={refText}>
+                                {refText || '—'}
+                              </td>
+                            </tr>
+                          )
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
+
         </div>
       )}
     </div>

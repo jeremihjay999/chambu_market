@@ -566,6 +566,26 @@ export async function GET(request: NextRequest) {
       .filter(s => s.paymentStatus !== 'paid')
       .reduce((sum, sale) => sum + (sale.debt || 0), 0)
 
+    // ── Profit fields ─────────────────────────────────────────────────────────
+    // costOfGoodsSold is stored on each Sale at time of recording so we can
+    // compute gross profit without re-fetching product prices.
+    const totalCOGS = sales.reduce((sum, sale) => sum + (sale.costOfGoodsSold || 0), 0)
+
+    // Approved returns that were resellable restore stock but represent lost
+    // revenue — refund amounts reduce net revenue.
+    const totalReturnsRefunded = sales.reduce((sum, sale) => {
+      const approvedResellable = (sale.returns || []).filter(
+        (r: any) => r.status === 'approved' && r.condition === 'resellable'
+      )
+      return sum + approvedResellable.reduce((s: number, r: any) => s + (r.refundAmount || 0), 0)
+    }, 0)
+
+    const netRevenue      = totalSalesAmount - totalReturnsRefunded
+    const grossProfit     = netRevenue - totalCOGS
+    const netProfit       = grossProfit - totalExpenses
+    const grossMarginPct  = netRevenue > 0 ? (grossProfit / netRevenue) * 100 : 0
+    const netMarginPct    = netRevenue > 0 ? (netProfit  / netRevenue) * 100 : 0
+
     // grandTotal already includes capped sales payments + credit repayments received
     const totalCollected = grandTotal
 
@@ -589,6 +609,14 @@ export async function GET(request: NextRequest) {
         totalExpenses,
         pendingExpensesCount: pendingExpenses.length,
         pendingExpensesTotal,
+        // Profit
+        totalCOGS,
+        totalReturnsRefunded,
+        netRevenue,
+        grossProfit,
+        netProfit,
+        grossMarginPct,
+        netMarginPct,
         // Stock cash out
         totalStockCashOut,
         totalStockPurchasesPaid,

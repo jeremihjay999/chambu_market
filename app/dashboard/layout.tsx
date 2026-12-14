@@ -16,6 +16,18 @@ import { initAutoSync } from '@/lib/sync'
 
 const SIDEBAR_STORAGE_KEY = 'sidebar-collapsed'
 
+// Defer <Toaster> mount to after hydration so sonner's internal state
+// initialisation never fires during React's concurrent render phase.
+// Without this wrapper, React 18/19 raises:
+//   "Cannot update a component while rendering a different component"
+// because sonner's Toaster calls useState/useContext during first render.
+function ClientToaster() {
+  const [mounted, setMounted] = useState(false)
+  useEffect(() => { setMounted(true) }, [])
+  if (!mounted) return null
+  return <Toaster position="top-right" />
+}
+
 export default function DashboardLayout({ children }: { children: ReactNode }) {
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false)
 
@@ -70,7 +82,7 @@ export default function DashboardLayout({ children }: { children: ReactNode }) {
         <BackupPermissionDialog />
         <ConflictNotification />
         <InstallPrompt />
-        <Toaster position="top-right" />
+        <ClientToaster />
 
         {/* One-time branch setup gate — shown until the owner creates their first branch */}
         {requiresBranchSetup && (
