@@ -30,9 +30,10 @@ interface Customer {
   idNumber?: string
   creditBalance: number
   creditLimit: number
-  depositBalance: number  // prepayment we owe the customer (always >= 0)
-  ledger?: LedgerEntry[]  // only present when fetched individually
+  depositBalance: number
+  ledger?: LedgerEntry[]
   createdAt: string
+  source?: 'pos' | 'online_store'
 }
 
 export default function CustomersPage() {
@@ -457,7 +458,14 @@ Thank you for choosing ${businessName}!`
 
                     {/* Name + contact */}
                     <div className="flex-1 min-w-0">
-                      <p className="font-semibold text-sm text-gray-900 truncate">{c.name}</p>
+                      <div className="flex items-center gap-1.5 flex-wrap">
+                        <p className="font-semibold text-sm text-gray-900 truncate">{c.name}</p>
+                        {c.source === 'online_store' && (
+                          <span className="shrink-0 inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-bold bg-blue-50 text-blue-600 border border-blue-200 uppercase tracking-wide">
+                            Online
+                          </span>
+                        )}
+                      </div>
                       <div className="flex items-center gap-3 mt-0.5 flex-wrap">
                         {c.phone && (
                           <span className="flex items-center gap-1 text-xs text-gray-400">

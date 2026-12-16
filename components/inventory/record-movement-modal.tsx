@@ -35,6 +35,8 @@ interface RecordMovementModalProps {
   open: boolean
   onOpenChange: (open: boolean) => void
   onSuccess: () => void
+  /** Products already loaded by the parent page — skips the internal fetch when provided */
+  initialProducts?: Product[]
 }
 
 type MovementType = 'DAMAGE' | 'WASTAGE' | 'EXPIRED' | 'LOSS'
@@ -62,7 +64,7 @@ const MOVEMENT_TYPES: { value: MovementType; label: string; description: string 
   },
 ]
 
-export function RecordMovementModal({ open, onOpenChange, onSuccess }: RecordMovementModalProps) {
+export function RecordMovementModal({ open, onOpenChange, onSuccess, initialProducts }: RecordMovementModalProps) {
   const [products, setProducts] = useState<Product[]>([])
   const [type, setType] = useState<MovementType>('DAMAGE')
   const [productId, setProductId] = useState('')
@@ -86,6 +88,11 @@ export function RecordMovementModal({ open, onOpenChange, onSuccess }: RecordMov
   }, [open])
 
   async function fetchProducts() {
+    // Skip internal fetch if the parent already has the product list loaded
+    if (initialProducts && initialProducts.length > 0) {
+      setProducts(initialProducts)
+      return
+    }
     try {
       setLoadingData(true)
       const response = await fetch('/api/products')

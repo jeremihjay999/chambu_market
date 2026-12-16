@@ -83,18 +83,63 @@ export async function GET(request: NextRequest) {
       return NextResponse.json({ products: canSeeBuyingPrice(payload) ? products : stripBuyingPrice(products) })
     }
 
-    // No branch context: catalog view — stock comes from the sum of all branch
-    // inventory records (ProductInventory), never from a legacy product field.
-    const products = await models.Product.find(query).sort({ createdAt: -1 }).lean()
-    const invAgg = await models.ProductInventory.aggregate([
-      { $match: { userId: ownerId } },
-      { $group: { _id: '$productId', stock: { $sum: '$stock' } } },
-    ])
-    const stockById = new Map<string, number>(
-      invAgg.map((a: any) => [a._id.toString(), a.stock])
-    )
-    products.forEach((p: any) => { p.stock = stockById.get(p._id.toString()) ?? 0 })
-    return NextResponse.json({ products: canSeeBuyingPrice(payload) ? products : stripBuyingPrice(products) })
+    // No branch context: catalog view — combine product fetch and inventory
+    // aggregation into one pipeline to eliminate a separate round-trip.
+    // ?page / ?limit enable optional server-side pagination for future callers
+    // (e.g. admin catalog pages). Existing callers that don't send these params
+    // continue to receive the full list, preserving all current behaviour.
+    const pageParam  = parseInt(searchParams.get('page')  || '0', 10)
+    const limitParam2 = parseInt(searchParams.get('limit') || '0', 10)
+    const usePagination = pageParam > 0 && limitParam2 > 0
+
+    // Build the aggregation: match products, join summed inventory, apply filters
+    const matchStage: any = { userId: ownerId }
+    if (category && category !== 'all') matchStage.category = category
+    if (search) {
+      matchStage.$or = [
+        { productName: { $regex: search, $options: 'i' } },
+        { brand:  { $regex: search, $options: 'i' } },
+        { model:  { $regex: search, $options: 'i' } },
+        { barcode: { $regex: search, $options: 'i' } },
+      ]
+    }
+
+    const pipeline: any[] = [
+      { $match: matchStage },
+      { $sort: { createdAt: -1 } },
+      // Join summed branch inventory — one row per product
+      { $lookup: {
+          from: 'product_inventory',
+          let: { pid: '$_id', uid: '$userId' },
+          pipeline: [
+            { $match: { $expr: { $and: [
+              { $eq: ['$productId', '$$pid'] },
+              { $eq: ['$userId', '$$uid'] },
+            ]}}},
+            { $group: { _id: null, stock: { $sum: '$stock' } } },
+          ],
+          as: '_inv',
+        } },
+      { $addFields: { stock: { $ifNull: [{ $arrayElemAt: ['$_inv.stock', 0] }, 0] } } },
+      { $project: { _inv: 0 } },
+    ]
+
+    if (usePagination) {
+      pipeline.push({ $skip: (pageParam - 1) * limitParam2 })
+      pipeline.push({ $limit: limitParam2 })
+    }
+
+    const products = await models.Product.aggregate(pipeline)
+
+    const response: any = { products: canSeeBuyingPrice(payload) ? products : stripBuyingPrice(products) }
+    if (usePagination) {
+      response.pagination = {
+        page: pageParam,
+        limit: limitParam2,
+        total: await models.Product.countDocuments(matchStage),
+      }
+    }
+    return NextResponse.json(response)
   } catch (error) {
     console.error('[products] GET error:', error)
     return NextResponse.json({ error: 'Failed to fetch products' }, { status: 500 })

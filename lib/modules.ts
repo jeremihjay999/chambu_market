@@ -192,6 +192,14 @@ export const RETAIL_MODULE: ModuleDefinition = {
       defaultOn: true,
     },
     {
+      key: 'pos.reports',
+      label: 'All Branches',
+      description: 'Daily financial summary across all branches',
+      href: '/dashboard/retail/reports/all-branches',
+      adminOnly: false,
+      defaultOn: true,
+    },
+    {
       key: 'pos.expenses',
       label: 'Expenses',
       description: 'Expense tracking and approval',

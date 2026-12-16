@@ -3,7 +3,6 @@ import { connectTenantDB } from '@/lib/db-tenant'
 import { getModels } from '@/lib/tenant/get-models'
 import { isMongoOfflineError } from '@/lib/tenant/get-db'
 import { createToken, setAuthCookie } from '@/lib/jwt'
-import { DEMO_EMAIL, DEMO_PASSWORD, DEMO_USER_ID, getDemoUser } from '@/lib/demo'
 import { normaliseFeatures, normalisePermissions, DEFAULT_MODULE_FEATURES } from '@/lib/modules'
 import { findUserByEmail } from '@/lib/email-index'
 import { NextRequest, NextResponse } from 'next/server'
@@ -33,20 +32,6 @@ export async function POST(request: NextRequest) {
     console.log('[login] 🔐 LOGIN ATTEMPT:', email)
     console.log('[login] Timestamp:', new Date().toISOString())
     console.log('========================================\n')
-
-    // ── Demo shortcut ────────────────────────────────────────────────────────
-    if (email.toLowerCase() === DEMO_EMAIL && password === DEMO_PASSWORD) {
-      const demoCheckTime = Date.now() - requestStartTime
-      console.log(`[login] ✓ Demo user detected (${demoCheckTime}ms)`)
-      
-      const token = await createToken({
-        userId: DEMO_USER_ID, email: DEMO_EMAIL, role: 'admin', type: 'user', isDemo: true,
-      })
-      await setAuthCookie(token)
-      
-      console.log(`[login] ✓ Demo login completed in ${Date.now() - requestStartTime}ms\n`)
-      return NextResponse.json({ message: 'Login successful', user: { ...getDemoUser(), isDemo: true } })
-    }
 
     // ── Fast email lookup using index ───────────────────────────────────────
     const indexLookupStart = Date.now()

@@ -60,9 +60,11 @@ interface CreateProductTransferModalProps {
   isOpen: boolean
   onClose: () => void
   onSuccess: () => void
+  /** Products already loaded by the parent page — skips the internal fetch when provided */
+  initialProducts?: Product[]
 }
 
-export function CreateProductTransferModal({ isOpen, onClose, onSuccess }: CreateProductTransferModalProps) {
+export function CreateProductTransferModal({ isOpen, onClose, onSuccess, initialProducts }: CreateProductTransferModalProps) {
   const [branches, setBranches] = useState<Branch[]>([])
   const [products, setProducts] = useState<Product[]>([])
   const [fromBranchId, setFromBranchId] = useState('')
@@ -75,8 +77,7 @@ export function CreateProductTransferModal({ isOpen, onClose, onSuccess }: Creat
 
   useEffect(() => {
     if (isOpen) {
-      fetchBranches()
-      fetchProducts()
+      Promise.all([fetchBranches(), fetchProducts()])
     }
   }, [isOpen])
 
@@ -98,10 +99,19 @@ export function CreateProductTransferModal({ isOpen, onClose, onSuccess }: Creat
   }
 
   async function fetchProducts() {
+    // If the parent passed products, use them — avoids a redundant catalog fetch.
+    // Note: transfer modal shows source-branch stock, so if fromBranchId changes
+    // after open we re-fetch with that branch's context header.
+    if (initialProducts && initialProducts.length > 0) {
+      setProducts(initialProducts)
+      return
+    }
     setIsLoading(true)
     try {
-      // Fetch all products with inventory for current branch
-      const response = await fetch('/api/products')
+      const storeBranchId = useBranchStore.getState().currentBranchId
+      const headers: Record<string, string> = {}
+      if (storeBranchId) headers['X-Branch-Context'] = storeBranchId
+      const response = await fetch('/api/products', { headers })
       if (response.ok) {
         const data = await response.json()
         setProducts(data.products || [])

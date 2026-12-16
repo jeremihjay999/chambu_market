@@ -236,7 +236,10 @@ export function BulkImagesTab({ products, onSuccess }: Props) {
 
   // ── Render ────────────────────────────────────────────────────────────────
   return (
-    <div className="flex flex-col gap-4 h-full">
+    <div className="flex flex-col h-full min-h-0">
+
+      {/* ── Scrollable body ────────────────────────────────────────────────── */}
+      <div className="flex-1 min-h-0 overflow-y-auto flex flex-col gap-4 pb-2">
 
       {/* ── Search + filters ───────────────────────────────────────────────── */}
       <div className="flex flex-wrap gap-2">
@@ -344,7 +347,9 @@ export function BulkImagesTab({ products, onSuccess }: Props) {
             </p>
           </div>
         </div>
-      </div>
+      </div>{/* end two-panel grid */}
+
+      </div>{/* end scrollable body */}
 
       {/* ── Save All footer bar ────────────────────────────────────────────── */}
       <div className="flex items-center justify-between gap-3 pt-3 border-t shrink-0">

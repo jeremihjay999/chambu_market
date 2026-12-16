@@ -11,13 +11,22 @@ export async function GET(request: NextRequest) {
     const ownerId = payload.type === 'staff' && payload.adminId ? payload.adminId : payload.userId
     const includeCount = new URL(request.url).searchParams.get('includeCount') === 'true'
 
-    const categories = await models.Category.find({ userId: ownerId }).sort({ name: 1 })
+    const categories = await models.Category.find({ userId: ownerId }).sort({ name: 1 }).lean()
 
     if (includeCount) {
-      for (const category of categories) {
-        category.productCount = await models.Product.countDocuments({ userId: ownerId, category: category.name })
-        await category.save()
-      }
+      // Single aggregation instead of one countDocuments + one save per category.
+      // Groups all products by category name and returns [{_id: name, count: n}].
+      const counts: { _id: string; count: number }[] = await models.Product.aggregate([
+        { $match: { userId: ownerId } },
+        { $group: { _id: '$category', count: { $sum: 1 } } },
+      ])
+      const countMap = new Map(counts.map(c => [c._id, c.count]))
+      return NextResponse.json({
+        categories: categories.map(cat => ({
+          ...cat,
+          productCount: countMap.get((cat as any).name) ?? 0,
+        })),
+      })
     }
 
     return NextResponse.json({ categories })

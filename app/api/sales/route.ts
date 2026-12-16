@@ -28,6 +28,16 @@ export async function GET(request: NextRequest) {
     const customerId = url.searchParams.get('customerId')
     const paymentStatusParam = url.searchParams.get('paymentStatus')
 
+    // ── Pagination ────────────────────────────────────────────────────────────
+    // Default: 200 records per page. Pass all=true to bypass (e.g. exports,
+    // customer detail pages where the full history is needed in one shot).
+    // customerId fetches are also unbounded — the caller wants the full history
+    // for a specific customer, not a truncated page.
+    const fetchAll  = url.searchParams.get('all') === 'true' || !!customerId
+    const page      = Math.max(1, parseInt(url.searchParams.get('page')  || '1',  10))
+    const limitRaw  = parseInt(url.searchParams.get('limit') || '200', 10)
+    const limit     = Math.min(Math.max(1, limitRaw), 500) // hard cap at 500
+
     const query: any = { userId: ownerId, voidedAt: null }
     if (branchContext && !url.searchParams.get('ignoreBranch')) {
       query.branchId = branchContext
@@ -44,9 +54,30 @@ export async function GET(request: NextRequest) {
       query.paymentStatus = { $in: statuses }
     }
 
-    const sales = await models.Sale.find(query)
-      .sort({ createdAt: -1 })
-      .lean()
+    // ── Field projection — only the fields the sales history / orders pages use ─
+    // Heavy unused fields excluded: returns[], exchanges[], lotBreakdown, rentalMeta
+    // Pass ?full=true to retrieve the complete document (e.g. order-details modal)
+    const fetchFull = url.searchParams.get('full') === 'true'
+    const projection = fetchFull ? undefined : {
+      userId: 0,
+      'items.batchId': 0,
+      'payments.depositId': 0,
+      lotBreakdown: 0,
+    }
+
+    let salesQuery = models.Sale.find(query).sort({ createdAt: -1 })
+    if (projection) salesQuery = salesQuery.select(projection as any)
+    if (!fetchAll) {
+      salesQuery = salesQuery.skip((page - 1) * limit).limit(limit)
+    }
+    const sales = await salesQuery.lean()
+
+    // Include total count only when paginating (skip for all= and customer= fetches
+    // where the caller already knows they want everything)
+    let totalCount: number | undefined
+    if (!fetchAll && !customerId) {
+      totalCount = await models.Sale.countDocuments(query)
+    }
 
     // Fetch owner info for sales without staffId
     const owner = await conn.db.collection('users').findOne({ _id: new Types.ObjectId(ownerId) }) as any
@@ -101,48 +132,51 @@ export async function GET(request: NextRequest) {
     })
 
     // ── Backfill missing brand/model/variant for old orders ──────────────────
-    // Collect all unique productIds from items that are missing these fields
-    const productIdsToLookup = new Set<string>()
-    salesWithStaff.forEach((sale: any) => {
-      sale.items?.forEach((item: any) => {
-        if (item.productId && (!item.brand && !item.model && !item.variant)) {
-          productIdsToLookup.add(item.productId.toString())
-        }
-      })
-    })
-
-    // Fetch product details if needed
-    let productMap = new Map()
-    if (productIdsToLookup.size > 0) {
-      const products = await conn.db.collection('products')
-        .find({ _id: { $in: Array.from(productIdsToLookup).map(id => new Types.ObjectId(id)) } })
-        .project({ _id: 1, brand: 1, model: 1, variant: 1 })
-        .toArray()
-
-      products.forEach((p: any) => {
-        productMap.set(p._id.toString(), {
-          brand: p.brand || '',
-          model: p.model || '',
-          variant: p.variant || '',
+    // Only runs when the caller explicitly opts in via ?backfill=true so the
+    // extra products round-trip does not happen on every normal list request.
+    // Useful for one-off admin/export pages that need the full field set.
+    if (url.searchParams.get('backfill') === 'true') {
+      const productIdsToLookup = new Set<string>()
+      salesWithStaff.forEach((sale: any) => {
+        sale.items?.forEach((item: any) => {
+          if (item.productId && (!item.brand && !item.model && !item.variant)) {
+            productIdsToLookup.add(item.productId.toString())
+          }
         })
       })
+
+      if (productIdsToLookup.size > 0) {
+        const backfillProducts = await conn.db.collection('products')
+          .find({ _id: { $in: Array.from(productIdsToLookup).map(id => new Types.ObjectId(id)) } })
+          .project({ _id: 1, brand: 1, model: 1, variant: 1 })
+          .toArray()
+
+        const productMap = new Map(backfillProducts.map((p: any) => [
+          p._id.toString(),
+          { brand: p.brand || '', model: p.model || '', variant: p.variant || '' },
+        ]))
+
+        salesWithStaff.forEach((sale: any) => {
+          sale.items?.forEach((item: any) => {
+            if (item.productId && (!item.brand && !item.model && !item.variant)) {
+              const info = productMap.get(item.productId.toString())
+              if (info) { item.brand = info.brand; item.model = info.model; item.variant = info.variant }
+            }
+          })
+        })
+      }
     }
 
-    // Enrich items with missing brand/model/variant
-    salesWithStaff.forEach((sale: any) => {
-      sale.items?.forEach((item: any) => {
-        if (item.productId && (!item.brand && !item.model && !item.variant)) {
-          const productInfo = productMap.get(item.productId.toString())
-          if (productInfo) {
-            item.brand = productInfo.brand
-            item.model = productInfo.model
-            item.variant = productInfo.variant
-          }
-        }
-      })
-    })
-
-    return NextResponse.json({ sales: salesWithStaff })
+    const response: any = { sales: salesWithStaff }
+    if (totalCount !== undefined) {
+      response.pagination = {
+        total: totalCount,
+        page,
+        limit,
+        pages: Math.ceil(totalCount / limit),
+      }
+    }
+    return NextResponse.json(response)
   } catch (error) {
     console.error('[sales] GET error:', error)
     if (isMongoOfflineError(error)) return dbOfflineResponse()

@@ -45,8 +45,28 @@ export async function GET(request: NextRequest) {
     }
 
     const query = filters.length === 1 ? filters[0] : { $and: filters }
-    const drugs = await models.Drug.find(query).sort({ genericName: 1 }).lean()
-    return NextResponse.json({ drugs })
+
+    // Pagination — default 500 per page (drug catalogs are typically small).
+    // Pass all=true to bypass (e.g. POS page that needs the full list in memory).
+    // The ?limit=20 search callers (stock transfers) already pass their own limit
+    // and will correctly receive a bounded result.
+    const fetchAll = searchParams.get('all') === 'true'
+    const page     = Math.max(1, parseInt(searchParams.get('page')  || '1',  10))
+    const limit    = Math.min(Math.max(1, parseInt(searchParams.get('limit') || '500', 10)), 1000)
+
+    let drugsQuery = models.Drug.find(query).sort({ genericName: 1 }).lean()
+    if (!fetchAll) drugsQuery = (drugsQuery as any).skip((page - 1) * limit).limit(limit)
+    const drugs = await drugsQuery
+
+    const response: any = { drugs }
+    if (!fetchAll) {
+      response.pagination = {
+        page,
+        limit,
+        total: await models.Drug.countDocuments(query),
+      }
+    }
+    return NextResponse.json(response)
   } catch (error) {
     console.error('[pharmacy/drugs GET]', error)
     const message = error instanceof Error ? error.message : 'Failed to fetch drugs'

@@ -81,6 +81,17 @@ export async function POST(request: NextRequest) {
       )
     }
 
+    // ── Pre-fetch all products and inventories in two parallel queries ────────
+    // Eliminates one Product lookup + one ProductInventory lookup per item in
+    // the loop below (was an N+1 for every product in the count sheet).
+    const countProductIds = (counts as CountItem[]).map(c => new Types.ObjectId(c.productId))
+    const [allCountProducts, allCountInventories] = await Promise.all([
+      models.Product.find({ _id: { $in: countProductIds }, userId: ownerId }).lean(),
+      models.ProductInventory.find({ userId: ownerId, branchId, productId: { $in: countProductIds } }).lean(),
+    ])
+    const productMap   = new Map(allCountProducts.map((p: any) => [p._id.toString(), p]))
+    const inventoryMap = new Map(allCountInventories.map((i: any) => [i.productId.toString(), i]))
+
     const adjustments: any[]    = []
     const batchAdjustments: any[] = []
     const staleCountWarnings: any[] = []
@@ -89,7 +100,7 @@ export async function POST(request: NextRequest) {
     for (const count of counts as CountItem[]) {
       const productObjId = new Types.ObjectId(count.productId)
 
-      const product = await models.Product.findById(productObjId)
+      const product = productMap.get(count.productId) as any
       if (!product) continue
 
       // ── A. LOT-TRACKED PRODUCT ─────────────────────────────────────────────
@@ -157,9 +168,7 @@ export async function POST(request: NextRequest) {
         )
 
         // Capture the pre-count branch balance for the product-level anchor row
-        const invBefore = await models.ProductInventory.findOne({
-          userId: ownerId, branchId, productId: productObjId,
-        })
+        const invBefore = inventoryMap.get(count.productId) as any
         const prevBranchStock = invBefore?.stock ?? 0
         const lotDelta = recomputedStock - prevBranchStock
 
@@ -202,14 +211,8 @@ export async function POST(request: NextRequest) {
       }
 
       // ── B. STANDARD (non-lot) PRODUCT ──────────────────────────────────────
-      // The server re-reads the live branch balance — the client's systemStock
-      // is advisory only. A stale count (client value differs from live stock)
-      // is flagged in the response so the UI can warn staff.
-      const inventory = await models.ProductInventory.findOne({
-          userId:    ownerId,
-          branchId,
-          productId: productObjId,
-        })
+      // Use the pre-fetched inventory map — eliminates one DB query per product.
+      const inventory = inventoryMap.get(count.productId) as any
 
       const serverStock = inventory?.stock ?? 0
       const staleCount = typeof count.systemStock === 'number' && count.systemStock !== serverStock

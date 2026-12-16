@@ -44,6 +44,7 @@ export async function GET(request: NextRequest) {
       ...staffFilter,
       ...branchFilter,
     })
+      .select('orderNumber source total discount debt payments paymentMethod customerName staffId items createdAt')
       .populate('staffId', 'name firstName lastName')
       .lean()
 
@@ -58,14 +59,16 @@ export async function GET(request: NextRequest) {
       : []
 
     // ── 3. Today's customer ledger (credit settlements + deposit receipts) ────
-    // Single query for all cash-movement ledger types; processLedgerEntries
-    // splits them into the right buckets.
+    // $elemMatch narrows to customers that have at least one ledger entry matching
+    // all conditions — MongoDB can skip customers with no qualifying entries.
     const customersWithEntries = await models.Customer.find({
-      userId:      ownerId,
-      'ledger.date': { $gte: todayStart, $lte: todayEnd },
-      'ledger.type': { $in: ['payment', 'deposit', 'deposit_refund'] },
-      ...(branchContext ? { 'ledger.branchId': branchContext } : {}),
-    }).lean()
+      userId: ownerId,
+      ledger: { $elemMatch: {
+        date: { $gte: todayStart, $lte: todayEnd },
+        type: { $in: ['payment', 'deposit', 'deposit_refund'] },
+        ...(branchContext ? { branchId: branchContext } : {}),
+      }},
+    }).select('name ledger').lean()
 
     const {
       creditPayments,

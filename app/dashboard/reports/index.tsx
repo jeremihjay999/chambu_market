@@ -6,8 +6,10 @@ import {
   CalendarRange,
   FileText,
   ArrowRight,
+  Building2,
 } from 'lucide-react'
 import { PermissionGuard } from '@/components/auth/permission-guard'
+import { useAuth } from '@/hooks/use-auth'
 
 export default function ReportsIndexPage() {
   return (
@@ -18,6 +20,9 @@ export default function ReportsIndexPage() {
 }
 
 function ReportsIndex() {
+  const { user, isBranchManager } = useAuth()
+  const canSeeAllBranches = user?.type === 'user' || isBranchManager
+
   return (
     <div className="p-4 space-y-4 max-w-xl">
       <div>
@@ -84,6 +89,28 @@ function ReportsIndex() {
           </div>
         </div>
       </Link>
+
+      {/* All Branches Report — owner and branch managers only */}
+      {canSeeAllBranches && (
+        <Link href="/dashboard/reports/all-branches">
+          <div className="border border-purple-200 bg-purple-50/50 hover:bg-purple-50 hover:border-purple-300 transition-colors cursor-pointer rounded-lg p-4">
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-3">
+                <div className="rounded-full bg-purple-100 p-2">
+                  <Building2 className="h-5 w-5 text-purple-700" />
+                </div>
+                <div>
+                  <h3 className="text-sm font-semibold text-purple-900">All Branches</h3>
+                  <p className="text-xs text-purple-700">
+                    Daily financial summary across all branches — collections, expenses, net cash by employee
+                  </p>
+                </div>
+              </div>
+              <ArrowRight className="h-4 w-4 text-purple-600 flex-shrink-0" />
+            </div>
+          </div>
+        </Link>
+      )}
     </div>
   )
 }

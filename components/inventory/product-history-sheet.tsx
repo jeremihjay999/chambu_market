@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, useEffect, useRef, useCallback } from 'react'
+import { useState, useEffect, useRef, useCallback, useMemo } from 'react'
 import {
   Sheet,
   SheetContent,
@@ -253,7 +253,10 @@ export function ProductHistorySheet({ open, onOpenChange, initialProduct }: Prop
   }
 
   // Entries come from DB newest-first. Reverse for oldest-first display.
-  const displayedEntries = newestFirst ? entries : [...entries].reverse()
+  const displayedEntries = useMemo(
+    () => newestFirst ? entries : [...entries].reverse(),
+    [entries, newestFirst]
+  )
 
   // Current stock = most recent entry's newStock (entries[0] is newest)
   const currentStock = entries.length > 0 ? entries[0].newStock : null

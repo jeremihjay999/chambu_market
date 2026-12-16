@@ -1131,6 +1131,7 @@ function InventoryPageContent() {
 
       {/* Stock Count Modal */}
       <StockCountModal
+        initialProducts={products}
         open={isStockCountOpen}
         onOpenChange={setIsStockCountOpen}
         onSuccess={() => {
@@ -1142,6 +1143,7 @@ function InventoryPageContent() {
       {/* Stock Out Modal */}
       <CreateProductTransferModal
         isOpen={isTransferOpen}
+        initialProducts={products}
         onClose={() => setIsTransferOpen(false)}
         onSuccess={() => {
           setIsTransferOpen(false)

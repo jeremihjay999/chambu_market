@@ -300,6 +300,12 @@ saleSchema.index({ userId: 1, orderNumber: 1 }, { unique: true })
 // same owner will produce a duplicate-key error rather than a second sale.
 // Sparse so documents without the field (legacy sales) are excluded entirely.
 saleSchema.index({ userId: 1, idempotencyKey: 1 }, { unique: true, sparse: true })
+// Covers GET /api/sales?paymentStatus=unpaid|partial — previously unindexed,
+// causing a full branch-sales scan for every credit-sales lookup.
+saleSchema.index({ userId: 1, branchId: 1, paymentStatus: 1, createdAt: -1 })
+// End-of-day report with staffScopeId: filters by userId+branchId+staffId+createdAt.
+// Without staffId in the index MongoDB scans all branch sales for the day.
+saleSchema.index({ userId: 1, branchId: 1, staffId: 1, createdAt: -1 })
 
 // ── Customer ──────────────────────────────────────────────────────────────────
 export const customerSchema = new mongoose.Schema(
@@ -355,6 +361,7 @@ export const customerSchema = new mongoose.Schema(
       branchId:         { type: mongoose.Schema.Types.ObjectId, ref: 'Branch' },
     }],
     createdAt:     { type: Date, default: Date.now },
+    source:        { type: String, enum: ['pos', 'online_store'], default: 'pos' },
   },
   { collection: 'customers' }
 )
@@ -362,6 +369,12 @@ customerSchema.index({ userId: 1, name: 1 })
 customerSchema.index({ userId: 1, phone: 1 })
 customerSchema.index({ userId: 1, depositBalance: 1 })  // "customers with active prepayments" lookup
 customerSchema.index({ userId: 1, 'ledger.branchId': 1 }) // branch-scoped ledger queries
+// Narrows the document set for ledger date-range queries used by the dashboard
+// and end-of-day report. Reduces how many customer documents are loaded before
+// the in-process ledger array filtering runs.
+customerSchema.index({ userId: 1, 'ledger.branchId': 1, 'ledger.date': -1 })
+// Covers the ledger.type $in filter used in dashboard stats and EOD report.
+customerSchema.index({ userId: 1, 'ledger.type': 1 })
 
 // ── Category ──────────────────────────────────────────────────────────────────
 export const categorySchema = new mongoose.Schema(
@@ -502,6 +515,11 @@ export const rentalSchema = new mongoose.Schema(
 rentalSchema.index({ userId: 1, createdAt: -1 })
 rentalSchema.index({ userId: 1, status: 1 })
 rentalSchema.index({ userId: 1, idempotencyKey: 1 }, { unique: true, sparse: true })
+// The GET handler runs updateMany({ userId, status:'active', startTime:{ $lt } })
+// before every read. Without startTime in the index MongoDB must examine every
+// active rental to test the date condition. This compound index allows a direct
+// range seek to overdue candidates.
+rentalSchema.index({ userId: 1, status: 1, startTime: 1 })
 
 // ── RentalService ─────────────────────────────────────────────────────────────
 export const rentalServiceSchema = new mongoose.Schema(
@@ -670,6 +688,10 @@ export const expenseSchema = new mongoose.Schema(
 expenseSchema.index({ userId: 1, createdAt: -1 })
 expenseSchema.index({ userId: 1, branchId: 1, createdAt: -1 })
 expenseSchema.index({ userId: 1, status: 1 })
+// End-of-day report queries approved expenses by paymentDate range.
+// The existing createdAt indexes do not cover paymentDate, causing a scan
+// over all branch expenses before the date filter can be applied.
+expenseSchema.index({ userId: 1, branchId: 1, status: 1, paymentDate: -1 })
 
 // ── Report ────────────────────────────────────────────────────────────────────
 export const reportSchema = new mongoose.Schema(
@@ -821,6 +843,11 @@ stockReceiptSchema.index({ userId: 1, paymentStatus: 1, createdAt: -1 })
 stockReceiptSchema.index({ userId: 1, supplierId: 1, createdAt: -1 })
 stockReceiptSchema.index({ userId: 1, receiptNumber: 1 }, { unique: true })
 stockReceiptSchema.index({ userId: 1, idempotencyKey: 1 }, { unique: true, sparse: true })
+// End-of-day report queries paid receipts by paidAt range (payables settled today).
+// The existing paymentStatus+createdAt index does not include paidAt or branchId.
+stockReceiptSchema.index({ userId: 1, branchId: 1, paymentStatus: 1, paidAt: -1 })
+// Covers the "goods received and paid today" path which filters on date (not paidAt).
+stockReceiptSchema.index({ userId: 1, branchId: 1, paymentStatus: 1, date: -1 })
 stockReceiptSchema.pre('save', function (next) { (this as any).updatedAt = new Date(); next() })
 
 // ── ProductBatch ───────────────────────────────────────────────────────────────
@@ -907,6 +934,10 @@ drugBatchSchema.index({ userId: 1, branchId: 1, status: 1 })
 drugBatchSchema.index({ userId: 1, branchId: 1, expiryDate: 1 })              // expiry alerts
 drugBatchSchema.index({ userId: 1, branchId: 1, internalBatchId: 1 }, { unique: true })
 drugBatchSchema.index({ userId: 1, branchId: 1, manufacturerLot: 1 })
+// The auto-expiry updateMany({ userId, expiryDate:{$lt}, status:'active' }) does
+// not include branchId, so the existing branchId-compound indexes cannot be used.
+// This index covers the update directly without requiring branchId in the predicate.
+drugBatchSchema.index({ userId: 1, expiryDate: 1, status: 1 })
 drugBatchSchema.pre('save', function (next) { (this as any).updatedAt = new Date(); next() })
 
 // ── Drug ──────────────────────────────────────────────────────────────────────

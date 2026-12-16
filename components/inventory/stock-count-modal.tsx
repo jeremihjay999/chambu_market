@@ -93,11 +93,13 @@ interface StockCountModalProps {
   open: boolean
   onOpenChange: (open: boolean) => void
   onSuccess: () => void
+  /** Products already loaded by the parent page — skips the internal fetch when provided */
+  initialProducts?: ProductMeta[]
 }
 
 // ── Component ─────────────────────────────────────────────────────────────────
 
-export function StockCountModal({ open, onOpenChange, onSuccess }: StockCountModalProps) {
+export function StockCountModal({ open, onOpenChange, onSuccess, initialProducts }: StockCountModalProps) {
   const { user } = useAuth()
 
   const [branches, setBranches]           = useState<Branch[]>([])
@@ -147,6 +149,35 @@ export function StockCountModal({ open, onOpenChange, onSuccess }: StockCountMod
 
   async function fetchProducts(branchId?: string) {
     const bid = branchId ?? selectedBranchId
+    // If the parent already loaded products for this branch, use them directly
+    // to avoid a redundant full-catalog fetch on every modal open.
+    if (initialProducts && initialProducts.length > 0 && !branchId) {
+      setProducts(initialProducts)
+      setCounts(
+        initialProducts.map(p => ({
+          productId:    p._id,
+          productName:  formatProductName(p),
+          systemStock:  p.stock || 0,
+          physicalStock: p.stock || 0,
+          isLotProduct: p.trackLots === true,
+          lotUnit:      p.lotUnit || 'units',
+          lotSize:      (p as any).lotSize || 0,
+          lotContainerName: (p as any).lotContainerName || '',
+          lotsExpanded: false,
+          batches:      [],
+          batchesLoading: false,
+          migrationMode: false,
+          migrationLots: [],
+          enableLotsMode: false,
+          pendingContainerName: '',
+          pendingLotUnit: '',
+          pendingLotSize: 1,
+          needsProductPatch: false,
+        }))
+      )
+      setLoading(false)
+      return
+    }
     try {
       setLoading(true)
       const headers: Record<string, string> = {}

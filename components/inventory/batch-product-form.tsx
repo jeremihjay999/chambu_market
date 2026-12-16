@@ -106,6 +106,10 @@ export function BatchProductForm({ onSuccess }: BatchProductFormProps) {
   const [categories, setCategories] = useState<string[]>([])
   const [suppliers, setSuppliers] = useState<Array<{ _id: string; name: string }>>([])
   const [existingProducts, setExistingProducts] = useState<Product[]>([])
+  // Per-card search results for the duplicate-detection autocomplete.
+  // Fetched lazily when the user types a product name, using namesOnly=true
+  // so only display fields are returned (no inventory join, no full catalog load).
+  const [productSearchResults, setProductSearchResults] = useState<Product[]>([])
   const [expandedCardId, setExpandedCardId] = useState<string | null>(null)
   const [quickAddSupplierOpen, setQuickAddSupplierOpen] = useState(false)
   const [quickAddSupplierId, setQuickAddSupplierId] = useState<string | null>(null)
@@ -117,7 +121,6 @@ export function BatchProductForm({ onSuccess }: BatchProductFormProps) {
   useEffect(() => {
     fetchCategories()
     fetchSuppliers()
-    fetchExistingProducts()
     // Load branches and pre-select via cookie
     fetch('/api/branches?status=active')
       .then(r => r.ok ? r.json() : null)
@@ -197,15 +200,16 @@ export function BatchProductForm({ onSuccess }: BatchProductFormProps) {
     }
   }
 
-  async function fetchExistingProducts() {
+  async function fetchExistingProducts(query: string) {
+    if (!query || query.length < 2) { setProductSearchResults([]); return }
     try {
-      const response = await fetch('/api/products')
+      const response = await fetch(`/api/products?search=${encodeURIComponent(query)}&namesOnly=true&limit=20`)
       if (response.ok) {
         const data = await response.json()
-        setExistingProducts(data.products || [])
+        setProductSearchResults(data.products || [])
       }
     } catch (error) {
-      console.error('Failed to load existing products:', error)
+      console.error('Failed to search products:', error)
     }
   }
 
@@ -665,7 +669,10 @@ async function submitBatch() {
                           placeholder="Search existing products..." 
                           className="h-8"
                           value={product.productName}
-                          onValueChange={(val) => updateProduct(product.id, { productName: val })}
+                          onValueChange={(val) => {
+                            updateProduct(product.id, { productName: val })
+                            fetchExistingProducts(val)
+                          }}
                         />
                         <CommandList>
                           {!product.productName ? (
@@ -676,7 +683,7 @@ async function submitBatch() {
                             <>
                               {(() => {
                                 const searchLower = product.productName.toLowerCase()
-                                const matches = existingProducts.filter(ep => {
+                                const matches = productSearchResults.filter(ep => {
                                   const productName = ep.productName?.toLowerCase() || ''
                                   const brand = (ep as any).brand?.toLowerCase() || ''
                                   const model = (ep as any).model?.toLowerCase() || ''

@@ -170,7 +170,7 @@ function PharmacyPOSContent() {
   async function fetchDrugs() {
     setLoading(true)
     try {
-      const res = await fetch('/api/pharmacy/drugs')
+      const res = await fetch('/api/pharmacy/drugs?all=true')
       if (res.ok) {
         const data = await res.json()
         const prods = data.drugs || []

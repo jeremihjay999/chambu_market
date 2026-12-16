@@ -90,8 +90,8 @@ function InventoryContent() {
     setLoading(true)
     try {
       const [drugsRes, batchesRes] = await Promise.all([
-        fetch('/api/pharmacy/drugs'),
-        fetch('/api/pharmacy/batches'),
+        fetch('/api/pharmacy/drugs?all=true'),
+        fetch('/api/pharmacy/batches?all=true'),
       ])
       if (drugsRes.ok) { const d = await drugsRes.json(); setDrugs(d.drugs || []) }
       if (batchesRes.ok) { const d = await batchesRes.json(); setBatches(d.batches || []) }

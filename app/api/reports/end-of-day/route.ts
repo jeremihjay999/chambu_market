@@ -65,6 +65,10 @@ export async function GET(request: NextRequest) {
 
     // ─────────────────────────────────────────────────────────────────────────
     // 1. FETCH SALES FOR THE DAY
+    // Projection excludes returns[], exchanges[], rentalMeta, lotBreakdown —
+    // the EOD report only needs payment/totals/status fields plus staffId.
+    // The profit section uses costOfGoodsSold (included) and returns[] for
+    // resellable refund amounts — returns[] must stay in.
     // ─────────────────────────────────────────────────────────────────────────
     const sales = await models.Sale.find({
       userId: ownerId,
@@ -72,7 +76,9 @@ export async function GET(request: NextRequest) {
       createdAt: { $gte: startOfDay, $lte: endOfDay },
       status: { $ne: 'held' },
       ...(staffScopeId ? { staffId: new Types.ObjectId(staffScopeId) } : {}),
-    }).lean()
+    })
+      .select('orderNumber staffId customerName total subtotal discount debt amountPaid paymentStatus payments paymentMethod costOfGoodsSold returns createdAt')
+      .lean()
 
     // ─────────────────────────────────────────────────────────────────────────
     // 2. AGGREGATE PAYMENT METHODS BY EMPLOYEE
@@ -149,98 +155,27 @@ export async function GET(request: NextRequest) {
     }
 
     // ─────────────────────────────────────────────────────────────────────────
-    // 3. FETCH CREDIT PAYMENTS RECEIVED TODAY
+    // 3. FETCH CUSTOMER LEDGER — credit payments, deposits received & refunded
+    // Single query covering all three ledger types. $elemMatch ensures MongoDB
+    // uses the ledger subdocument indexes and only loads customers that have at
+    // least one qualifying entry in the day's range. The two previous separate
+    // queries (one for 'payment', one for 'deposit'/'deposit_refund') are merged
+    // here and split in JavaScript below.
     // ─────────────────────────────────────────────────────────────────────────
-    const customers = await models.Customer.find({
+    const allLedgerCustomers = await models.Customer.find({
       userId: ownerId,
-      'ledger.date': { $gte: startOfDay, $lte: endOfDay },
-      'ledger.type': 'payment',
-      'ledger.branchId': branchContext,
-    }).lean()
+      ledger: { $elemMatch: {
+        date: { $gte: startOfDay, $lte: endOfDay },
+        type: { $in: ['payment', 'deposit', 'deposit_refund'] },
+        branchId: branchContext,
+      }},
+    }).select('name ledger').lean()
 
     const creditPaymentsReceived: any[] = []
-    
-    for (const customer of customers) {
-      for (const entry of customer.ledger) {
-        const entryDate = new Date(entry.date)
-        if (
-          entryDate >= startOfDay &&
-          entryDate <= endOfDay &&
-          entry.type === 'payment' &&
-          entry.amount < 0
-        ) {
-          // Scope to this staff member's collections if not full-report view
-          if (staffScopeId && entry.collectedBy?.toString() !== staffScopeId) continue
-
-          // Scope to this branch
-          if (branchContext && entry.branchId?.toString() !== branchContext.toString()) continue
-
-          const paymentAmount = Math.abs(entry.amount)
-
-          // Attribute to whoever collected it (collectedBy), fallback to owner
-          const collectorId = entry.collectedBy?.toString() || 'owner'
-          staffIds.add(collectorId)
-          if (!paymentsByEmployee.has(collectorId)) {
-            paymentsByEmployee.set(collectorId, new Map())
-          }
-
-          let methodName = ''
-          if (entry.paymentMethod === 'cash') {
-            methodName = 'Cash'
-          } else if (entry.paymentMethod === 'mobile_money') {
-            methodName = 'M-Pesa'
-          } else if (entry.paymentMethod === 'bank' && entry.bankProviderName) {
-            methodName = entry.bankProviderName
-          } else if (entry.paymentMethod === 'custom' && entry.customMethodName) {
-            methodName = entry.customMethodName
-          } else if (entry.paymentMethod) {
-            methodName = entry.paymentMethod
-          } else {
-            methodName = 'Cash'
-          }
-
-          allPaymentMethods.add(methodName)
-          const employeePayments = paymentsByEmployee.get(collectorId)!
-          employeePayments.set(methodName, (employeePayments.get(methodName) || 0) + paymentAmount)
-
-          creditPaymentsReceived.push({
-            customerId: customer._id,
-            customerName: customer.name,
-            amount: paymentAmount,
-            paymentMethod: methodName,
-            mpesaCode: entry.mpesaCode || '',
-            remainingBalance: entry.balance,
-            timestamp: entry.date,
-            note: entry.note,
-            collectedBy: collectorId,
-          })
-        }
-      }
-    }
-
-    // ─────────────────────────────────────────────────────────────────────────
-    // 3b. FETCH CUSTOMER DEPOSITS — received & refunded today
-    // ─────────────────────────────────────────────────────────────────────────
-    // A deposit received is REAL CASH by method (already in the customer's
-    // hand), so it must flow INTO totalsByMethod exactly like a credit payment
-    // does — otherwise the Equity/cash total for the day would be wrong. The
-    // matching "deposits used" sale-payment (method 'deposit') is skipped in
-    // section 2 to avoid double-counting the same money.
-    //
-    // A deposit refunded is a REAL CASH OUTFLOW by method, tracked in
-    // depositRefundsByMethod and subtracted in netByMethod below.
-    const depositLedgerCustomers = await models.Customer.find({
-      userId: ownerId,
-      'ledger.date': { $gte: startOfDay, $lte: endOfDay },
-      'ledger.type': { $in: ['deposit', 'deposit_refund'] },
-      'ledger.branchId': branchContext,
-    }).lean()
-
     const depositsReceived: any[] = []
     const depositRefundsByMethod = new Map<string, number>()
 
-    // helper: resolve a ledger entry's method display name (mirrors the credit
-    // payment logic above so totals stay consistent).
+    // helper: resolve a ledger entry's method display name
     const resolveLedgerMethodName = (entry: any): string => {
       if (entry.paymentMethod === 'cash') return 'Cash'
       if (entry.paymentMethod === 'mobile_money') return 'M-Pesa'
@@ -250,31 +185,57 @@ export async function GET(request: NextRequest) {
       return 'Cash'
     }
 
-    for (const customer of depositLedgerCustomers) {
+    for (const customer of allLedgerCustomers) {
       for (const entry of customer.ledger) {
         const entryDate = new Date(entry.date)
         if (entryDate < startOfDay || entryDate > endOfDay) continue
+        if (branchContext && entry.branchId?.toString() !== branchContext.toString()) continue
+        if (staffScopeId && entry.collectedBy?.toString() !== staffScopeId) continue
 
-        if (entry.type === 'deposit' && entry.amount > 0) {
-          // Scope to this staff member's collections if not full-report view
-          if (staffScopeId && entry.collectedBy?.toString() !== staffScopeId) continue
+        if (entry.type === 'payment' && entry.amount < 0) {
+          // ── Credit payment received ────────────────────────────────────────
+          const paymentAmount = Math.abs(entry.amount)
+          const collectorId = entry.collectedBy?.toString() || 'owner'
+          staffIds.add(collectorId)
+          if (!paymentsByEmployee.has(collectorId)) paymentsByEmployee.set(collectorId, new Map())
 
-          // Scope to this branch
-          if (branchContext && entry.branchId?.toString() !== branchContext.toString()) continue
+          let methodName = ''
+          if (entry.paymentMethod === 'cash') methodName = 'Cash'
+          else if (entry.paymentMethod === 'mobile_money') methodName = 'M-Pesa'
+          else if (entry.paymentMethod === 'bank' && entry.bankProviderName) methodName = entry.bankProviderName
+          else if (entry.paymentMethod === 'custom' && entry.customMethodName) methodName = entry.customMethodName
+          else if (entry.paymentMethod) methodName = entry.paymentMethod
+          else methodName = 'Cash'
 
+          allPaymentMethods.add(methodName)
+          const empMap = paymentsByEmployee.get(collectorId)!
+          empMap.set(methodName, (empMap.get(methodName) || 0) + paymentAmount)
+
+          creditPaymentsReceived.push({
+            customerId: customer._id,
+            customerName: (customer as any).name,
+            amount: paymentAmount,
+            paymentMethod: methodName,
+            mpesaCode: entry.mpesaCode || '',
+            remainingBalance: entry.balance,
+            timestamp: entry.date,
+            note: entry.note,
+            collectedBy: collectorId,
+          })
+
+        } else if (entry.type === 'deposit' && entry.amount > 0) {
+          // ── Deposit received — real cash inflow by method ──────────────────
           const methodName = resolveLedgerMethodName(entry)
           const collectorId = entry.collectedBy?.toString() || 'owner'
           staffIds.add(collectorId)
-          if (!paymentsByEmployee.has(collectorId)) {
-            paymentsByEmployee.set(collectorId, new Map())
-          }
+          if (!paymentsByEmployee.has(collectorId)) paymentsByEmployee.set(collectorId, new Map())
           allPaymentMethods.add(methodName)
           const empMap = paymentsByEmployee.get(collectorId)!
           empMap.set(methodName, (empMap.get(methodName) || 0) + entry.amount)
 
           depositsReceived.push({
             customerId: customer._id,
-            customerName: customer.name,
+            customerName: (customer as any).name,
             depositId: entry.depositId || null,
             amount: entry.amount,
             paymentMethod: methodName,
@@ -284,14 +245,9 @@ export async function GET(request: NextRequest) {
             note: entry.note,
             collectedBy: collectorId,
           })
+
         } else if (entry.type === 'deposit_refund' && entry.amount < 0) {
-          // Refunds are outflows; do NOT add to totalsByMethod. Track separately
-          // and subtract in netByMethod.
-          if (staffScopeId && entry.collectedBy?.toString() !== staffScopeId) continue
-
-          // Scope to this branch
-          if (branchContext && entry.branchId?.toString() !== branchContext.toString()) continue
-
+          // ── Deposit refund — real cash outflow, tracked separately ─────────
           const methodName = resolveLedgerMethodName(entry)
           const refundAmount = Math.abs(entry.amount)
           depositRefundsByMethod.set(methodName, (depositRefundsByMethod.get(methodName) || 0) + refundAmount)
@@ -387,22 +343,23 @@ export async function GET(request: NextRequest) {
     }))
 
     // ─────────────────────────────────────────────────────────────────────────
-    // 7. EXPENSES
+    // 7. EXPENSES — single query for both approved and pending, split in JS
     // ─────────────────────────────────────────────────────────────────────────
-    const approvedExpenses = await models.Expense.find({
+    const allExpenses = await models.Expense.find({
       userId: ownerId,
       branchId: branchContext,
-      status: 'approved',
-      paymentDate: { $gte: startOfDay, $lte: endOfDay },
+      status: { $in: ['approved', 'pending'] },
       ...(staffScopeId ? { $or: [{ staffId: new Types.ObjectId(staffScopeId) }, { paidBy: new Types.ObjectId(staffScopeId) }] } : {}),
     }).lean()
 
-    const pendingExpenses = await models.Expense.find({
-      userId: ownerId,
-      branchId: branchContext,
-      status: 'pending',
-      ...(staffScopeId ? { $or: [{ staffId: new Types.ObjectId(staffScopeId) }, { paidBy: new Types.ObjectId(staffScopeId) }] } : {}),
-    }).lean()
+    // Approved: must have a paymentDate within the report day
+    const approvedExpenses = allExpenses.filter((exp: any) =>
+      exp.status === 'approved' &&
+      exp.paymentDate &&
+      new Date(exp.paymentDate) >= startOfDay &&
+      new Date(exp.paymentDate) <= endOfDay
+    )
+    const pendingExpenses = allExpenses.filter((exp: any) => exp.status === 'pending')
 
     const expensesFormatted = approvedExpenses.map(exp => {
       let methodName = ''
@@ -503,21 +460,19 @@ export async function GET(request: NextRequest) {
     const totalSupplierPayments = supplierPaymentsSettled.reduce((sum: number, r: any) => sum + r.totalCost, 0)
     const totalAdvances = advancesPayments.reduce((sum: number, r: any) => sum + r.totalCost, 0)
 
-    // Outstanding payables and advances (scoped to branch if active)
-    const allUnpaid = await (models as any).StockReceipt.find({
+    // Outstanding payables and advances — single query, split in JS
+    const allOutstandingReceipts = await (models as any).StockReceipt.find({
       userId: ownerId,
       ...(branchContext ? { branchId: branchContext } : {}),
-      paymentStatus: 'unpaid',
-    }).select('totalCost').lean()
+      paymentStatus: { $in: ['unpaid', 'prepaid'] },
+    }).select('totalCost paymentStatus').lean()
 
-    const allPrepaid = await (models as any).StockReceipt.find({
-      userId: ownerId,
-      ...(branchContext ? { branchId: branchContext } : {}),
-      paymentStatus: 'prepaid',
-    }).select('totalCost').lean()
-
-    const totalOutstandingPayables = allUnpaid.reduce((sum: number, r: any) => sum + r.totalCost, 0)
-    const totalOutstandingAdvances = allPrepaid.reduce((sum: number, r: any) => sum + r.totalCost, 0)
+    const totalOutstandingPayables = allOutstandingReceipts
+      .filter((r: any) => r.paymentStatus === 'unpaid')
+      .reduce((sum: number, r: any) => sum + r.totalCost, 0)
+    const totalOutstandingAdvances = allOutstandingReceipts
+      .filter((r: any) => r.paymentStatus === 'prepaid')
+      .reduce((sum: number, r: any) => sum + r.totalCost, 0)
 
     // Total cash out for stock today (all three categories)
     const totalStockCashOut = totalStockPurchasesPaid + totalSupplierPayments + totalAdvances

@@ -73,7 +73,7 @@ export function CreateDrugTransferModal({ isOpen, onClose, onSuccess }: CreateDr
     setIsLoading(true)
     try {
       // Fetch all drugs with inventory for current branch
-      const response = await fetch('/api/pharmacy/drugs')
+      const response = await fetch('/api/pharmacy/drugs?all=true')
       if (response.ok) {
         const data = await response.json()
         setDrugs(data.drugs || [])

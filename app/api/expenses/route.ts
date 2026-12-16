@@ -17,13 +17,17 @@ export async function GET(request: NextRequest) {
     const status = url.searchParams.get('status') || ''
     const branchId = url.searchParams.get('branchId') || ''
 
+    // Pagination — default 200 per page, all=true to bypass (e.g. EOD report export)
+    const fetchAll = url.searchParams.get('all') === 'true'
+    const page     = Math.max(1, parseInt(url.searchParams.get('page')  || '1',  10))
+    const limit    = Math.min(Math.max(1, parseInt(url.searchParams.get('limit') || '200', 10)), 500)
+
     const query: Record<string, unknown> = { userId: ownerId }
     
     // Filter by branch
     if (branchId) {
       query.branchId = branchId
     } else if (branchContext) {
-      // Auto-filter by user's current branch context
       query.branchId = branchContext
     }
     
@@ -37,8 +41,16 @@ export async function GET(request: NextRequest) {
       query.title = { $regex: search, $options: 'i' }
     }
 
-    const expenses = await models.Expense.find(query).sort({ createdAt: -1 })
-    return NextResponse.json({ expenses })
+    let expensesQuery = models.Expense.find(query).sort({ createdAt: -1 }).lean()
+    if (!fetchAll) expensesQuery = (expensesQuery as any).skip((page - 1) * limit).limit(limit)
+    const expenses = await expensesQuery
+
+    const response: any = { expenses }
+    if (!fetchAll) {
+      const total = await models.Expense.countDocuments(query)
+      response.pagination = { total, page, limit, pages: Math.ceil(total / limit) }
+    }
+    return NextResponse.json(response)
   } catch (error) {
     console.error('[expenses] GET error:', error)
     return NextResponse.json({ error: 'Failed to fetch expenses' }, { status: 500 })

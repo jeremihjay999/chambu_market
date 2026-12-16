@@ -28,18 +28,36 @@ export async function GET(request: NextRequest) {
       delete query.status
     }
 
-    // Auto-mark expired batches
-    await models.DrugBatch.updateMany(
+    // Fire-and-forget: mark expired batches without blocking the read.
+    // The new { userId, expiryDate, status } index covers this update directly.
+    models.DrugBatch.updateMany(
       { userId: ownerId, expiryDate: { $lt: new Date() }, status: 'active' },
       { $set: { status: 'expired' } }
-    )
+    ).catch((err: Error) => console.error('[pharmacy/batches] expiry update failed:', err))
 
-    const batches = await models.DrugBatch.find(query)
+    // Pagination — default 300 per page. Pass all=true to bypass.
+    // When drugId is specified (e.g. FEFO lookup for a specific drug) the result
+    // is already tightly bounded, so all=true is implicitly applied there.
+    const fetchAll = searchParams.get('all') === 'true' || !!searchParams.get('drugId')
+    const page     = Math.max(1, parseInt(searchParams.get('page')  || '1',  10))
+    const limit    = Math.min(Math.max(1, parseInt(searchParams.get('limit') || '300', 10)), 1000)
+
+    let batchQuery = models.DrugBatch.find(query)
       .populate('drugId', 'genericName brandName unit category barcode')
       .sort({ expiryDate: 1 })
       .lean()
+    if (!fetchAll) batchQuery = (batchQuery as any).skip((page - 1) * limit).limit(limit)
+    const batches = await batchQuery
 
-    return NextResponse.json({ batches })
+    const response: any = { batches }
+    if (!fetchAll) {
+      response.pagination = {
+        page,
+        limit,
+        total: await models.DrugBatch.countDocuments(query),
+      }
+    }
+    return NextResponse.json(response)
   } catch (error) {
     console.error('[pharmacy/batches GET]', error)
     return NextResponse.json({ error: 'Failed to fetch batches' }, { status: 500 })

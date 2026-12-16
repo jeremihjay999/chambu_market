@@ -269,7 +269,7 @@ export function BulkEditModal({ open, onOpenChange, products, onSuccess, canSeeC
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className={`flex flex-col overflow-hidden ${activeTab === 'images' ? 'max-w-5xl max-h-[90vh]' : 'max-w-5xl max-h-[80vh]'}`}>
+      <DialogContent className={`flex flex-col overflow-hidden ${activeTab === 'images' ? 'max-w-5xl h-[90vh]' : 'max-w-5xl max-h-[80vh]'}`}>
         <DialogHeader>
           <DialogTitle>Bulk Edit Products</DialogTitle>
           <DialogDescription>
@@ -308,7 +308,7 @@ export function BulkEditModal({ open, onOpenChange, products, onSuccess, canSeeC
 
         {/* ── Tab content ──────────────────────────────────────────────── */}
         {activeTab === 'images' ? (
-          <div className="flex-1 min-h-0 overflow-hidden">
+          <div className="flex-1 min-h-0 flex flex-col">
             <BulkImagesTab products={products} onSuccess={onSuccess} />
           </div>
         ) : (

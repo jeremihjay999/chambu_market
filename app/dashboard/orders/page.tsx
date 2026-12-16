@@ -174,7 +174,7 @@ function SalesOrdersTab({ source, canDeleteOrders }: { source: 'pos' | 'rental';
     setLoading(true)
     setIsOffline(false)
     
-    const result = await apiGet<{ sales: Sale[] }>('/api/sales')
+    const result = await apiGet<{ sales: Sale[] }>('/api/sales?all=true')
     
     if (result.success && result.data) {
       setSales(result.data.sales || [])

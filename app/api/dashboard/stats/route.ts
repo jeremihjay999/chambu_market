@@ -102,7 +102,9 @@ export async function GET(request: NextRequest) {
       recentKitchenOrders,
       recentRetailOrders,
       recentHospOrders,
-      inventories,
+      stockMonthlyPaid,
+      stockAllUnpaid,
+      stockAllPrepaid,
     ] = await Promise.all([
       // Today's retail sales (light — only fields needed)
       models.Sale.find(todaySaleMatch)
@@ -117,12 +119,17 @@ export async function GET(request: NextRequest) {
         ...(isStaff ? { servedBy: payload.userId } : {}),
       }).select('total discount payments paymentMethod createdAt').lean() : Promise.resolve([]),
 
-      // Today's credit payments AND customer deposits received from customer ledger
+      // Today's credit payments AND customer deposits received from customer ledger.
+      // $elemMatch narrows to customers that have at least one ledger entry matching
+      // all conditions — MongoDB can use the ledger subdocument indexes to skip
+      // customers with no qualifying entries before loading their ledger arrays.
       models.Customer.find({
         userId: ownerObjId,
-        'ledger.date': { $gte: todayStart, $lte: todayEnd },
-        'ledger.type': { $in: ['payment', 'deposit', 'deposit_refund'] },
-        ...(branchObjId ? { 'ledger.branchId': branchObjId } : {}),
+        ledger: { $elemMatch: {
+          date: { $gte: todayStart, $lte: todayEnd },
+          type: { $in: ['payment', 'deposit', 'deposit_refund'] },
+          ...(branchObjId ? { branchId: branchObjId } : {}),
+        }},
       }).select('name ledger').lean(),
 
       // Period sales (for charts + payment methods) — populate only for top products
@@ -153,22 +160,48 @@ export async function GET(request: NextRequest) {
         tenantId, status: 'completed', createdAt: { $gte: last7Start },
       }).select('total createdAt').lean() : Promise.resolve([]),
 
-      // Products (needed for stock stats — only if owner)
-      canSeeReports ? models.Product.find({ userId: ownerObjId })
-        .select('sellingPrice buyingPrice stock lowStockThreshold')
-        .lean() : Promise.resolve([]),
+      // Product stock stats — aggregated directly from ProductInventory joined
+      // to the product catalog. Returns one row per product with summed stock
+      // across all branches (or just the selected branch), plus the catalog
+      // price/threshold fields needed for value and low-stock calculations.
+      // This replaces a full Product.find + a separate invAggOwner pipeline.
+      canSeeReports ? models.ProductInventory.aggregate([
+        { $match: branchObjId
+            ? { userId: ownerObjId, branchId: branchObjId }
+            : { userId: ownerObjId } },
+        { $group: { _id: '$productId', stock: { $sum: '$stock' } } },
+        { $lookup: {
+            from: 'products',
+            localField: '_id',
+            foreignField: '_id',
+            as: 'prod',
+          } },
+        // Drop inventory rows where the product no longer exists in the catalog
+        { $unwind: { path: '$prod', preserveNullAndEmptyArrays: false } },
+        { $project: {
+            _id: 1,
+            stock: 1,
+            sellingPrice: '$prod.sellingPrice',
+            buyingPrice:  '$prod.buyingPrice',
+            lowStockThreshold: '$prod.lowStockThreshold',
+          } },
+      ]) : Promise.resolve([]),
 
       // Staff count
       branchObjId
         ? models.Staff.countDocuments({ userId: ownerObjId, branchId: branchObjId, active: true })
         : models.Staff.countDocuments({ userId: ownerObjId, active: true }),
 
-      // Credit payments + customer deposits for period
+      // Credit payments + customer deposits for period.
+      // $elemMatch ensures MongoDB uses the ledger subdocument indexes to skip
+      // customers with no entries in the period before loading their ledger arrays.
       canSeeReports ? models.Customer.find({
         userId: ownerObjId,
-        'ledger.date': { $gte: periodStart },
-        'ledger.type': { $in: ['payment', 'deposit', 'deposit_refund'] },
-        ...(branchObjId ? { 'ledger.branchId': branchObjId } : {}),
+        ledger: { $elemMatch: {
+          date: { $gte: periodStart },
+          type: { $in: ['payment', 'deposit', 'deposit_refund'] },
+          ...(branchObjId ? { branchId: branchObjId } : {}),
+        }},
       }).select('ledger').lean() : Promise.resolve([]),
 
       // Rental aggregate — count + revenue, no full fetch
@@ -206,38 +239,44 @@ export async function GET(request: NextRequest) {
         .sort({ createdAt: -1 }).limit(10)
         .select('total createdAt orderNumber').lean() : Promise.resolve([]),
 
-      // Branch inventories (only if branch context)
-      canSeeReports && branchObjId ? models.ProductInventory.find({
-        userId: ownerObjId, branchId: branchObjId,
-      }).select('productId stock').lean() : Promise.resolve([]),
+      // Branch inventories slot removed — product stats are now computed
+      // entirely from the `products` aggregation above (ProductInventory joined
+      // to products), which handles both branch and owner scope in one pass.
+
+      // ── Stock financials — run in parallel with the rest ─────────────────
+      // These three were previously a sequential block after Promise.all resolved.
+      // Moving them here saves one full serial round-trip on every owner dashboard load.
+      canSeeReports && !isStaff ? (models as any).StockReceipt.aggregate([
+        { $match: { ...(branchObjId ? { userId: ownerObjId, branchId: branchObjId } : { userId: ownerObjId }),
+            paymentStatus: 'paid', paidAt: { $gte: monthStart } } },
+        { $group: { _id: null, total: { $sum: '$totalCost' } } },
+      ]) : Promise.resolve([]),
+
+      canSeeReports && !isStaff ? (models as any).StockReceipt.aggregate([
+        { $match: { ...(branchObjId ? { userId: ownerObjId, branchId: branchObjId } : { userId: ownerObjId }),
+            paymentStatus: 'unpaid' } },
+        { $group: { _id: null, total: { $sum: '$totalCost' } } },
+      ]) : Promise.resolve([]),
+
+      canSeeReports && !isStaff ? (models as any).StockReceipt.aggregate([
+        { $match: { ...(branchObjId ? { userId: ownerObjId, branchId: branchObjId } : { userId: ownerObjId }),
+            paymentStatus: 'prepaid' } },
+        { $group: { _id: null, total: { $sum: '$totalCost' } } },
+      ]) : Promise.resolve([]),
     ])
 
-    // ── Stock financial data (owner view only, non-blocking) ─────────────────
+    // ── Stock financial data (owner view only) ───────────────────────────────
+    // Values were computed in the main Promise.all above — no extra round-trip.
     let stockFinancials = {
-      investedThisMonth: 0,    // cash spent on stock this month (paid receipts)
-      totalOwedToSuppliers: 0, // all unpaid receipts
-      totalAdvancesOut: 0,     // all prepaid receipts awaiting goods
-      netSupplierPosition: 0,  // owed - advances (positive = you owe more than outstanding advances)
+      investedThisMonth: 0,
+      totalOwedToSuppliers: 0,
+      totalAdvancesOut: 0,
+      netSupplierPosition: 0,
     }
     if (canSeeReports && !isStaff) {
-      const stockMatch = branchObjId ? { userId: ownerObjId, branchId: branchObjId } : { userId: ownerObjId }
-      const [monthlyPaid, allUnpaid, allPrepaid] = await Promise.all([
-        (models as any).StockReceipt.aggregate([
-          { $match: { ...stockMatch, paymentStatus: 'paid', paidAt: { $gte: monthStart } } },
-          { $group: { _id: null, total: { $sum: '$totalCost' } } }
-        ]),
-        (models as any).StockReceipt.aggregate([
-          { $match: { ...stockMatch, paymentStatus: 'unpaid' } },
-          { $group: { _id: null, total: { $sum: '$totalCost' } } }
-        ]),
-        (models as any).StockReceipt.aggregate([
-          { $match: { ...stockMatch, paymentStatus: 'prepaid' } },
-          { $group: { _id: null, total: { $sum: '$totalCost' } } }
-        ]),
-      ])
-      const invested = monthlyPaid[0]?.total || 0
-      const owed     = allUnpaid[0]?.total   || 0
-      const advances = allPrepaid[0]?.total  || 0
+      const invested = (stockMonthlyPaid as any[])[0]?.total || 0
+      const owed     = (stockAllUnpaid  as any[])[0]?.total || 0
+      const advances = (stockAllPrepaid as any[])[0]?.total || 0
       stockFinancials = {
         investedThisMonth:    invested,
         totalOwedToSuppliers: owed,
@@ -324,49 +363,28 @@ export async function GET(request: NextRequest) {
     }
 
     // ── Product stats ─────────────────────────────────────────────────────────
+    // `products` is now the result of a ProductInventory aggregate that already
+    // has stock summed per product and catalog fields joined. Each row:
+    //   { _id, stock, sellingPrice, buyingPrice, lowStockThreshold }
     let productStats: any
-    if (branchObjId && (inventories as any[]).length > 0) {
-      const productMap = new Map((products as any[]).map((p: any) => [p._id.toString(), p]))
+    {
+      const rows = products as any[]
       let totalStock = 0, stockValue = 0, stockValueAtCost = 0, lowStockCount = 0, outOfStockCount = 0
-      for (const inv of inventories as any[]) {
-        const p = productMap.get(inv.productId?.toString())
-        if (p) {
-          totalStock += inv.stock || 0
-          stockValue += (inv.stock || 0) * (p.sellingPrice || 0)
-          stockValueAtCost += (inv.stock || 0) * (p.buyingPrice || 0)
-          if ((inv.stock || 0) < (p.lowStockThreshold || 10)) lowStockCount++
-          if ((inv.stock || 0) === 0) outOfStockCount++
-        }
-      }
-      productStats = { total: (inventories as any[]).length, totalStock, stockValue, stockValueAtCost, estimatedProfit: stockValue - stockValueAtCost, lowStockItems: lowStockCount, outOfStockItems: outOfStockCount }
-    } else {
-      // No branch scope: aggregate all branch inventory per product and join
-      // catalog prices/thresholds for the owner-level product stats.
-      const invAggOwner = await models.ProductInventory.aggregate([
-        { $match: { userId: ownerObjId } },
-        { $group: { _id: '$productId', stock: { $sum: '$stock' } } },
-        { $lookup: { from: 'products', localField: '_id', foreignField: '_id', as: 'prod' } },
-        { $unwind: '$prod' },
-      ])
-      const productMap = new Map((products as any[]).map((p: any) => [p._id.toString(), p]))
-      let totalStock = 0, stockValue = 0, stockValueAtCost = 0, lowStockCount = 0, outOfStockCount = 0
-      for (const row of invAggOwner as any[]) {
-        const p = productMap.get(row._id?.toString())
-        if (!p) continue
+      for (const row of rows) {
         const stock = row.stock || 0
-        totalStock += stock
-        stockValue += stock * (p.sellingPrice || 0)
-        stockValueAtCost += stock * (p.buyingPrice || 0)
-        if (stock < (p.lowStockThreshold || 10)) lowStockCount++
+        totalStock     += stock
+        stockValue      += stock * (row.sellingPrice || 0)
+        stockValueAtCost += stock * (row.buyingPrice  || 0)
+        if (stock < (row.lowStockThreshold || 10)) lowStockCount++
         if (stock === 0) outOfStockCount++
       }
       productStats = {
-        total: (products as any[]).length,
+        total: rows.length,
         totalStock,
         stockValue,
         stockValueAtCost,
         estimatedProfit: stockValue - stockValueAtCost,
-        lowStockItems: lowStockCount,
+        lowStockItems:   lowStockCount,
         outOfStockItems: outOfStockCount,
       }
     }

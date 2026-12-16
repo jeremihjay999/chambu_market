@@ -12,12 +12,14 @@ export async function GET(request: NextRequest) {
     const { models } = await getTenantDB(request)
     const ownerId = payload.type === 'staff' && payload.adminId ? payload.adminId : payload.userId
 
-    await models.Rental.updateMany(
+    // Fire-and-forget: mark overdue rentals without blocking the read.
+    // The new { userId, status, startTime } index makes this update efficient.
+    models.Rental.updateMany(
       { userId: ownerId, status: 'active', startTime: { $lt: new Date(Date.now() - 24 * 60 * 60 * 1000) } },
       { $set: { status: 'overdue' } }
-    )
+    ).catch((err: Error) => console.error('[Rentals] overdue update failed:', err))
 
-    const rentals = await models.Rental.find({ userId: ownerId }).sort({ createdAt: -1 })
+    const rentals = await models.Rental.find({ userId: ownerId }).sort({ createdAt: -1 }).lean()
     return NextResponse.json({ rentals })
   } catch (error) {
     console.error('[Rentals] GET error:', error)
