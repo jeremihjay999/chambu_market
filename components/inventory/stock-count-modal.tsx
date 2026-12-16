@@ -702,13 +702,19 @@ export function StockCountModal({ open, onOpenChange, onSuccess, initialProducts
 
               {/* Count table */}
               <div className="border rounded-lg overflow-hidden">
-                <div className="overflow-x-auto" style={{ maxHeight: 'calc(100vh - 500px)', minHeight: '200px' }}>
+                <div className="overflow-x-auto" style={{ maxHeight: 'min(calc(100vh - 420px), 62vh)', minHeight: '160px' }}>
                   <table className="w-full">
                     <thead className="bg-muted sticky top-0 z-10">
                       <tr>
                         <th className="text-left p-2 font-medium text-xs sm:text-sm">Product</th>
-                        <th className="text-right p-2 font-medium text-xs sm:text-sm whitespace-nowrap">System</th>
-                        <th className="text-right p-2 font-medium text-xs sm:text-sm whitespace-nowrap">Physical</th>
+                        <th className="text-right p-2 font-medium text-xs sm:text-sm whitespace-nowrap">
+                          <span className="hidden sm:inline">System</span>
+                          <span className="sm:hidden">Sys</span>
+                        </th>
+                        <th className="text-right p-2 font-medium text-xs sm:text-sm whitespace-nowrap">
+                          <span className="hidden sm:inline">Physical</span>
+                          <span className="sm:hidden">Count</span>
+                        </th>
                         <th className="text-right p-2 font-medium text-xs sm:text-sm whitespace-nowrap">Diff</th>
                       </tr>
                     </thead>
@@ -728,7 +734,7 @@ export function StockCountModal({ open, onOpenChange, onSuccess, initialProducts
                                       {count.lotsExpanded ? <ChevronUp size={13} /> : <ChevronDown size={13} />}
                                     </span>
                                   )}
-                                  <span className="font-medium truncate max-w-[140px] sm:max-w-none">
+                                  <span className="font-medium line-clamp-2 break-words">
                                     {count.productName}
                                   </span>
                                   {count.isLotProduct && (
@@ -767,7 +773,7 @@ export function StockCountModal({ open, onOpenChange, onSuccess, initialProducts
                                     min="0"
                                     value={count.physicalStock}
                                     onChange={e => updatePhysicalCount(count.productId, parseInt(e.target.value) || 0)}
-                                    className="w-16 sm:w-20 ml-auto text-right text-sm h-8"
+                                    className="w-14 sm:w-20 ml-auto text-right text-sm h-8"
                                   />
                                 )}
                               </td>
@@ -785,7 +791,7 @@ export function StockCountModal({ open, onOpenChange, onSuccess, initialProducts
                                       <Layers size={12} />
                                       Configure lot tracking for {count.productName}
                                     </p>
-                                    <div className="grid grid-cols-3 gap-2">
+                                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
                                       <div className="space-y-1">
                                         <span className="text-[10px] text-muted-foreground">Container name</span>
                                         <Input
@@ -861,16 +867,16 @@ export function StockCountModal({ open, onOpenChange, onSuccess, initialProducts
                                         </div>
                                       </div>
 
-                                      {/* Column headers */}
-                                      <div className="grid grid-cols-12 gap-2 text-[10px] text-muted-foreground px-1">
+                                      {/* Column headers — hidden on mobile */}
+                                      <div className="hidden sm:grid grid-cols-12 gap-2 text-[10px] text-muted-foreground px-1">
                                         <span className="col-span-6">Label</span>
                                         <span className="col-span-4 text-right">Qty ({count.lotUnit})</span>
                                         <span className="col-span-2" />
                                       </div>
 
                                       {count.migrationLots.map((row) => (
-                                        <div key={row.id} className="grid grid-cols-12 gap-1.5 items-center">
-                                          <div className="col-span-6">
+                                        <div key={row.id} className="grid grid-cols-2 sm:grid-cols-12 gap-1.5 sm:gap-2 items-center">
+                                          <div className="col-span-2 sm:col-span-6">
                                             <Input
                                               value={row.label}
                                               onChange={e => updateMigrationRow(countIndex, row.id, 'label', e.target.value)}
@@ -878,7 +884,7 @@ export function StockCountModal({ open, onOpenChange, onSuccess, initialProducts
                                               className="h-7 text-xs"
                                             />
                                           </div>
-                                          <div className="col-span-4">
+                                          <div className="sm:col-span-4">
                                             <Input
                                               type="number"
                                               min="0"
@@ -887,10 +893,10 @@ export function StockCountModal({ open, onOpenChange, onSuccess, initialProducts
                                               onChange={e => updateMigrationRow(countIndex, row.id, 'quantity', e.target.value)}
                                               onFocus={e => e.target.select()}
                                               placeholder="0"
-                                              className="h-7 text-xs text-right"
+                                              className="h-7 text-xs text-right w-full"
                                             />
                                           </div>
-                                          <div className="col-span-2 flex justify-end">
+                                          <div className="col-span-1 sm:col-span-2 flex justify-end">
                                             <button
                                               type="button"
                                               onClick={() => removeMigrationRow(countIndex, row.id)}
@@ -927,8 +933,8 @@ export function StockCountModal({ open, onOpenChange, onSuccess, initialProducts
                                     </div>
                                   ) : (
                                     <div className="pl-6 space-y-1.5">
-                                      {/* Sub-header */}
-                                      <div className="grid grid-cols-12 gap-2 text-[10px] text-muted-foreground px-1 pb-0.5 border-b">
+                                      {/* Sub-header — hidden on mobile */}
+                                      <div className="hidden sm:grid grid-cols-12 gap-2 text-[10px] text-muted-foreground px-1 pb-0.5 border-b">
                                         <span className="col-span-4">Lot</span>
                                         <span className="col-span-2 text-right">System</span>
                                         <span className="col-span-3 text-right">Physical</span>
@@ -940,15 +946,15 @@ export function StockCountModal({ open, onOpenChange, onSuccess, initialProducts
                                         const bd = batchDiff(batch)
                                         return (
                                           <div key={batch.batchId}
-                                            className="grid grid-cols-12 gap-2 items-center py-0.5">
-                                            <div className="col-span-4">
+                                            className="grid grid-cols-2 sm:grid-cols-12 gap-1.5 sm:gap-2 items-center py-0.5">
+                                            <div className="col-span-2 sm:col-span-4">
                                               <div className="text-xs font-medium truncate">{batch.lotLabel}</div>
-                                              <div className="text-[10px] text-muted-foreground">{batch.lotId}</div>
+                                              <div className="text-[10px] text-muted-foreground truncate">{batch.lotId}</div>
                                             </div>
-                                            <div className="col-span-2 text-right text-xs text-muted-foreground">
-                                              {batch.systemQuantity}
+                                            <div className="col-span-1 sm:col-span-2 text-right text-xs text-muted-foreground">
+                                              <span className="sm:hidden mr-1">Sys:</span>{batch.systemQuantity}
                                             </div>
-                                            <div className="col-span-3 text-right">
+                                            <div className="col-span-1 sm:col-span-3">
                                               <Input
                                                 type="number"
                                                 min="0"
@@ -962,13 +968,13 @@ export function StockCountModal({ open, onOpenChange, onSuccess, initialProducts
                                                 className="w-full text-right text-xs h-7"
                                               />
                                             </div>
-                                            <div className="col-span-2 text-right">
+                                            <div className="col-span-1 sm:col-span-2 text-right">
                                               <span className={`text-xs font-semibold ${diffColor(bd)}`}>
                                                 {bd > 0 ? '+' : ''}{bd !== 0 ? bd : ''}
                                                 {bd === 0 && <span className="text-green-500">✓</span>}
                                               </span>
                                             </div>
-                                            <div className="col-span-1 text-[10px] text-muted-foreground text-right">
+                                            <div className="col-span-1 sm:col-span-1 text-[10px] text-muted-foreground text-right">
                                               {batch.status === 'depleted' && (
                                                 <span className="text-orange-500">dep.</span>
                                               )}
@@ -978,18 +984,18 @@ export function StockCountModal({ open, onOpenChange, onSuccess, initialProducts
                                       })}
 
                                       {/* Lot totals bar */}
-                                      <div className="grid grid-cols-12 gap-2 items-center pt-1.5 border-t text-xs font-semibold">
-                                        <div className="col-span-4 text-muted-foreground">Total</div>
-                                        <div className="col-span-2 text-right text-muted-foreground">
+                                      <div className="grid grid-cols-2 sm:grid-cols-12 gap-1.5 sm:gap-2 items-center pt-1.5 border-t text-xs font-semibold">
+                                        <div className="col-span-1 sm:col-span-4 text-muted-foreground">Total</div>
+                                        <div className="col-span-1 sm:col-span-2 text-right text-muted-foreground">
                                           {count.batches.reduce((s, b) => s + b.systemQuantity, 0)}
                                         </div>
-                                        <div className="col-span-3 text-right">
+                                        <div className="col-span-1 sm:col-span-3 text-right">
                                           {count.batches.reduce((s, b) => s + (Number(b.physicalQuantity) || 0), 0)}
                                           <span className="text-[10px] font-normal ml-0.5 text-muted-foreground">
                                             {count.lotUnit}
                                           </span>
                                         </div>
-                                        <div className="col-span-2 text-right">
+                                        <div className="col-span-1 sm:col-span-2 text-right">
                                           {(() => {
                                             const td = count.batches.reduce((s, b) => s + batchDiff(b), 0)
                                             return (
@@ -999,7 +1005,7 @@ export function StockCountModal({ open, onOpenChange, onSuccess, initialProducts
                                             )
                                           })()}
                                         </div>
-                                        <div className="col-span-1" />
+                                        <div className="hidden sm:block sm:col-span-1" />
                                       </div>
                                     </div>
                                   )}

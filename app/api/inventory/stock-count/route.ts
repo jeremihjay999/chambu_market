@@ -231,19 +231,13 @@ export async function POST(request: NextRequest) {
 
       totalDifference += Math.abs(difference)
 
-      if (inventory) {
-          inventory.stock      = count.physicalStock
-          inventory.lastUpdated = new Date()
-          await inventory.save()
-        } else {
-          await models.ProductInventory.create({
-            userId:      ownerId,
-            branchId,
-            productId:   productObjId,
-            stock:       count.physicalStock,
-            lastUpdated: new Date(),
-          })
-        }
+      // Atomic upsert — inventory map entries are lean objects (no .save()),
+      // so we write with findOneAndUpdate instead of fetch-then-save.
+      await models.ProductInventory.findOneAndUpdate(
+        { userId: ownerId, branchId, productId: productObjId },
+        { stock: count.physicalStock, lastUpdated: new Date() },
+        { upsert: true }
+      )
       await (models as any).StockLedger.create({
         userId:        ownerId,
         branchId:      new Types.ObjectId(branchId),
