@@ -7,10 +7,11 @@ import { Types } from 'mongoose'
 interface BulkUpdateItem {
   id: string
   updates: {
-    buyingPrice?: number
+    buyingPrice?:  number
     sellingPrice?: number
-    wholeSale?: number
-    barcode?: string
+    wholeSale?:    number
+    barcode?:      string
+    description?:  string
   }
 }
 
@@ -29,7 +30,7 @@ export async function PATCH(request: NextRequest) {
     }
 
     // Allowed fields only
-    const allowedFields = ['buyingPrice', 'sellingPrice', 'wholeSale', 'barcode']
+    const allowedFields = ['buyingPrice', 'sellingPrice', 'wholeSale', 'barcode', 'description']
     const results = []
     let successCount = 0
     let errorCount = 0
