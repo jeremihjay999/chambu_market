@@ -1,6 +1,37 @@
 'use client'
 
-import { useState, useEffect, useRef } from 'react'
+//
+// ── BatchProductForm ─────────────────────────────────────────────────────────
+// Bulk product + variant creation form.
+//
+// In pop-out mode (InlinePanel) the parent owns the branch selector, sticky
+// footer, and submit trigger. This component:
+//   • Accepts `branchId` as a prop (instead of managing it internally).
+//   • Exposes an imperative handle via `ref`:
+//       handle.submitBatch()   — validate + POST all cards
+//       handle.clearAll()      — reset to one empty card
+//       handle.getSummary()    — { items, variants, stock, loading }
+//   • Renders only the scrollable card list (no outer scroll container).
+//
+// In dialog mode (no ref needed) `branchId` is still required; the caller
+// renders the branch selector above this component.
+//
+// API payload shape (unchanged):
+//   POST /api/products { productName, category, supplierId, unit,
+//                        lowStockThreshold, description, trackLots, lotUnit,
+//                        brand, model, variant, stock, barcode, buyingPrice,
+//                        sellingPrice, wholeSale, lotContainerName, lotSize,
+//                        lotPrice, images, branchId }
+//
+// Category inline-create uses POST /api/categories { name } which already
+// exists and returns 201 on success, 400 if the name is a duplicate.
+// description is already in productSchema (line 24: description: String).
+// No backend changes are needed.
+//
+
+import {
+  useState, useEffect, useRef, useImperativeHandle, forwardRef,
+} from 'react'
 import { useBranchStore } from '@/lib/branch-store'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
@@ -20,13 +51,23 @@ import {
   PopoverContent,
   PopoverTrigger,
 } from '@/components/ui/popover'
-import {
-  Collapsible,
-  CollapsibleContent,
-  CollapsibleTrigger,
-} from '@/components/ui/collapsible'
 import { toast } from 'sonner'
-import { Check, ChevronsUpDown, ImagePlus, X, Loader2, Plus, Trash2, AlertCircle, ChevronDown, Layers } from 'lucide-react'
+import {
+  Check,
+  ChevronsUpDown,
+  ImagePlus,
+  X,
+  Loader2,
+  Plus,
+  Trash2,
+  AlertCircle,
+  ChevronDown,
+  ChevronUp,
+  Layers,
+  Copy,
+  PackageCheck,
+  FileText,
+} from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { ProductImage } from '@/components/ui/product-image'
 import { QuickAddSupplierDialog } from '@/components/suppliers/quick-add-supplier-dialog'
@@ -35,8 +76,10 @@ import { Switch } from '@/components/ui/switch'
 import { clearDraft, draftKey, loadDraft, saveDraft, saveDraftDebounced } from '@/lib/drafts'
 import { emitInventoryEvent } from '@/lib/inventory-events'
 
-interface Product {
-  _id?: string
+// ── Types ────────────────────────────────────────────────────────────────────
+
+interface SearchProduct {
+  _id: string
   productName: string
   category: string
   supplierId?: string
@@ -52,6 +95,8 @@ interface Product {
   description?: string
   stock: number
   images?: string[]
+  trackLots?: boolean
+  lotUnit?: string
 }
 
 interface ProductVariant {
@@ -63,15 +108,12 @@ interface ProductVariant {
   barcode: string
   images: string[]
   errors: Record<string, string>
-  // Pricing — per-variant so each size/type can have different prices
   buyingPrice: number
   sellingPrice: number
   wholeSale: number
-  // Container config — per-variant (1-inch nails vs 2-inch nails differ)
   lotContainerName: string
   lotSize: number
   lotPrice: number
-  // Per-variant opening lots
   initialLots: InitialLot[]
 }
 
@@ -91,817 +133,1030 @@ interface ProductCardState {
   description?: string
   variants: ProductVariant[]
   errors: Record<string, string>
-  // Lot tracking config — shared across all variants of this product
   trackLots: boolean
   lotUnit: string
   duplicate: boolean
+  /** Whether this card is collapsed to its 1-line summary bar. */
+  collapsed: boolean
+}
+
+/** Imperative handle exposed via forwardRef for pop-out usage. */
+export interface BatchProductFormHandle {
+  submitBatch: () => Promise<void>
+  clearAll: () => void
+  getSummary: () => { items: number; variants: number; stock: number; loading: boolean }
 }
 
 interface BatchProductFormProps {
+  /**
+   * The branch to create products in.
+   * In pop-out mode this is controlled by CreatePanel in popout-shell.tsx.
+   * In dialog mode (inventory page) leave undefined and the form renders its
+   * own branch selector exactly as the original did.
+   */
+  branchId?: string
   onSuccess: () => void
-  /** Notifies the hosting dialog when unsaved edits exist (drives dismissal guards). */
   onDirtyChange?: (dirty: boolean) => void
-  /** Draft-persistence scope for this batch creation session. */
   draftScope?: string
 }
-export function BatchProductForm({ onSuccess, onDirtyChange, draftScope = 'batch-create' }: BatchProductFormProps) {
-  // ── Draft persistence ────────────────────────────────────────────────────────
-  // Restores previously entered cards after an accidental close or refresh.
-  const draftK = draftKey(draftScope)
-  const initialDraft = loadDraft<{ products: ProductCardState[] }>(draftK)
-  const restoredDraftRef = useRef(initialDraft !== null)
 
-  const [products, setProducts] = useState<ProductCardState[]>(
-    initialDraft?.products?.length ? initialDraft.products : [createEmptyProduct()]
+// ── Helpers ──────────────────────────────────────────────────────────────────
+
+function uid() {
+  return `${Date.now()}-${Math.random().toString(36).slice(2)}`
+}
+
+function createEmptyVariant(defaults?: Partial<ProductVariant>): ProductVariant {
+  return {
+    id: `var-${uid()}`,
+    brand: '', model: '', variant: '', stock: 0, barcode: '',
+    images: [], errors: {}, buyingPrice: 0, sellingPrice: 0, wholeSale: 0,
+    lotContainerName: '', lotSize: 1, lotPrice: 0, initialLots: [],
+    ...defaults,
+  }
+}
+
+function createEmptyProduct(defaults?: Partial<ProductCardState>): ProductCardState {
+  return {
+    id: `prod-${uid()}`,
+    productName: '', category: '', supplierId: '', unit: 'piece',
+    lowStockThreshold: 10, description: '',
+    variants: [createEmptyVariant()],
+    errors: {}, trackLots: false, lotUnit: 'pieces',
+    duplicate: false, collapsed: false,
+    ...defaults,
+  }
+}
+
+function createEmptyLot(): InitialLot {
+  return { id: `lot-${uid()}`, label: '', quantity: 0 }
+}
+
+function marginPct(buy: number, sell: number): number | null {
+  if (!sell || sell <= 0) return null
+  return ((sell - buy) / sell) * 100
+}
+
+function MarginBadge({ buy, sell }: { buy: number; sell: number }) {
+  const pct = marginPct(buy, sell)
+  if (pct === null || (!buy && !sell)) return null
+  return (
+    <span className={cn(
+      'inline-flex items-center rounded px-1.5 py-0.5 text-[10px] font-semibold tabular-nums',
+      pct > 0   && 'bg-emerald-50 text-emerald-700 border border-emerald-200',
+      pct === 0 && 'bg-amber-50   text-amber-700   border border-amber-200',
+      pct < 0   && 'bg-rose-50    text-rose-700    border border-rose-200',
+    )}>
+      {pct >= 0 ? '+' : ''}{pct.toFixed(1)}%
+    </span>
   )
-  const [loading, setLoading] = useState(false)
-  const [categories, setCategories] = useState<string[]>([])
-  const [suppliers, setSuppliers] = useState<Array<{ _id: string; name: string }>>([])
-  const [existingProducts, setExistingProducts] = useState<Product[]>([])
-  // Per-card search results for the duplicate-detection autocomplete.
-  // Fetched lazily when the user types a product name, using namesOnly=true
-  // so only display fields are returned (no inventory join, no full catalog load).
-  const [productSearchResults, setProductSearchResults] = useState<Product[]>([])
-  const [expandedCardId, setExpandedCardId] = useState<string | null>(null)
-  const [quickAddSupplierOpen, setQuickAddSupplierOpen] = useState(false)
-  const [quickAddSupplierId, setQuickAddSupplierId] = useState<string | null>(null)
-  const fileInputRefs = useRef<Record<string, HTMLInputElement | null>>({})
+}
 
-  const [branches, setBranches] = useState<{ _id: string; name: string; code: string }[]>([])
-  const [selectedBranchId, setSelectedBranchId] = useState('')
+// ── Component ────────────────────────────────────────────────────────────────
 
-  useEffect(() => {
-    fetchCategories()
-    fetchSuppliers()
-    // Load branches and pre-select via cookie
-    fetch('/api/branches?status=active')
-      .then(r => r.ok ? r.json() : null)
-      .then(data => {
-        if (!data) return
-        const activeBranches = data.branches || []
-        setBranches(activeBranches)
-        const storeBranchId = useBranchStore.getState().currentBranchId
-        const matched = storeBranchId && activeBranches.find((b: any) => b._id === storeBranchId)
-        setSelectedBranchId(matched ? storeBranchId : activeBranches[0]?._id || '')
-      })
-      .catch(() => {})
-  }, [])
+export const BatchProductForm = forwardRef<BatchProductFormHandle, BatchProductFormProps>(
+  function BatchProductForm(
+    { branchId: branchIdProp, onSuccess, onDirtyChange, draftScope = 'batch-create' },
+    ref,
+  ) {
+    // ── Branch state ─────────────────────────────────────────────────────────
+    const isControlled = branchIdProp !== undefined
+    const [internalBranches,         setInternalBranches]         = useState<{ _id: string; name: string; code: string }[]>([])
+    const [internalSelectedBranchId, setInternalSelectedBranchId] = useState('')
+    const branchId = isControlled ? branchIdProp : internalSelectedBranchId
 
-  // Report unsaved-work presence (any card holds user input or a submit is in
-  // flight) so the hosting dialog can guard against accidental dismissal.
-  // The same signal drives debounced draft persistence (cards are serialized
-  // minus transient flags; images are URL strings, never File objects).
-  useEffect(() => {
-    const hasInput =
-      loading ||
-      products.some(p =>
-        (p.productName || '').trim() !== '' ||
-        (p.category || '').trim() !== '' ||
-        (p.supplierId || '') !== '' ||
-        (p.description || '') !== '' ||
-        p.variants.length > 1 ||
-        p.variants.some(v =>
-          (v.brand || '').trim() !== '' ||
-          (v.model || '').trim() !== '' ||
-          (v.variant || '').trim() !== '' ||
-          (v.barcode || '').trim() !== '' ||
-          v.stock > 0 ||
-          v.buyingPrice > 0 ||
-          v.sellingPrice > 0 ||
-          v.images.length > 0 ||
-          v.initialLots.length > 0
-        )
-      )
-    onDirtyChange?.(hasInput)
-    if (hasInput && !loading) {
-      saveDraftDebounced(draftK, {
-        products: products.map(p => ({
-          ...p,
-          errors: {},
-          duplicate: false,
-          variants: p.variants.map(v => ({ ...v, errors: {} })),
-        })),
-      })
-    } else if (!hasInput) {
-      clearDraft(draftK)
-    }
-  }, [products, loading, onDirtyChange, draftK])
+    const draftK = draftKey(draftScope)
+    const initialDraft = loadDraft<{ products: ProductCardState[] }>(draftK)
+    const restoredDraftRef = useRef(initialDraft !== null)
 
-  // Announce a restored draft once, then flush saves on tab close/refresh.
-  useEffect(() => {
-    if (restoredDraftRef.current) {
-      restoredDraftRef.current = false
-      toast.info('Restored your unsaved product draft', { description: 'Cards from your last session were kept.' })
-    }
-  }, [])
-
-  useEffect(() => {
-    const onLeave = () =>
-      saveDraft(draftK, {
-        products: products.map(p => ({
-          ...p,
-          errors: {},
-          duplicate: false,
-          variants: p.variants.map(v => ({ ...v, errors: {} })),
-        })),
-      })
-    window.addEventListener('pagehide', onLeave)
-    return () => window.removeEventListener('pagehide', onLeave)
-  }, [draftK, products])
-
-  function createEmptyProduct(): ProductCardState {
-    return {
-      id: `temp-${Date.now()}-${Math.random()}`,
-      productName: '',
-      category: '',
-      supplierId: '',
-      unit: 'piece',
-      lowStockThreshold: 10,
-      description: '',
-      variants: [createEmptyVariant()],
-      errors: {},
-      trackLots: false,
-      lotUnit: 'pieces',
-      duplicate: false,
-    }
-  }
-
-  function createEmptyLot(): InitialLot {
-    return { id: `lot-${Date.now()}-${Math.random()}`, label: '', quantity: 0 }
-  }
-
-  function createEmptyVariant(): ProductVariant {
-    return {
-      id: `var-${Date.now()}-${Math.random()}`,
-      brand: '',
-      model: '',
-      variant: '',
-      stock: 0,
-      barcode: '',
-      images: [],
-      errors: {},
-      buyingPrice: 0,
-      sellingPrice: 0,
-      wholeSale: 0,
-      lotContainerName: '',
-      lotSize: 1,
-      lotPrice: 0,
-      initialLots: [],
-    }
-  }
-
-  async function fetchCategories() {
-    try {
-      const response = await fetch('/api/categories')
-      if (response.ok) {
-        const data = await response.json()
-        setCategories(data.categories.map((c: any) => c.name).sort())
-      }
-    } catch (error) {
-      console.error('Failed to load categories:', error)
-    }
-  }
-
-  async function fetchSuppliers() {
-    try {
-      const response = await fetch('/api/suppliers')
-      if (response.ok) {
-        const data = await response.json()
-        setSuppliers(data.suppliers || [])
-      }
-    } catch (error) {
-      console.error('Failed to load suppliers:', error)
-    }
-  }
-
-  async function fetchExistingProducts(query: string) {
-    if (!query || query.length < 2) { setProductSearchResults([]); return }
-    try {
-      const response = await fetch(`/api/products?search=${encodeURIComponent(query)}&namesOnly=true&limit=20`)
-      if (response.ok) {
-        const data = await response.json()
-        setProductSearchResults(data.products || [])
-      }
-    } catch (error) {
-      console.error('Failed to search products:', error)
-    }
-  }
-
-  function addCard() {
-    setExpandedCardId(null)
-    setProducts(prev => [...prev, createEmptyProduct()])
-  }
-
-  function removeCard(id: string) {
-    if (products.length > 1) {
-      setProducts(prev => prev.filter(p => p.id !== id))
-    } else {
-      toast.error('You must keep at least one product card')
-    }
-  }
-
-  function addVariant(cardId: string) {
-    setProducts(prev =>
-      prev.map(p =>
-        p.id === cardId
-          ? { ...p, variants: [...p.variants, createEmptyVariant()] }
-          : p
-      )
+    const [products, setProducts] = useState<ProductCardState[]>(
+      initialDraft?.products?.length ? initialDraft.products : [createEmptyProduct()]
     )
-  }
+    const [loading, setLoading] = useState(false)
+    const [categories, setCategories] = useState<string[]>([])
+    const [suppliers,  setSuppliers]  = useState<{ _id: string; name: string }[]>([])
+    const [productSearchResults, setProductSearchResults] = useState<SearchProduct[]>([])
 
-  function removeVariant(cardId: string, variantId: string) {
-    setProducts(prev =>
-      prev.map(p =>
-        p.id === cardId
-          ? {
-              ...p,
-              variants: p.variants.filter(v => v.id !== variantId),
-            }
-          : p
-      )
-    )
-  }
+    // Which card's name/category/supplier popover is open (at most one each)
+    const [openNamePopover,     setOpenNamePopover]     = useState<string | null>(null)
+    const [openCategoryPopover, setOpenCategoryPopover] = useState<string | null>(null)
+    const [openSupplierPopover, setOpenSupplierPopover] = useState<string | null>(null)
 
-  function updateProduct(id: string, updates: Partial<ProductCardState>) {
-    setProducts(prev =>
-      prev.map(p =>
-        p.id === id
-          ? {
-              ...p,
-              ...updates,
-              ...(updates.lowStockThreshold !== undefined && { lowStockThreshold: typeof updates.lowStockThreshold === 'string' ? parseFloat(updates.lowStockThreshold) || 0 : updates.lowStockThreshold }),
-            }
-          : p
-      )
-    )
-  }
+    // Track inline category search text per-card so the input stays independent
+    const [categorySearch, setCategorySearch] = useState<Record<string, string>>({})
+    // Track which category creation is in-flight (cardId → true)
+    const [creatingCategory, setCreatingCategory] = useState<Record<string, boolean>>({})
 
-  function updateVariant(cardId: string, variantId: string, updates: Partial<ProductVariant>) {
-    setProducts(prev =>
-      prev.map(p =>
-        p.id === cardId
-          ? {
-              ...p,
-              variants: p.variants.map(v =>
-                v.id === variantId
-                  ? {
-                      ...v,
-                      ...updates,
-                      ...(updates.stock        !== undefined && { stock:        typeof updates.stock        === 'string' ? parseFloat(updates.stock)        || 0 : updates.stock }),
-                      ...(updates.buyingPrice  !== undefined && { buyingPrice:  typeof updates.buyingPrice  === 'string' ? parseFloat(updates.buyingPrice)  || 0 : updates.buyingPrice }),
-                      ...(updates.sellingPrice !== undefined && { sellingPrice: typeof updates.sellingPrice === 'string' ? parseFloat(updates.sellingPrice) || 0 : updates.sellingPrice }),
-                      ...(updates.wholeSale    !== undefined && { wholeSale:    typeof updates.wholeSale    === 'string' ? parseFloat(updates.wholeSale)    || 0 : updates.wholeSale }),
-                      ...(updates.lotSize      !== undefined && { lotSize:      typeof updates.lotSize      === 'string' ? parseFloat(updates.lotSize)      || 1 : updates.lotSize }),
-                      ...(updates.lotPrice     !== undefined && { lotPrice:     typeof updates.lotPrice     === 'string' ? parseFloat(updates.lotPrice)     || 0 : updates.lotPrice }),
-                    }
-                  : v
-              ),
-            }
-          : p
-      )
-    )
-  }
+    // Which product card has its Description panel expanded (accordion: 0 or 1 open at a time)
+    // Key: productId. The variant image panels are managed in VariantRow local state,
+    // but we coordinate them via a global "active panel" id so only one is open at once.
+    const [openDescriptionId, setOpenDescriptionId] = useState<string | null>(null)
+    // Global active-panel tracking for variant image panels so accordion closes others.
+    // Format: `${productId}::${variantId}` or null.
+    const [openImagePanelKey, setOpenImagePanelKey] = useState<string | null>(null)
 
-  // ── Variant-level lot helpers ──────────────────────────────────────────────
+    const [quickAddSupplierOpen, setQuickAddSupplierOpen] = useState(false)
+    const [quickAddSupplierId,   setQuickAddSupplierId]   = useState<string | null>(null)
+    const fileInputRefs = useRef<Record<string, HTMLInputElement | null>>({})
 
-  function addVariantLot(cardId: string, variantId: string) {
-    setProducts(prev => prev.map(p =>
-      p.id !== cardId ? p : {
-        ...p,
-        variants: p.variants.map(v =>
-          v.id !== variantId ? v : {
-            ...v,
-            initialLots: [...v.initialLots, createEmptyLot()],
-          }
-        ),
-      }
-    ))
-  }
-
-  function removeVariantLot(cardId: string, variantId: string, lotId: string) {
-    setProducts(prev => prev.map(p =>
-      p.id !== cardId ? p : {
-        ...p,
-        variants: p.variants.map(v =>
-          v.id !== variantId ? v : {
-            ...v,
-            initialLots: v.initialLots.filter(l => l.id !== lotId),
-          }
-        ),
-      }
-    ))
-  }
-
-  function updateVariantLot(cardId: string, variantId: string, lotId: string, field: keyof InitialLot, value: string | number) {
-    setProducts(prev => prev.map(p =>
-      p.id !== cardId ? p : {
-        ...p,
-        variants: p.variants.map(v =>
-          v.id !== variantId ? v : {
-            ...v,
-            initialLots: v.initialLots.map(l =>
-              l.id !== lotId ? l : { ...l, [field]: value }
-            ),
-          }
-        ),
-      }
-    ))
-  }
-
-  function clearErrors(id: string) {
-    updateProduct(id, { errors: {} })
-  }
-
-  function clearVariantErrors(cardId: string, variantId: string) {
-    updateVariant(cardId, variantId, { errors: {} })
-  }
-
-  async function uploadImages(cardId: string, variantId: string, files: FileList | File[]) {
-    try {
-      const newUrls: string[] = []
-
-      for (const file of Array.from(files)) {
-        const fd = new FormData()
-        fd.append('media', file)
-
-        const res = await fetch('/api/media/upload', { method: 'POST', body: fd })
-        if (!res.ok) {
-          const d = await res.json()
-          toast.error(d.error ?? `Failed to upload "${file.name}"`)
-          continue
-        }
-        const data = await res.json()
-        newUrls.push(data.url)
-      }
-
-      if (newUrls.length) {
-        const product = products.find(p => p.id === cardId)
-        const variant = product?.variants.find(v => v.id === variantId)
-        if (variant) {
-          updateVariant(cardId, variantId, {
-            images: [...variant.images, ...newUrls],
+    // ── Fetch reference data ─────────────────────────────────────────────────
+    useEffect(() => {
+      fetch('/api/categories')
+        .then(r => r.ok ? r.json() : null)
+        .then(d => d && setCategories(d.categories.map((c: any) => c.name).sort()))
+        .catch(() => {})
+      fetch('/api/suppliers')
+        .then(r => r.ok ? r.json() : null)
+        .then(d => d && setSuppliers(d.suppliers || []))
+        .catch(() => {})
+      if (!isControlled) {
+        fetch('/api/branches?status=active')
+          .then(r => r.ok ? r.json() : null)
+          .then(data => {
+            if (!data) return
+            const active = data.branches || []
+            setInternalBranches(active)
+            const stored = useBranchStore.getState().currentBranchId
+            const matched = stored && active.find((b: any) => b._id === stored)
+            setInternalSelectedBranchId(matched ? stored : active[0]?._id || '')
           })
-        }
+          .catch(() => {})
       }
-    } catch (err: any) {
-      toast.error(err.message || 'Upload failed')
-    }
-  }
+    }, [isControlled])
 
-  async function removeImage(cardId: string, variantId: string, index: number) {
-    const product = products.find(p => p.id === cardId)
-    const variant = product?.variants.find(v => v.id === variantId)
-    if (variant?.images) {
-      const updated = variant.images.filter((_, i) => i !== index)
-      updateVariant(cardId, variantId, { images: updated })
-      toast.success('Image removed')
-    }
-  }
-
-  function validateVariant(variant: ProductVariant): Record<string, string> {
-    const errors: Record<string, string> = {}
-    if (!variant.brand?.trim()) errors.brand = 'Brand is required'
-    if (variant.stock === undefined || variant.stock < 0) errors.stock = 'Stock must be 0 or greater'
-    if (variant.buyingPrice === undefined || variant.buyingPrice <= 0) errors.buyingPrice = 'Buying price required'
-    if (variant.sellingPrice === undefined || variant.sellingPrice <= 0) errors.sellingPrice = 'Selling price required'
-    return errors
-  }
-
-  function validateProduct(product: ProductCardState): Record<string, string> {
-    const errors: Record<string, string> = {}
-    if (!product.productName?.trim()) errors.productName = 'Product name is required'
-    if (!product.category?.trim()) errors.category = 'Category is required'
-    if (!product.unit?.trim()) errors.unit = 'Unit is required'
-    return errors
-  }
-
-  function validateAllProducts(): boolean {
-    let isValid = true
-    const updated = products.map(product => {
-      const productErrors = validateProduct(product)
-      if (Object.keys(productErrors).length > 0) {
-        isValid = false
+    // ── Draft dirty-state + persistence ─────────────────────────────────────
+    useEffect(() => {
+      const hasInput =
+        loading ||
+        products.some(p =>
+          (p.productName || '').trim() ||
+          (p.category    || '').trim() ||
+          (p.supplierId  || '')        ||
+          (p.description || '')        ||
+          p.variants.length > 1 ||
+          p.variants.some(v =>
+            (v.brand   || '').trim() || (v.model   || '').trim() ||
+            (v.variant || '').trim() || (v.barcode || '').trim() ||
+            v.stock > 0 || v.buyingPrice > 0 || v.sellingPrice > 0 ||
+            v.images.length > 0 || v.initialLots.length > 0
+          )
+        )
+      onDirtyChange?.(!!hasInput)
+      if (hasInput && !loading) {
+        saveDraftDebounced(draftK, {
+          products: products.map(p => ({
+            ...p, errors: {}, duplicate: false,
+            variants: p.variants.map(v => ({ ...v, errors: {} })),
+          })),
+        })
+      } else if (!hasInput) {
+        clearDraft(draftK)
       }
+    }, [products, loading, onDirtyChange, draftK])
 
-      const updatedVariants = product.variants.map(variant => {
-        const variantErrors = validateVariant(variant)
-        // For lot-tracked products the stock field is hidden — don't validate it
-        if (product.trackLots) delete variantErrors.stock
-        if (Object.keys(variantErrors).length > 0) {
-          isValid = false
+    useEffect(() => {
+      if (restoredDraftRef.current) {
+        restoredDraftRef.current = false
+        toast.info('Restored your unsaved product draft', {
+          description: 'Cards from your last session were kept.',
+        })
+      }
+    }, [])
+
+    useEffect(() => {
+      const onLeave = () =>
+        saveDraft(draftK, {
+          products: products.map(p => ({
+            ...p, errors: {}, duplicate: false,
+            variants: p.variants.map(v => ({ ...v, errors: {} })),
+          })),
+        })
+      window.addEventListener('pagehide', onLeave)
+      return () => window.removeEventListener('pagehide', onLeave)
+    }, [draftK, products])
+
+    // ── Imperative handle ────────────────────────────────────────────────────
+    useImperativeHandle(ref, () => ({
+      submitBatch,
+      clearAll: () => {
+        setProducts([createEmptyProduct()])
+        setOpenDescriptionId(null)
+        setOpenImagePanelKey(null)
+      },
+      getSummary: () => ({
+        items:    products.length,
+        variants: products.reduce((s, p) => s + p.variants.length, 0),
+        stock:    products.reduce((s, p) => s + p.variants.reduce((vs, v) => vs + (Number(v.stock) || 0), 0), 0),
+        loading,
+      }),
+    }))
+
+    // ── Mutators ─────────────────────────────────────────────────────────────
+
+    function addCard() {
+      const prev = products[products.length - 1]
+      setProducts(ps => [...ps, createEmptyProduct(
+        prev ? { category: prev.category, supplierId: prev.supplierId, unit: prev.unit, lowStockThreshold: prev.lowStockThreshold } : {}
+      )])
+    }
+
+    function removeCard(id: string) {
+      if (products.length <= 1) { toast.error('You must keep at least one product card'); return }
+      setProducts(ps => ps.filter(p => p.id !== id))
+    }
+
+    function toggleCollapse(id: string) {
+      setProducts(ps => ps.map(p => p.id === id ? { ...p, collapsed: !p.collapsed } : p))
+    }
+
+    function updateProduct(id: string, updates: Partial<ProductCardState>) {
+      setProducts(ps => ps.map(p => {
+        if (p.id !== id) return p
+        const next = { ...p, ...updates }
+        if (updates.lowStockThreshold !== undefined) {
+          next.lowStockThreshold = typeof updates.lowStockThreshold === 'string'
+            ? parseFloat(updates.lowStockThreshold as string) || 0
+            : (updates.lowStockThreshold as number)
         }
-        return { ...variant, errors: variantErrors }
+        return next
+      }))
+    }
+
+    function clearProductErrors(id: string) {
+      setProducts(ps => ps.map(p => p.id === id ? { ...p, errors: {} } : p))
+    }
+
+    function addVariant(cardId: string) {
+      setProducts(ps => ps.map(p => {
+        if (p.id !== cardId) return p
+        const prev = p.variants[p.variants.length - 1]
+        const next = createEmptyVariant(prev ? {
+          brand: prev.brand, buyingPrice: prev.buyingPrice,
+          sellingPrice: prev.sellingPrice, wholeSale: prev.wholeSale,
+        } : {})
+        return { ...p, variants: [...p.variants, next] }
+      }))
+    }
+
+    function duplicateVariant(cardId: string, variantId: string) {
+      setProducts(ps => ps.map(p => {
+        if (p.id !== cardId) return p
+        const src = p.variants.find(v => v.id === variantId)
+        if (!src) return p
+        const copy: ProductVariant = {
+          ...src, id: `var-${uid()}`, errors: {}, stock: 0,
+          initialLots: src.initialLots.map(l => ({ ...l, id: `lot-${uid()}` })),
+        }
+        const idx = p.variants.findIndex(v => v.id === variantId)
+        const next = [...p.variants]
+        next.splice(idx + 1, 0, copy)
+        return { ...p, variants: next }
+      }))
+    }
+
+    function removeVariant(cardId: string, variantId: string) {
+      setProducts(ps => ps.map(p => {
+        if (p.id !== cardId || p.variants.length <= 1) return p
+        return { ...p, variants: p.variants.filter(v => v.id !== variantId) }
+      }))
+    }
+
+    function updateVariant(cardId: string, variantId: string, updates: Partial<ProductVariant>) {
+      setProducts(ps => ps.map(p => {
+        if (p.id !== cardId) return p
+        return {
+          ...p,
+          variants: p.variants.map(v => {
+            if (v.id !== variantId) return v
+            const next = { ...v, ...updates }
+            const coerce = (k: keyof ProductVariant, fb: number) => {
+              const val = (updates as any)[k]
+              if (val !== undefined) (next as any)[k] = typeof val === 'string' ? parseFloat(val) || fb : val
+            }
+            coerce('stock', 0); coerce('buyingPrice', 0); coerce('sellingPrice', 0)
+            coerce('wholeSale', 0); coerce('lotSize', 1); coerce('lotPrice', 0)
+            return next
+          }),
+        }
+      }))
+    }
+
+    function clearVariantErrors(cardId: string, variantId: string) {
+      setProducts(ps => ps.map(p => {
+        if (p.id !== cardId) return p
+        return { ...p, variants: p.variants.map(v => v.id === variantId ? { ...v, errors: {} } : v) }
+      }))
+    }
+
+    // ── Lot helpers ──────────────────────────────────────────────────────────
+    function addVariantLot(cardId: string, variantId: string) {
+      setProducts(ps => ps.map(p => p.id !== cardId ? p : {
+        ...p, variants: p.variants.map(v => v.id !== variantId ? v : {
+          ...v, initialLots: [...v.initialLots, createEmptyLot()],
+        }),
+      }))
+    }
+    function removeVariantLot(cardId: string, variantId: string, lotId: string) {
+      setProducts(ps => ps.map(p => p.id !== cardId ? p : {
+        ...p, variants: p.variants.map(v => v.id !== variantId ? v : {
+          ...v, initialLots: v.initialLots.filter(l => l.id !== lotId),
+        }),
+      }))
+    }
+    function updateVariantLot(cardId: string, variantId: string, lotId: string, field: keyof InitialLot, value: string | number) {
+      setProducts(ps => ps.map(p => p.id !== cardId ? p : {
+        ...p, variants: p.variants.map(v => v.id !== variantId ? v : {
+          ...v, initialLots: v.initialLots.map(l => l.id !== lotId ? l : { ...l, [field]: value }),
+        }),
+      }))
+    }
+
+    // ── Category inline-create ────────────────────────────────────────────────
+    // POST /api/categories { name } → 201 on success, 400 if duplicate.
+    // On success: add to local `categories` list, select it on the card.
+    async function createCategory(cardId: string, name: string) {
+      const trimmed = name.trim()
+      if (!trimmed) return
+      // If it already exists locally just select it
+      if (categories.some(c => c.toLowerCase() === trimmed.toLowerCase())) {
+        const existing = categories.find(c => c.toLowerCase() === trimmed.toLowerCase())!
+        updateProduct(cardId, { category: existing })
+        setOpenCategoryPopover(null)
+        return
+      }
+      setCreatingCategory(prev => ({ ...prev, [cardId]: true }))
+      try {
+        const res = await fetch('/api/categories', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ name: trimmed }),
+        })
+        if (res.ok) {
+          setCategories(prev => [...prev, trimmed].sort())
+          updateProduct(cardId, { category: trimmed })
+          if (products.find(p => p.id === cardId)?.errors.category) clearProductErrors(cardId)
+          setOpenCategoryPopover(null)
+          setCategorySearch(prev => ({ ...prev, [cardId]: '' }))
+          toast.success(`Category "${trimmed}" created`)
+        } else {
+          const d = await res.json()
+          // 400 = already exists remotely but not in local list → just select it
+          if (res.status === 400) {
+            setCategories(prev => [...prev, trimmed].sort())
+            updateProduct(cardId, { category: trimmed })
+            setOpenCategoryPopover(null)
+          } else {
+            toast.error(d.error || 'Failed to create category')
+          }
+        }
+      } catch {
+        toast.error('Failed to create category')
+      } finally {
+        setCreatingCategory(prev => ({ ...prev, [cardId]: false }))
+      }
+    }
+
+    // ── Product name search ──────────────────────────────────────────────────
+    const searchTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+    function fetchProductSearch(query: string) {
+      if (searchTimerRef.current) clearTimeout(searchTimerRef.current)
+      if (!query || query.length < 2) { setProductSearchResults([]); return }
+      searchTimerRef.current = setTimeout(async () => {
+        try {
+          const res = await fetch(`/api/products?search=${encodeURIComponent(query)}&namesOnly=true&limit=20`)
+          if (res.ok) setProductSearchResults((await res.json()).products || [])
+        } catch {}
+      }, 220)
+    }
+
+    // ── Image upload ─────────────────────────────────────────────────────────
+    async function uploadImages(cardId: string, variantId: string, files: FileList | File[]) {
+      const newUrls: string[] = []
+      for (const file of Array.from(files)) {
+        const fd = new FormData(); fd.append('media', file)
+        const res = await fetch('/api/media/upload', { method: 'POST', body: fd })
+        if (!res.ok) { toast.error((await res.json()).error ?? `Failed to upload "${file.name}"`); continue }
+        newUrls.push((await res.json()).url)
+      }
+      if (newUrls.length) {
+        const v = products.find(p => p.id === cardId)?.variants.find(v => v.id === variantId)
+        if (v) updateVariant(cardId, variantId, { images: [...v.images, ...newUrls] })
+      }
+    }
+    function removeImage(cardId: string, variantId: string, index: number) {
+      const v = products.find(p => p.id === cardId)?.variants.find(v => v.id === variantId)
+      if (v) updateVariant(cardId, variantId, { images: v.images.filter((_, i) => i !== index) })
+    }
+
+    // ── Validation ───────────────────────────────────────────────────────────
+    function validateAll(): boolean {
+      let valid = true
+      const updated = products.map(product => {
+        const pe: Record<string, string> = {}
+        if (!product.productName?.trim()) pe.productName = 'Product name is required'
+        if (!product.category?.trim())    pe.category    = 'Category is required'
+        if (!product.unit?.trim())        pe.unit        = 'Unit is required'
+        if (Object.keys(pe).length) valid = false
+        const variants = product.variants.map(v => {
+          const ve: Record<string, string> = {}
+          if (v.buyingPrice  <= 0) ve.buyingPrice  = 'Buying price required'
+          if (v.sellingPrice <= 0) ve.sellingPrice = 'Selling price required'
+          if (!product.trackLots && v.stock < 0) ve.stock = 'Stock ≥ 0'
+          if (Object.keys(ve).length) valid = false
+          return { ...v, errors: ve }
+        })
+        return { ...product, variants, errors: pe }
       })
-
-      return { ...product, variants: updatedVariants, errors: productErrors }
-    })
-    setProducts(updated)
-    return isValid
-  }
-
-async function submitBatch() {
-    if (!validateAllProducts()) {
-      toast.error('Please fix validation errors before submitting')
-      return
+      setProducts(updated)
+      return valid
     }
 
-    if (!selectedBranchId) {
-      toast.error('Please select a branch')
-      return
-    }
+    // ── Submit ───────────────────────────────────────────────────────────────
+    async function submitBatch() {
+      if (!validateAll()) { toast.error('Please fix validation errors before submitting'); return }
+      if (!branchId) { toast.error('Please select a branch'); return }
 
-    setLoading(true)
-    const results = { success: 0, failed: 0, duplicates: [] as string[], errors: [] as any[] }
+      setLoading(true)
+      const results = { success: 0, failed: 0, duplicates: [] as string[], errors: [] as { productName: string; error: string }[] }
 
-    try {
-      for (const product of products) {
-        for (const variant of product.variants) {
-          try {
-            const { id: varId, errors: varErrors, images: varImages, initialLots: varLots, ...varData } = variant
-            const { id: prodId, errors: prodErrors, variants: _variants, ...prodData } = product
+      try {
+        for (const product of products) {
+          for (const variant of product.variants) {
+            try {
+              const { id: _pi, errors: _pe, variants: _pv, collapsed: _pc, ...prodData } = product
+              const { id: _vi, errors: _ve, images: varImages, initialLots: varLots, ...varData } = variant
 
-            // For lot-tracked products, stock = sum of this variant's initial lots (or 0)
-            const openingStock = product.trackLots
-              ? varLots.reduce((s, l) => s + (Number(l.quantity) || 0), 0)
-              : variant.stock
+              const openingStock = product.trackLots
+                ? varLots.reduce((s, l) => s + (Number(l.quantity) || 0), 0)
+                : variant.stock
+              const effectiveStock = product.trackLots && varLots.length > 0 ? 0 : openingStock
 
-            // When trackLots is on and initial lots are defined, the batch
-            // creation endpoint ($inc) will set the stock. Create with stock: 0
-            // to avoid double-counting.
-            const effectiveStock = product.trackLots && varLots.length > 0
-              ? 0
-              : openingStock
+              const payload = { ...prodData, ...varData, stock: effectiveStock, images: varImages, branchId }
 
-            const createData = {
-              ...prodData,   // productName, category, supplierId, unit, lowStockThreshold, description, trackLots, lotUnit
-              ...varData,    // brand, model, variant, stock, barcode, buyingPrice, sellingPrice, wholeSale, lotContainerName, lotSize, lotPrice
-              stock:    effectiveStock,
-              images:   varImages,
-              branchId: selectedBranchId,
-            }
+              const res = await fetch('/api/products', {
+                method: 'POST', headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(payload),
+              })
 
-            const response = await fetch('/api/products', {
-              method:  'POST',
-              headers: { 'Content-Type': 'application/json' },
-              body:    JSON.stringify(createData),
-            })
-
-            if (!response.ok) {
-              const data = await response.json()
-              if (data.duplicate) {
-                setProducts(prev => prev.map(p =>
-                  p.id === product.id ? { ...p, duplicate: true } : p
-                ))
-                const label = [variant.variant, variant.brand, product.productName].filter(Boolean).join(' ')
-                results.duplicates.push(label)
-              } else {
-                results.failed++
-                results.errors.push({
-                  productName: `${product.productName}${variant.brand ? ` (${variant.brand})` : ''}`,
-                  error: data.error || 'Failed to create product',
-                })
+              if (!res.ok) {
+                const data = await res.json()
+                if (data.duplicate) {
+                  setProducts(prev => prev.map(p => p.id === product.id ? { ...p, duplicate: true } : p))
+                  results.duplicates.push([variant.variant, variant.brand, product.productName].filter(Boolean).join(' '))
+                } else {
+                  results.failed++
+                  results.errors.push({ productName: `${product.productName}${variant.brand ? ` (${variant.brand})` : ''}`, error: data.error || 'Failed' })
+                }
+                continue
               }
-              continue
-            }
 
-            const created = await response.json()
+              const created = await res.json()
 
-            // ── Create opening-balance lots for this variant ────────────────
-            if (product.trackLots && varLots.length > 0) {
-              const validLots = varLots.filter(l => Number(l.quantity) > 0)
-              if (validLots.length > 0) {
-                const batchRes = await fetch(`/api/products/${created._id}/batches`, {
-                  method:  'POST',
-                  headers: { 'Content-Type': 'application/json' },
-                  body:    JSON.stringify({
-                    branchId:    selectedBranchId,
-                    lots:        validLots.map(l => ({ label: l.label || `Lot ${l.id}`, quantity: Number(l.quantity) })),
-                    buyingPrice: variant.buyingPrice,
-                    notes:       'Opening balance',
-                  }),
-                })
-                if (!batchRes.ok) {
-                  const batchData = await batchRes.json()
-                  toast.warning(`Product created but lots failed: ${batchData.error || 'Unknown error'}. Add lots via Stock In.`)
+              if (product.trackLots && varLots.length > 0) {
+                const validLots = varLots.filter(l => Number(l.quantity) > 0)
+                if (validLots.length) {
+                  const br = await fetch(`/api/products/${created._id}/batches`, {
+                    method: 'POST', headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                      branchId, lots: validLots.map(l => ({ label: l.label || `Lot ${l.id}`, quantity: Number(l.quantity) })),
+                      buyingPrice: variant.buyingPrice, notes: 'Opening balance',
+                    }),
+                  })
+                  if (!br.ok) {
+                    const bd = await br.json()
+                    toast.warning(`Product created but lots failed: ${bd.error || 'Unknown error'}. Add lots via Stock In.`)
+                  }
                 }
               }
+              results.success++
+            } catch (err) {
+              results.failed++
+              results.errors.push({ productName: `${product.productName} (${variant.variant || variant.brand})`, error: err instanceof Error ? err.message : 'Unknown error' })
             }
-
-            results.success++
-          } catch (error) {
-            results.failed++
-            results.errors.push({
-              productName: `${product.productName} (${variant.variant || variant.brand})`,
-              error: error instanceof Error ? error.message : 'Unknown error',
-            })
           }
         }
-      }
 
-      if (results.success > 0) {
-        toast.success(`✓ ${results.success} product${results.success !== 1 ? 's' : ''} created`)
-        try { sessionStorage.removeItem('sessionProducts') } catch {}
-        // Drop the persisted draft only when nothing is left pending in the UI
-        // (failures/duplicates keep their cards on screen with their draft).
-        if (results.failed === 0 && results.duplicates.length === 0) {
-          clearDraft(draftK)
+        if (results.success > 0) {
+          toast.success(`✓ ${results.success} product${results.success !== 1 ? 's' : ''} created`)
+          try { sessionStorage.removeItem('sessionProducts') } catch {}
+          if (results.failed === 0 && results.duplicates.length === 0) clearDraft(draftK)
+          emitInventoryEvent({ type: 'products-changed', hint: 'created', source: 'main' })
+          onSuccess()
         }
-        emitInventoryEvent({ type: 'products-changed', hint: 'created', source: 'main' })
-        onSuccess()
+        if (results.duplicates.length) {
+          toast.warning(
+            `Duplicate${results.duplicates.length !== 1 ? 's' : ''} detected: ${results.duplicates.join(', ')} already exist${results.duplicates.length === 1 ? 's' : ''} in your catalog`,
+            { duration: 6000 }
+          )
+        }
+        if (results.failed > 0) {
+          toast.error(`${results.failed} item${results.failed !== 1 ? 's' : ''} failed to create`, {
+            description: results.errors.map(e => `${e.productName}: ${e.error}`).join('\n'), duration: 6000,
+          })
+        }
+        if (!results.success && !results.duplicates.length && !results.failed) toast.info('Nothing to create')
+      } finally {
+        setLoading(false)
       }
-
-      if (results.duplicates.length > 0) {
-        toast.warning(
-          `Duplicate${results.duplicates.length !== 1 ? 's' : ''} detected: ${results.duplicates.join(', ')} already exist${results.duplicates.length === 1 ? 's' : ''} in your catalog`,
-          { duration: 6000 }
-        )
-      }
-
-      if (results.failed > 0) {
-        const errorMsg = results.errors.map(e => `${e.productName}: ${e.error}`).join('\n')
-        toast.error(
-          `${results.failed} item${results.failed !== 1 ? 's' : ''} failed to create`,
-          { description: errorMsg, duration: 6000 }
-        )
-      }
-
-      if (results.success === 0 && results.duplicates.length === 0 && results.failed === 0) {
-        toast.info('Nothing to create')
-      }
-    } finally {
-      setLoading(false)
     }
+
+    // ── Supplier quick-add ───────────────────────────────────────────────────
+    function handleQuickAddSupplierSuccess(newSupplier: { _id: string; name: string }) {
+      setSuppliers(prev => [...prev, newSupplier])
+      if (quickAddSupplierId) { updateProduct(quickAddSupplierId, { supplierId: newSupplier._id }); setQuickAddSupplierId(null) }
+    }
+
+    // ── Render ───────────────────────────────────────────────────────────────
+    const totalItems    = products.length
+    const totalVariants = products.reduce((s, p) => s + p.variants.length, 0)
+    const totalStock    = products.reduce((s, p) => s + p.variants.reduce((vs, v) => vs + (Number(v.stock) || 0), 0), 0)
+
+    return (
+      <div className="space-y-3">
+        {/* Dialog-mode branch selector */}
+        {!isControlled && (
+          <div className="pb-1">
+            <label className="text-xs font-medium text-muted-foreground">Create items in branch</label>
+            {internalBranches.length <= 1 ? (
+              <div className="mt-1 flex h-9 items-center rounded-md border bg-muted px-3 text-sm font-medium text-muted-foreground">
+                {internalBranches[0]?.name || 'No branch available'}
+              </div>
+            ) : (
+              <select
+                value={internalSelectedBranchId}
+                onChange={e => setInternalSelectedBranchId(e.target.value)}
+                className="mt-1 h-9 w-full rounded-md border bg-background px-3 text-sm"
+                disabled={loading}
+              >
+                <option value="">Select branch…</option>
+                {internalBranches.map(b => (
+                  <option key={b._id} value={b._id}>{b.name} ({b.code})</option>
+                ))}
+              </select>
+            )}
+          </div>
+        )}
+
+        {/* Product Cards */}
+        <div className="space-y-3">
+          {products.map((product, index) => (
+            <ProductCard
+              key={product.id}
+              product={product}
+              index={index}
+              totalCards={products.length}
+              loading={loading}
+              categories={categories}
+              suppliers={suppliers}
+              productSearchResults={productSearchResults}
+              openNamePopover={openNamePopover}
+              openCategoryPopover={openCategoryPopover}
+              openSupplierPopover={openSupplierPopover}
+              categorySearch={categorySearch[product.id] || ''}
+              creatingCategory={!!creatingCategory[product.id]}
+              openDescriptionId={openDescriptionId}
+              openImagePanelKey={openImagePanelKey}
+              fileInputRefs={fileInputRefs}
+              onToggleCollapse={() => toggleCollapse(product.id)}
+              onRemoveCard={() => removeCard(product.id)}
+              onUpdateProduct={u => updateProduct(product.id, u)}
+              onClearProductErrors={() => clearProductErrors(product.id)}
+              onAddVariant={() => addVariant(product.id)}
+              onDuplicateVariant={vid => duplicateVariant(product.id, vid)}
+              onRemoveVariant={vid => removeVariant(product.id, vid)}
+              onUpdateVariant={(vid, u) => updateVariant(product.id, vid, u)}
+              onClearVariantErrors={vid => clearVariantErrors(product.id, vid)}
+              onAddLot={vid => addVariantLot(product.id, vid)}
+              onRemoveLot={(vid, lid) => removeVariantLot(product.id, vid, lid)}
+              onUpdateLot={(vid, lid, f, v) => updateVariantLot(product.id, vid, lid, f, v)}
+              onUploadImages={(vid, files) => uploadImages(product.id, vid, files)}
+              onRemoveImage={(vid, i) => removeImage(product.id, vid, i)}
+              onSearchProducts={fetchProductSearch}
+              onSetOpenNamePopover={setOpenNamePopover}
+              onSetOpenCategoryPopover={setOpenCategoryPopover}
+              onSetOpenSupplierPopover={setOpenSupplierPopover}
+              onSetCategorySearch={(s) => setCategorySearch(prev => ({ ...prev, [product.id]: s }))}
+              onCreateCategory={name => createCategory(product.id, name)}
+              onSetOpenDescriptionId={setOpenDescriptionId}
+              onSetOpenImagePanelKey={setOpenImagePanelKey}
+              onOpenQuickAddSupplier={() => { setQuickAddSupplierId(product.id); setQuickAddSupplierOpen(true) }}
+            />
+          ))}
+        </div>
+
+        {/* Add Another Item */}
+        <Button
+          type="button"
+          variant="outline"
+          onClick={addCard}
+          disabled={loading}
+          className="w-full h-9 border-emerald-200 bg-emerald-50 text-emerald-800 hover:bg-emerald-100 hover:border-emerald-300 font-medium"
+        >
+          <Plus size={15} className="mr-1.5" />
+          Add Another Item
+        </Button>
+
+        {/* Quick Add Supplier Dialog */}
+        <QuickAddSupplierDialog
+          open={quickAddSupplierOpen}
+          onOpenChange={setQuickAddSupplierOpen}
+          onSuccess={handleQuickAddSupplierSuccess}
+        />
+
+        {/* Dialog-mode footer */}
+        {!isControlled && (
+          <div className="flex items-center justify-between gap-3 border-t pt-3">
+            <div className="flex min-w-0 items-center gap-2 text-sm text-muted-foreground">
+              <PackageCheck size={15} className="shrink-0 text-emerald-600" />
+              <span className="font-medium text-foreground">{totalItems} item{totalItems !== 1 ? 's' : ''}</span>
+              <span className="text-muted-foreground/50">·</span>
+              <span>{totalVariants} variant{totalVariants !== 1 ? 's' : ''}</span>
+              <span className="text-muted-foreground/50">·</span>
+              <span>{totalStock} total stock</span>
+            </div>
+            <div className="flex shrink-0 items-center gap-2">
+              <Button type="button" variant="ghost" size="sm" disabled={loading}
+                onClick={() => { setProducts([createEmptyProduct()]); setOpenDescriptionId(null); setOpenImagePanelKey(null) }}
+                className="h-8 text-sm text-rose-600 hover:bg-rose-50 hover:text-rose-700"
+              >Clear All</Button>
+              <Button type="button" size="sm" onClick={submitBatch} disabled={loading}
+                className="h-8 min-w-[160px] bg-emerald-600 text-white hover:bg-emerald-700"
+              >
+                {loading
+                  ? <><Loader2 size={14} className="mr-1.5 animate-spin" />Saving…</>
+                  : <>Save All Items ({totalItems})</>
+                }
+              </Button>
+            </div>
+          </div>
+        )}
+      </div>
+    )
   }
+)
 
-  function handleQuickAddSupplierSuccess(newSupplier: { _id: string; name: string }) {
-    setSuppliers(prev => [...prev, newSupplier])
-    if (quickAddSupplierId) {
-      updateProduct(quickAddSupplierId, { supplierId: newSupplier._id })
-      setQuickAddSupplierId(null)
-    }
+// ── ProductCard ───────────────────────────────────────────────────────────────
+
+interface ProductCardProps {
+  product: ProductCardState
+  index: number
+  totalCards: number
+  loading: boolean
+  categories: string[]
+  suppliers: { _id: string; name: string }[]
+  productSearchResults: SearchProduct[]
+  openNamePopover: string | null
+  openCategoryPopover: string | null
+  openSupplierPopover: string | null
+  /** Current live search text for this card's category combobox */
+  categorySearch: string
+  creatingCategory: boolean
+  /** Which product card has its Description panel open (accordion) */
+  openDescriptionId: string | null
+  /** Which variant image panel is open: `${productId}::${variantId}` or null */
+  openImagePanelKey: string | null
+  fileInputRefs: React.MutableRefObject<Record<string, HTMLInputElement | null>>
+  onToggleCollapse: () => void
+  onRemoveCard: () => void
+  onUpdateProduct: (u: Partial<ProductCardState>) => void
+  onClearProductErrors: () => void
+  onAddVariant: () => void
+  onDuplicateVariant: (variantId: string) => void
+  onRemoveVariant: (variantId: string) => void
+  onUpdateVariant: (variantId: string, u: Partial<ProductVariant>) => void
+  onClearVariantErrors: (variantId: string) => void
+  onAddLot: (variantId: string) => void
+  onRemoveLot: (variantId: string, lotId: string) => void
+  onUpdateLot: (variantId: string, lotId: string, field: keyof InitialLot, value: string | number) => void
+  onUploadImages: (variantId: string, files: FileList | File[]) => void
+  onRemoveImage: (variantId: string, index: number) => void
+  onSearchProducts: (q: string) => void
+  onSetOpenNamePopover: (id: string | null) => void
+  onSetOpenCategoryPopover: (id: string | null) => void
+  onSetOpenSupplierPopover: (id: string | null) => void
+  onSetCategorySearch: (s: string) => void
+  onCreateCategory: (name: string) => void
+  onSetOpenDescriptionId: (id: string | null) => void
+  onSetOpenImagePanelKey: (key: string | null) => void
+  onOpenQuickAddSupplier: () => void
+}
+
+function ProductCard({
+  product, index, totalCards, loading,
+  categories, suppliers, productSearchResults,
+  openNamePopover, openCategoryPopover, openSupplierPopover,
+  categorySearch, creatingCategory,
+  openDescriptionId, openImagePanelKey,
+  fileInputRefs,
+  onToggleCollapse, onRemoveCard, onUpdateProduct, onClearProductErrors,
+  onAddVariant, onDuplicateVariant, onRemoveVariant, onUpdateVariant, onClearVariantErrors,
+  onAddLot, onRemoveLot, onUpdateLot,
+  onUploadImages, onRemoveImage, onSearchProducts,
+  onSetOpenNamePopover, onSetOpenCategoryPopover, onSetOpenSupplierPopover,
+  onSetCategorySearch, onCreateCategory,
+  onSetOpenDescriptionId, onSetOpenImagePanelKey,
+  onOpenQuickAddSupplier,
+}: ProductCardProps) {
+  const hasErrors    = Object.keys(product.errors).length > 0
+  const isDuplicate  = product.duplicate && !hasErrors
+  const supplierName = suppliers.find(s => s._id === product.supplierId)?.name ?? ''
+  const descOpen     = openDescriptionId === product.id
+  const hasDesc      = !!(product.description || '').trim()
+
+  const varCount   = product.variants.length
+  const totalStock = product.variants.reduce((s, v) => s + (Number(v.stock) || 0), 0)
+  const totalBuy   = product.variants.reduce((s, v) => s + (Number(v.buyingPrice) || 0) * (Number(v.stock) || 0), 0)
+
+  // Category combobox: filter by live search
+  const catQuery    = categorySearch.trim().toLowerCase()
+  const filteredCats = catQuery
+    ? categories.filter(c => c.toLowerCase().includes(catQuery))
+    : categories
+  const showCreateCat = catQuery.length >= 1 && !categories.some(c => c.toLowerCase() === catQuery)
+
+  function toggleDescription() {
+    onSetOpenDescriptionId(descOpen ? null : product.id)
   }
 
   return (
-    <div className="space-y-2">
-      {/* Branch selector */}
-      <div className="pb-1">
-        <label className="text-xs font-medium text-muted-foreground">Create items in branch</label>
-        {branches.length <= 1 ? (
-          <div className="mt-1 flex items-center h-9 px-3 border rounded-md bg-muted text-sm font-medium text-muted-foreground">
-            {branches[0]?.name || 'No branch available'}
-          </div>
-        ) : (
-          <select
-            value={selectedBranchId}
-            onChange={e => setSelectedBranchId(e.target.value)}
-            className="mt-1 w-full h-9 px-3 border rounded-md text-sm bg-background"
-          >
-            <option value="">Select branch…</option>
-            {branches.map(b => (
-              <option key={b._id} value={b._id}>{b.name} ({b.code})</option>
-            ))}
-          </select>
-        )}
-      </div>
-
-      {/* Product Cards */}
-      <div className="space-y-2 max-h-[65vh] overflow-y-auto pr-2">
-        {products.map((product, index) => (
-          <Card 
-            key={product.id} 
-            className={cn(
-              'border transition-colors',
-              Object.keys(product.errors).length > 0
-                ? 'border-red-300 bg-red-50'
-                : product.duplicate
-                ? 'border-orange-300 bg-orange-50'
-                : 'border-gray-200 hover:border-gray-300'
-            )}
-          >
-            <CardContent className="p-3">
-              {/* Header Row: Item Number, Title, Remove Button */}
-              <div className="flex items-center justify-between mb-3 pb-2 border-b border-gray-100">
-                <div className="flex items-center gap-2">
-                  <span className="text-xs font-semibold text-gray-500 bg-gray-100 px-2 py-1 rounded">
-                    Item {index + 1}
-                  </span>
-                  {Object.keys(product.errors).length > 0 && (
-                    <span className="text-xs text-red-600 font-medium flex items-center gap-1">
-                      <AlertCircle size={12} />
-                      {Object.keys(product.errors).length} error(s)
-                    </span>
-                  )}
-                  {product.duplicate && Object.keys(product.errors).length === 0 && (
-                    <span className="text-xs text-orange-600 font-medium flex items-center gap-1">
-                      <AlertCircle size={12} />
-                      Duplicate — already in catalog
-                    </span>
-                  )}
-                </div>
-                {products.length > 1 && (
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="sm"
-                    onClick={() => removeCard(product.id)}
-                    disabled={loading}
-                    className="h-6 w-6 p-0 text-red-500 hover:text-red-700 hover:bg-red-50"
-                  >
-                    <Trash2 size={14} />
-                  </Button>
+    <Card className={cn(
+      'border transition-colors',
+      hasErrors   && 'border-red-300 bg-red-50/40',
+      isDuplicate && 'border-orange-300 bg-orange-50/40',
+      !hasErrors && !isDuplicate && 'border-gray-200 hover:border-gray-300',
+    )}>
+      <CardContent className="p-0">
+        {/* ── Card Header Bar ─────────────────────────────────────── */}
+        <div
+          className="flex cursor-pointer select-none items-center gap-2 border-b border-gray-100 px-3 py-2"
+          onClick={onToggleCollapse}
+        >
+          <span className="shrink-0 rounded bg-gray-100 px-2 py-0.5 text-xs font-semibold text-gray-500">
+            {index + 1}
+          </span>
+          <div className="flex flex-1 min-w-0 flex-wrap items-center gap-2">
+            {product.productName
+              ? <span className="truncate text-sm font-medium">{product.productName}</span>
+              : <span className="text-sm italic text-muted-foreground">Unnamed product</span>
+            }
+            {product.collapsed && (
+              <>
+                <span className="text-xs text-muted-foreground/50">·</span>
+                <span className="text-xs text-muted-foreground">{varCount} variant{varCount !== 1 ? 's' : ''}</span>
+                <span className="text-xs text-muted-foreground/50">·</span>
+                <span className="text-xs text-muted-foreground">{totalStock} pcs</span>
+                {totalBuy > 0 && (
+                  <>
+                    <span className="text-xs text-muted-foreground/50">·</span>
+                    <span className="text-xs text-muted-foreground">Est. Buy: {totalBuy.toLocaleString()}</span>
+                  </>
                 )}
-              </div>
+              </>
+            )}
+            {hasErrors && (
+              <span className="flex items-center gap-1 text-xs font-medium text-red-600">
+                <AlertCircle size={11} />{Object.keys(product.errors).length} error{Object.keys(product.errors).length !== 1 ? 's' : ''}
+              </span>
+            )}
+            {isDuplicate && (
+              <span className="flex items-center gap-1 text-xs font-medium text-orange-600">
+                <AlertCircle size={11} />Duplicate
+              </span>
+            )}
+          </div>
+          <div className="flex shrink-0 items-center gap-0.5" onClick={e => e.stopPropagation()}>
+            {totalCards > 1 && (
+              <Button
+                type="button" variant="ghost" size="sm" onClick={onRemoveCard} disabled={loading}
+                className="h-6 w-6 p-0 text-rose-500 hover:bg-rose-50 hover:text-rose-700"
+                title="Remove item"
+              >
+                <Trash2 size={13} />
+              </Button>
+            )}
+          </div>
+          <span className="shrink-0 text-muted-foreground">
+            {product.collapsed ? <ChevronDown size={15} /> : <ChevronUp size={15} />}
+          </span>
+        </div>
 
-              {/* Error Alert - Compact */}
-              {Object.keys(product.errors).length > 0 && (
-                <Alert className="mb-2 py-2 px-3 border-red-200 bg-red-50/50">
-                  <AlertCircle className="h-3 w-3" />
-                  <AlertDescription className="text-xs leading-tight">
-                    {Object.values(product.errors).join(', ')}
-                  </AlertDescription>
-                </Alert>
-              )}
+        {/* ── Card Body ───────────────────────────────────────────── */}
+        {!product.collapsed && (
+          <div className="space-y-3 p-3">
+            {hasErrors && (
+              <Alert className="border-red-200 bg-red-50/60 px-3 py-2">
+                <AlertCircle className="h-3 w-3" />
+                <AlertDescription className="text-xs">{Object.values(product.errors).join(' · ')}</AlertDescription>
+              </Alert>
+            )}
 
-              {/* Row 1: Product Name, Category, Supplier (balanced 2-2-2) */}
-              <div className="grid grid-cols-6 gap-2 mb-2">
-                {/* Product Name - 2 cols with autocomplete */}
-                <div className="col-span-2 space-y-1">
-                  <Label htmlFor={`productName-${product.id}`} className="text-xs font-medium">
-                    Product Name {product.errors.productName && <span className="text-red-500">*</span>}
-                  </Label>
-                  <Popover>
-                    <PopoverTrigger asChild>
-                      <Button
-                        variant="outline"
-                        role="combobox"
-                        className="h-8 w-full justify-between text-xs"
+            {/* ── Zone 1 — Product Details ─────────────────────── */}
+            {/* Row 1: Name (50%) · Category (25%) · Supplier + add btn (25%) */}
+            <div className="grid grid-cols-4 gap-2">
+
+              {/* Product Name — unified smart combobox */}
+              <div className="col-span-2 space-y-1">
+                <Label className="text-xs font-medium">
+                  Product Name{product.errors.productName && <span className="ml-1 text-red-500">*</span>}
+                </Label>
+                <Popover
+                  open={openNamePopover === product.id}
+                  onOpenChange={open => { onSetOpenNamePopover(open ? product.id : null); if (!open) onSearchProducts('') }}
+                >
+                  <PopoverTrigger asChild>
+                    <div className="relative">
+                      <Input
+                        value={product.productName}
+                        onChange={e => {
+                          onUpdateProduct({ productName: e.target.value, duplicate: false })
+                          onSearchProducts(e.target.value)
+                          onSetOpenNamePopover(e.target.value.length >= 1 ? product.id : null)
+                          if (product.errors.productName) onClearProductErrors()
+                        }}
+                        onFocus={() => { if (product.productName.length >= 1) { onSetOpenNamePopover(product.id); onSearchProducts(product.productName) } }}
+                        onKeyDown={e => { if (e.key === 'Escape') onSetOpenNamePopover(null) }}
                         disabled={loading}
-                        type="button"
-                      >
-                        <span className="truncate">{product.productName || 'Search...'}</span>
-                        <ChevronsUpDown className="ml-2 h-3 w-3 shrink-0 opacity-50" />
-                      </Button>
-                    </PopoverTrigger>
-                    <PopoverContent className="w-80 p-0">
-                      <Command shouldFilter={false}>
-                        <CommandInput 
-                          placeholder="Search existing products..." 
-                          className="h-8"
-                          value={product.productName}
-                          onValueChange={(val) => {
-                            updateProduct(product.id, { productName: val })
-                            fetchExistingProducts(val)
-                          }}
-                        />
-                        <CommandList>
-                          {!product.productName ? (
-                            <CommandEmpty className="text-xs py-1 px-2">
-                              Type to search or create new
-                            </CommandEmpty>
+                        placeholder="Type to search or create…"
+                        className={cn('h-8 text-sm pr-7', product.errors.productName && 'border-red-500')}
+                      />
+                      <ChevronsUpDown size={13} className="absolute right-2 top-1/2 -translate-y-1/2 pointer-events-none text-muted-foreground" />
+                    </div>
+                  </PopoverTrigger>
+                  <PopoverContent className="w-80 p-0" align="start" onOpenAutoFocus={e => e.preventDefault()}>
+                    <Command shouldFilter={false}>
+                      <CommandList>
+                        {productSearchResults.length === 0 ? (
+                          product.productName.length >= 2 ? (
+                            <CommandItem value={product.productName} onSelect={() => onSetOpenNamePopover(null)} className="text-xs italic text-muted-foreground">
+                              <Plus size={12} className="mr-1.5 shrink-0" />Create &ldquo;{product.productName}&rdquo;
+                            </CommandItem>
                           ) : (
-                            <>
-                              {(() => {
-                                const searchLower = product.productName.toLowerCase()
-                                const matches = productSearchResults.filter(ep => {
-                                  const productName = ep.productName?.toLowerCase() || ''
-                                  const brand = (ep as any).brand?.toLowerCase() || ''
-                                  const model = (ep as any).model?.toLowerCase() || ''
-                                  const variant = (ep as any).variant?.toLowerCase() || ''
-                                  const category = ep.category?.toLowerCase() || ''
-                                  const barcode = (ep as any).barcode?.toLowerCase() || ''
-                                  
-                                  return (
-                                    productName.includes(searchLower) ||
-                                    brand.includes(searchLower) ||
-                                    model.includes(searchLower) ||
-                                    variant.includes(searchLower) ||
-                                    category.includes(searchLower) ||
-                                    barcode.includes(searchLower)
-                                  )
-                                })
-
-                                return (
-                                  <>
-                                    {matches.length === 0 ? (
-                                      <CommandEmpty className="text-xs py-1 px-2">
-                                        No matches found. Press enter or type to create new.
-                                      </CommandEmpty>
-                                    ) : null}
-                                    <CommandGroup>
-                                      {matches.map((match) => (
-                                        <CommandItem
-                                          key={match._id}
-                                          value={match.productName}
-                                          onSelect={() => {
-                                            // Update product-level fields
-                                            updateProduct(product.id, {
-                                              productName: match.productName,
-                                              category: match.category,
-                                              unit: (match as any).unit || 'piece',
-                                              lowStockThreshold: (match as any).lowStockThreshold,
-                                              supplierId: (match as any).supplierId,
-                                              trackLots: (match as any).trackLots || false,
-                                              lotUnit: (match as any).lotUnit || 'pieces',
-                                            })
-                                            
-                                            // Fill first variant with selected product data including prices
-                                            if (product.variants.length > 0) {
-                                              const firstVariant = product.variants[0]
-                                              updateVariant(product.id, firstVariant.id, {
-                                                brand:            (match as any).brand || '',
-                                                model:            (match as any).model || '',
-                                                variant:          (match as any).variant || '',
-                                                buyingPrice:      match.buyingPrice,
-                                                sellingPrice:     match.sellingPrice,
-                                                wholeSale:        (match as any).wholeSale || 0,
-                                                lotContainerName: (match as any).lotContainerName || '',
-                                                lotSize:          (match as any).lotSize || 1,
-                                                lotPrice:         (match as any).lotPrice || 0,
-                                              })
-                                            }
-                                            
-                                            if (product.errors.productName) clearErrors(product.id)
-                                          }}
-                                          className="text-xs"
-                                        >
-                                          <div className="flex flex-col gap-0.5">
-                                            <span>{match.productName}</span>
-                                            <span className="text-gray-400 text-xs">
-                                              {(match as any).brand && `Brand: ${(match as any).brand}`}
-                                              {(match as any).brand && (match as any).variant && ' • '}
-                                              {(match as any).variant && `Variant: ${(match as any).variant}`}
-                                            </span>
-                                          </div>
-                                        </CommandItem>
-                                      ))}
-                                    </CommandGroup>
-                                  </>
-                                )
-                              })()}
-                            </>
-                          )}
-                        </CommandList>
-                      </Command>
-                    </PopoverContent>
-                  </Popover>
-                  <Input
-                    id={`productName-${product.id}`}
-                    value={product.productName}
-                    onChange={(e) => {
-                      updateProduct(product.id, { productName: e.target.value, duplicate: false })
-                      if (product.errors.productName) clearErrors(product.id)
-                    }}
-                    required
-                    disabled={loading}
-                    className={cn('h-8 text-sm', product.errors.productName ? 'border-red-500' : '')}
-                    placeholder="e.g. iPhone 15"
-                  />
-                </div>
-
-                {/* Category - 2 cols */}
-                <div className="col-span-2 space-y-1">
-                  <Label htmlFor={`category-${product.id}`} className="text-xs font-medium">
-                    Category {product.errors.category && <span className="text-red-500">*</span>}
-                  </Label>
-                  <Popover>
-                    <PopoverTrigger asChild>
-                      <Button
-                        variant="outline"
-                        role="combobox"
-                        className="h-8 w-full justify-between text-xs"
-                        disabled={loading}
-                        type="button"
-                      >
-                        <span className="truncate">{product.category || 'Select...'}</span>
-                        <ChevronsUpDown className="ml-2 h-3 w-3 shrink-0 opacity-50" />
-                      </Button>
-                    </PopoverTrigger>
-                    <PopoverContent className="w-56 p-0">
-                      <Command>
-                        <CommandInput placeholder="Search category..." className="h-8" />
-                        <CommandList>
-                          <CommandEmpty className="text-xs py-1">
-                            Press Enter to create
-                          </CommandEmpty>
+                            <div className="px-3 py-2 text-xs text-muted-foreground">Type to search existing products</div>
+                          )
+                        ) : (
                           <CommandGroup>
-                            {categories.map((category) => (
+                            <CommandItem
+                              value={`__create__${product.productName}`}
+                              onSelect={() => onSetOpenNamePopover(null)}
+                              className="mb-0.5 border-b border-gray-100 text-xs italic text-muted-foreground"
+                            >
+                              <Plus size={12} className="mr-1.5 shrink-0" />Create &ldquo;{product.productName}&rdquo;
+                            </CommandItem>
+                            {productSearchResults.map(match => (
                               <CommandItem
-                                key={category}
-                                value={category}
-                                onSelect={(currentValue) => {
-                                  updateProduct(product.id, { category: currentValue })
-                                  if (product.errors.category) clearErrors(product.id)
+                                key={match._id}
+                                value={match._id}
+                                onSelect={() => {
+                                  onUpdateProduct({
+                                    productName: match.productName, category: match.category,
+                                    unit: match.unit || 'piece', lowStockThreshold: match.lowStockThreshold ?? 10,
+                                    supplierId: match.supplierId, description: match.description || '',
+                                    trackLots: match.trackLots || false, lotUnit: match.lotUnit || 'pieces',
+                                  })
+                                  if (product.variants.length > 0) {
+                                    onUpdateVariant(product.variants[0].id, {
+                                      brand: match.brand || '', model: match.model || '',
+                                      variant: match.variant || '', buyingPrice: match.buyingPrice,
+                                      sellingPrice: match.sellingPrice, wholeSale: match.wholeSale || 0,
+                                    })
+                                  }
+                                  onClearProductErrors()
+                                  onSetOpenNamePopover(null)
                                 }}
                                 className="text-xs"
                               >
-                                <Check
-                                  className={cn(
-                                    'mr-2 h-3 w-3',
-                                    product.category === category ? 'opacity-100' : 'opacity-0'
-                                  )}
-                                />
-                                {category}
+                                <div className="flex min-w-0 flex-col gap-0.5">
+                                  <span className="truncate font-medium">{match.productName}</span>
+                                  <span className="truncate text-[11px] text-muted-foreground">
+                                    {[match.brand, match.model, match.category].filter(Boolean).join(' · ')}
+                                  </span>
+                                </div>
+                              </CommandItem>
+                            ))}
+                          </CommandGroup>
+                        )}
+                      </CommandList>
+                    </Command>
+                  </PopoverContent>
+                </Popover>
+              </div>
+
+              {/* Category — search-or-create combobox */}
+              <div className="col-span-1 space-y-1">
+                <Label className="text-xs font-medium">
+                  Category{product.errors.category && <span className="ml-1 text-red-500">*</span>}
+                </Label>
+                <Popover
+                  open={openCategoryPopover === product.id}
+                  onOpenChange={open => {
+                    onSetOpenCategoryPopover(open ? product.id : null)
+                    if (!open) onSetCategorySearch('')
+                  }}
+                >
+                  <PopoverTrigger asChild>
+                    <Button
+                      variant="outline" role="combobox" type="button" disabled={loading}
+                      className={cn('h-8 w-full justify-between text-xs font-normal', product.errors.category && 'border-red-500')}
+                    >
+                      <span className="truncate">{product.category || 'Select or create…'}</span>
+                      <ChevronsUpDown className="ml-1 h-3 w-3 shrink-0 opacity-50" />
+                    </Button>
+                  </PopoverTrigger>
+                  <PopoverContent className="w-56 p-0" align="start" onOpenAutoFocus={e => e.preventDefault()}>
+                    <Command shouldFilter={false}>
+                      <CommandInput
+                        placeholder="Search or type to create…"
+                        className="h-8"
+                        value={categorySearch}
+                        onValueChange={onSetCategorySearch}
+                        onKeyDown={e => {
+                          if (e.key === 'Enter' && showCreateCat) {
+                            e.preventDefault()
+                            onCreateCategory(categorySearch)
+                          }
+                          if (e.key === 'Escape') onSetOpenCategoryPopover(null)
+                        }}
+                      />
+                      <CommandList>
+                        {/* "Create" option — appears when typed text doesn't match any existing category */}
+                        {showCreateCat && (
+                          <CommandGroup>
+                            <CommandItem
+                              value={`__create__${categorySearch}`}
+                              onSelect={() => onCreateCategory(categorySearch)}
+                              disabled={creatingCategory}
+                              className="text-xs"
+                            >
+                              {creatingCategory
+                                ? <Loader2 size={12} className="mr-1.5 shrink-0 animate-spin" />
+                                : <Plus size={12} className="mr-1.5 shrink-0 text-emerald-600" />
+                              }
+                              <span>
+                                {creatingCategory ? 'Creating…' : <>Create <strong>&ldquo;{categorySearch.trim()}&rdquo;</strong></>}
+                              </span>
+                            </CommandItem>
+                          </CommandGroup>
+                        )}
+                        {filteredCats.length > 0 && (
+                          <CommandGroup heading={catQuery ? 'Matches' : 'All categories'}>
+                            {filteredCats.map(cat => (
+                              <CommandItem
+                                key={cat}
+                                value={cat}
+                                onSelect={() => {
+                                  onUpdateProduct({ category: cat })
+                                  if (product.errors.category) onClearProductErrors()
+                                  onSetOpenCategoryPopover(null)
+                                  onSetCategorySearch('')
+                                }}
+                                className="text-xs"
+                              >
+                                <Check className={cn('mr-2 h-3 w-3', product.category === cat ? 'opacity-100' : 'opacity-0')} />
+                                {cat}
+                              </CommandItem>
+                            ))}
+                          </CommandGroup>
+                        )}
+                        {filteredCats.length === 0 && !showCreateCat && (
+                          <CommandEmpty className="px-3 py-2 text-xs text-muted-foreground">
+                            No categories found
+                          </CommandEmpty>
+                        )}
+                      </CommandList>
+                    </Command>
+                  </PopoverContent>
+                </Popover>
+              </div>
+
+              {/* Supplier + quick-add */}
+              <div className="col-span-1 space-y-1">
+                <Label className="text-xs font-medium">Supplier</Label>
+                <div className="flex gap-1">
+                  <Popover
+                    open={openSupplierPopover === product.id}
+                    onOpenChange={open => onSetOpenSupplierPopover(open ? product.id : null)}
+                  >
+                    <PopoverTrigger asChild>
+                      <Button
+                        variant="outline" role="combobox" type="button" disabled={loading}
+                        className="h-8 min-w-0 flex-1 justify-between text-xs font-normal"
+                      >
+                        <span className="truncate">{supplierName || 'None'}</span>
+                        <ChevronsUpDown className="ml-1 h-3 w-3 shrink-0 opacity-50" />
+                      </Button>
+                    </PopoverTrigger>
+                    <PopoverContent className="w-52 p-0">
+                      <Command>
+                        <CommandInput placeholder="Search…" className="h-8 text-xs" />
+                        <CommandList>
+                          <CommandEmpty className="px-3 py-2 text-xs text-muted-foreground">None</CommandEmpty>
+                          <CommandGroup>
+                            <CommandItem value="" onSelect={() => { onUpdateProduct({ supplierId: '' }); onSetOpenSupplierPopover(null) }} className="text-xs">
+                              <Check className={cn('mr-2 h-3 w-3', !product.supplierId ? 'opacity-100' : 'opacity-0')} />None
+                            </CommandItem>
+                            {suppliers.map(s => (
+                              <CommandItem key={s._id} value={s.name} onSelect={() => { onUpdateProduct({ supplierId: s._id }); onSetOpenSupplierPopover(null) }} className="text-xs">
+                                <Check className={cn('mr-2 h-3 w-3', product.supplierId === s._id ? 'opacity-100' : 'opacity-0')} />{s.name}
                               </CommandItem>
                             ))}
                           </CommandGroup>
@@ -909,631 +1164,428 @@ async function submitBatch() {
                       </Command>
                     </PopoverContent>
                   </Popover>
-                </div>
-
-                {/* Supplier - 2 cols */}
-                <div className="col-span-2 space-y-1">
-                  <Label className="text-xs font-medium">Supplier</Label>
-                  <div className="flex gap-1">
-                    <Popover>
-                      <PopoverTrigger asChild>
-                        <Button
-                          variant="outline"
-                          role="combobox"
-                          className="h-8 flex-1 justify-between text-xs"
-                          disabled={loading}
-                          type="button"
-                          title={product.supplierId ? suppliers.find((s) => s._id === product.supplierId)?.name : 'None'}
-                        >
-                          <span className="truncate text-xs">
-                            {product.supplierId
-                              ? suppliers.find((s) => s._id === product.supplierId)?.name || 'None'
-                              : 'None'}
-                          </span>
-                          <ChevronsUpDown className="ml-1 h-3 w-3 shrink-0 opacity-50" />
-                        </Button>
-                      </PopoverTrigger>
-                      <PopoverContent className="w-56 p-0">
-                        <Command>
-                          <CommandInput placeholder="Search..." className="h-8 text-xs" />
-                          <CommandList>
-                            <CommandEmpty className="text-xs py-1">None</CommandEmpty>
-                            <CommandGroup>
-                              <CommandItem
-                                value=""
-                                onSelect={() => {
-                                  updateProduct(product.id, { supplierId: '' })
-                                }}
-                                className="text-xs"
-                              >
-                                <Check
-                                  className={cn(
-                                    'mr-2 h-3 w-3',
-                                    !product.supplierId ? 'opacity-100' : 'opacity-0'
-                                  )}
-                                />
-                                None
-                              </CommandItem>
-                              {suppliers.map((supplier) => (
-                                <CommandItem
-                                  key={supplier._id}
-                                  value={supplier.name}
-                                  onSelect={() => {
-                                    updateProduct(product.id, { supplierId: supplier._id })
-                                  }}
-                                  className="text-xs"
-                                >
-                                  <Check
-                                    className={cn(
-                                      'mr-2 h-3 w-3',
-                                      product.supplierId === supplier._id ? 'opacity-100' : 'opacity-0'
-                                    )}
-                                  />
-                                  {supplier.name}
-                                </CommandItem>
-                              ))}
-                            </CommandGroup>
-                          </CommandList>
-                        </Command>
-                      </PopoverContent>
-                    </Popover>
-                    <Button
-                      type="button"
-                      variant="outline"
-                      size="icon"
-                      onClick={() => {
-                        setQuickAddSupplierId(product.id)
-                        setQuickAddSupplierOpen(true)
-                      }}
-                      disabled={loading}
-                      className="h-8 w-8 p-0"
-                      title="Add supplier"
-                    >
-                      <Plus className="h-3 w-3" />
-                    </Button>
-                  </div>
+                  <Button
+                    type="button" variant="outline" size="icon" onClick={onOpenQuickAddSupplier} disabled={loading}
+                    className="h-8 w-8 shrink-0 border-blue-200 bg-blue-50 text-blue-700 hover:bg-blue-100"
+                    title="Add supplier"
+                  >
+                    <Plus className="h-3.5 w-3.5" />
+                  </Button>
                 </div>
               </div>
+            </div>
 
-              {/* Row 2: Variant fields (Brand, Model, Variant, Stock) - repeatable per variant */}
-              <div className="space-y-2 mb-3 border-t border-gray-100 pt-2">
-                {product.variants.map((variant, variantIndex) => (
-                  <div key={variant.id} className="grid grid-cols-7 gap-2">
-                    {/* Brand */}
-                    <div className="space-y-1">
-                      <Label className="text-xs font-medium">
-                        Brand {variant.errors.brand && <span className="text-red-500">*</span>}
-                      </Label>
-                      <Input
-                        type="text"
-                        value={variant.brand}
-                        onChange={(e) => {
-                          updateVariant(product.id, variant.id, { brand: e.target.value })
-                          if (variant.errors.brand) clearVariantErrors(product.id, variant.id)
-                        }}
-                        disabled={loading}
-                        className={cn('h-8 text-sm', variant.errors.brand ? 'border-red-500' : '')}
-                        placeholder="e.g. Apple"
-                      />
-                    </div>
-
-                    {/* Model */}
-                    <div className="space-y-1">
-                      <Label className="text-xs font-medium">Model</Label>
-                      <Input
-                        type="text"
-                        value={variant.model}
-                        onChange={(e) => updateVariant(product.id, variant.id, { model: e.target.value })}
-                        disabled={loading}
-                        className="h-8 text-sm"
-                        placeholder="e.g. A2846"
-                      />
-                    </div>
-
-                    {/* Variant */}
-                    <div className="space-y-1">
-                      <Label className="text-xs font-medium">Variant</Label>
-                      <Input
-                        type="text"
-                        value={variant.variant}
-                        onChange={(e) => updateVariant(product.id, variant.id, { variant: e.target.value })}
-                        disabled={loading}
-                        className="h-8 text-sm"
-                        placeholder="e.g. 1 inch"
-                      />
-                    </div>
-
-                    {/* Buy — label adapts to container config */}
-                    <div className="space-y-1">
-                      <Label className="text-xs font-medium">
-                        {product.trackLots && variant.lotSize > 1 && variant.lotContainerName
-                          ? `Buy/${variant.lotContainerName}`
-                          : 'Buy'}
-                        {variant.errors.buyingPrice && <span className="text-red-500 ml-0.5">*</span>}
-                      </Label>
-                      <Input
-                        type="number"
-                        step="0.01"
-                        value={variant.buyingPrice || ''}
-                        onChange={(e) => {
-                          updateVariant(product.id, variant.id, { buyingPrice: e.target.value })
-                          if (variant.errors.buyingPrice) clearVariantErrors(product.id, variant.id)
-                        }}
-                        onFocus={(e) => e.target.select()}
-                        disabled={loading}
-                        className={cn('h-8 text-sm', variant.errors.buyingPrice ? 'border-red-500' : '')}
-                        placeholder="0.00"
-                      />
-                    </div>
-
-                    {/* Sell — shows lotPrice when container config set */}
-                    <div className="space-y-1">
-                      <Label className="text-xs font-medium">
-                        {product.trackLots && variant.lotSize > 1 && variant.lotContainerName
-                          ? `Sell/${variant.lotContainerName}`
-                          : 'Sell'}
-                        {variant.errors.sellingPrice && <span className="text-red-500 ml-0.5">*</span>}
-                      </Label>
-                      <Input
-                        type="number"
-                        step="0.01"
-                        value={product.trackLots && variant.lotSize > 1 && variant.lotContainerName
-                          ? (variant.lotPrice || '')
-                          : variant.sellingPrice || ''}
-                        onChange={(e) => {
-                          if (product.trackLots && variant.lotSize > 1 && variant.lotContainerName) {
-                            updateVariant(product.id, variant.id, { lotPrice: e.target.value })
-                          } else {
-                            updateVariant(product.id, variant.id, { sellingPrice: e.target.value })
-                          }
-                          if (variant.errors.sellingPrice) clearVariantErrors(product.id, variant.id)
-                        }}
-                        onFocus={(e) => e.target.select()}
-                        disabled={loading}
-                        className={cn('h-8 text-sm', variant.errors.sellingPrice ? 'border-red-500' : '')}
-                        placeholder="0.00"
-                      />
-                    </div>
-
-                    {/* Wholesale */}
-                    <div className="space-y-1">
-                      <Label className="text-xs font-medium">W/Sale</Label>
-                      <Input
-                        type="number"
-                        step="0.01"
-                        value={variant.wholeSale || ''}
-                        onChange={(e) => updateVariant(product.id, variant.id, { wholeSale: e.target.value })}
-                        onFocus={(e) => e.target.select()}
-                        disabled={loading}
-                        className="h-8 text-sm"
-                        placeholder="0.00"
-                      />
-                    </div>
-
-                    {/* Stock — hidden when lot tracking on */}
-                    {!product.trackLots && (
-                      <div className="space-y-1">
-                        <Label className="text-xs font-medium">
-                          Stock {variant.errors.stock && <span className="text-red-500">*</span>}
-                        </Label>
-                        <Input
-                          type="number"
-                          value={variant.stock || ''}
-                          onChange={(e) => {
-                            updateVariant(product.id, variant.id, { stock: e.target.value })
-                            if (variant.errors.stock) clearVariantErrors(product.id, variant.id)
-                          }}
-                          onFocus={(e) => e.target.select()}
-                          disabled={loading}
-                          className={cn('h-8 text-sm', variant.errors.stock ? 'border-red-500' : '')}
-                          placeholder="0"
-                        />
-                      </div>
-                    )}
-
-                    {/* Remove Variant Button */}
-                    {product.variants.length > 1 && (
-                      <div className="flex items-end pb-1">
-                        <Button
-                          type="button"
-                          variant="ghost"
-                          size="sm"
-                          onClick={() => removeVariant(product.id, variant.id)}
-                          disabled={loading}
-                          className="h-8 w-8 p-0 text-red-500 hover:text-red-700 hover:bg-red-50"
-                        >
-                          <Trash2 size={14} />
-                        </Button>
-                      </div>
-                    )}
-                  </div>
-                ))}
-
-                {/* Add Variant Button */}
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  onClick={() => addVariant(product.id)}
+            {/* ── Product-Level Secondary Fields ─────────────────── */}
+            {/* Unit + Low Stock always visible, compact 2-col row */}
+            <div className="grid grid-cols-2 gap-2">
+              <div className="space-y-1">
+                <Label className="text-xs font-medium">
+                  Unit{product.errors.unit && <span className="ml-1 text-red-500">*</span>}
+                </Label>
+                <Input
+                  value={product.unit || ''}
+                  onChange={e => { onUpdateProduct({ unit: e.target.value }); if (product.errors.unit) onClearProductErrors() }}
                   disabled={loading}
-                  className="h-7 text-xs gap-1 w-full"
-                >
-                  <Plus size={14} />
-                  Add Variant
-                </Button>
+                  className={cn('h-8 text-sm', product.errors.unit && 'border-red-500')}
+                  placeholder="piece"
+                />
               </div>
+              <div className="space-y-1">
+                <Label className="text-xs font-medium">Low Stock Alert</Label>
+                <Input
+                  type="number"
+                  value={product.lowStockThreshold ?? ''}
+                  onChange={e => onUpdateProduct({ lowStockThreshold: e.target.value as any })}
+                  onFocus={e => e.target.select()}
+                  disabled={loading}
+                  className="h-8 text-sm"
+                  placeholder="10"
+                />
+              </div>
+            </div>
 
-              {/* Row 3: Unit (product-level, shared across variants) */}
-              <div className="grid grid-cols-6 gap-2 mb-3 border-t border-gray-100 pt-2">
-                <div className="col-span-2 space-y-1">
-                  <Label htmlFor={`unit-${product.id}`} className="text-xs font-medium">
-                    Unit {product.errors.unit && <span className="text-red-500">*</span>}
-                  </Label>
-                  <Input
-                    id={`unit-${product.id}`}
-                    type="text"
-                    value={product.unit || ''}
-                    onChange={(e) => {
-                      updateProduct(product.id, { unit: e.target.value })
-                      if (product.errors.unit) clearErrors(product.id)
-                    }}
+            {/* ── Description pill + collapsible panel ───────────── */}
+            <div>
+              {/* Pill toggle button */}
+              <button
+                type="button"
+                aria-expanded={descOpen}
+                onClick={toggleDescription}
+                onKeyDown={e => { if (e.key === 'Escape' && descOpen) toggleDescription() }}
+                className={cn(
+                  'inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-medium transition-colors',
+                  descOpen
+                    ? 'border-violet-300 bg-violet-100 text-violet-700'
+                    : hasDesc
+                    ? 'border-violet-200 bg-violet-50 text-violet-600 hover:bg-violet-100 hover:border-violet-300'
+                    : 'border-violet-200 bg-violet-50 text-violet-500 hover:bg-violet-100 hover:border-violet-300',
+                )}
+              >
+                <FileText size={11} />
+                {descOpen
+                  ? 'Description'
+                  : hasDesc
+                  ? <>Description <span className="text-violet-500">✓</span></>
+                  : 'Description'
+                }
+                <ChevronDown size={11} className={cn('transition-transform', descOpen && 'rotate-180')} />
+              </button>
+
+              {/* Description panel */}
+              {descOpen && (
+                <div
+                  className="mt-2 rounded-lg border border-violet-100 bg-violet-50/30 p-2"
+                  // clicks inside the panel must NOT close it
+                  onClick={e => e.stopPropagation()}
+                >
+                  <Textarea
+                    value={product.description || ''}
+                    onChange={e => onUpdateProduct({ description: e.target.value })}
+                    onKeyDown={e => { if (e.key === 'Escape') { e.stopPropagation(); onSetOpenDescriptionId(null) } }}
                     disabled={loading}
-                    className={cn('h-8 text-sm', product.errors.unit ? 'border-red-500' : '')}
-                    placeholder="e.g. piece"
+                    rows={2}
+                    autoFocus
+                    className="resize-none border-0 bg-transparent p-0 text-xs shadow-none focus-visible:ring-0"
+                    placeholder="Optional product description…"
                   />
                 </div>
+              )}
+            </div>
+
+            {/* ── Lot tracking ────────────────────────────────────── */}
+            <div className="rounded-lg border border-gray-200 bg-muted/30 p-3">
+              <div className="flex items-start justify-between gap-3">
+                <div>
+                  <div className="flex items-center gap-1.5">
+                    <Layers size={12} className="text-muted-foreground" />
+                    <span className="text-xs font-semibold">Track individual lots / units</span>
+                  </div>
+                  <p className="mt-0.5 text-[10px] leading-tight text-muted-foreground">
+                    Enable to track each roll, box, or carton separately.
+                  </p>
+                </div>
+                <Switch checked={product.trackLots} onCheckedChange={checked => onUpdateProduct({ trackLots: checked })} disabled={loading} />
+              </div>
+              {product.trackLots && (
+                <div className="mt-2 border-t border-gray-200 pt-2">
+                  <Label className="text-[10px] text-muted-foreground">Base unit (sold individually)</Label>
+                  <Input
+                    value={product.lotUnit ?? ''}
+                    onChange={e => onUpdateProduct({ lotUnit: e.target.value })}
+                    placeholder="e.g. metres, pieces, kg"
+                    disabled={loading}
+                    className="mt-1 h-7 text-xs"
+                  />
+                </div>
+              )}
+            </div>
+
+            {/* ── Zone 2 — Variants Table ──────────────────────────── */}
+            <div className="border-t border-gray-100 pt-2">
+              {/* Column headers */}
+              <div className={cn(
+                'mb-1 grid gap-1.5 px-1',
+                product.trackLots
+                  ? 'grid-cols-[1fr_1fr_1fr_1fr_1fr_1fr_44px]'
+                  : 'grid-cols-[1fr_1fr_1fr_1fr_1fr_1fr_1fr_44px]',
+              )}>
+                {(['Brand', 'Model', 'Variant', 'Buy', 'Sell', 'W/Sale'] as const).map(h => (
+                  <span key={h} className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">{h}</span>
+                ))}
+                {!product.trackLots && (
+                  <span className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">Stock</span>
+                )}
+                <span className="text-right text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">Del</span>
               </div>
 
-              {/* More Details - Collapsible Section (Accordion style) */}
-              <Collapsible 
-                open={expandedCardId === product.id}
-                onOpenChange={(open) => {
-                  if (open) {
-                    setExpandedCardId(product.id)
-                  } else {
-                    setExpandedCardId(null)
-                  }
-                }}
-                className="border-t border-gray-100 pt-2"
+              {/* Variant rows */}
+              <div className="space-y-2">
+                {product.variants.map(variant => (
+                  <VariantRow
+                    key={variant.id}
+                    variant={variant}
+                    product={product}
+                    loading={loading}
+                    fileInputRefs={fileInputRefs}
+                    canDelete={product.variants.length > 1}
+                    openImagePanelKey={openImagePanelKey}
+                    onUpdate={u => onUpdateVariant(variant.id, u)}
+                    onClearErrors={() => onClearVariantErrors(variant.id)}
+                    onDuplicate={() => onDuplicateVariant(variant.id)}
+                    onDelete={() => onRemoveVariant(variant.id)}
+                    onAddLot={() => onAddLot(variant.id)}
+                    onRemoveLot={lid => onRemoveLot(variant.id, lid)}
+                    onUpdateLot={(lid, f, v) => onUpdateLot(variant.id, lid, f, v)}
+                    onUploadImages={files => onUploadImages(variant.id, files)}
+                    onRemoveImage={i => onRemoveImage(variant.id, i)}
+                    onAddNextVariant={onAddVariant}
+                    onSetOpenImagePanelKey={onSetOpenImagePanelKey}
+                  />
+                ))}
+              </div>
+
+              <Button
+                type="button" variant="outline" size="sm" onClick={onAddVariant} disabled={loading}
+                className="mt-2 h-7 w-full gap-1 border-blue-200 bg-blue-50 text-xs text-blue-700 hover:bg-blue-100"
               >
-                <CollapsibleTrigger asChild>
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    className="h-6 text-xs font-medium text-gray-600 p-0 hover:text-gray-900"
-                  >
-                    <ChevronDown size={14} className={cn("mr-1 transition-transform", expandedCardId === product.id && "rotate-180")} />
-                    More Details
-                  </Button>
-                </CollapsibleTrigger>
-                <CollapsibleContent className="space-y-2 pt-2">
-                  {/* Low Stock Threshold */}
-                  <div className="space-y-1">
-                    <Label htmlFor={`lowStockThreshold-${product.id}`} className="text-xs font-medium">
-                      Low Stock Alert
-                    </Label>
-                    <Input
-                      id={`lowStockThreshold-${product.id}`}
-                      type="number"
-                      value={product.lowStockThreshold ?? ''}
-                      onChange={(e) => updateProduct(product.id, { lowStockThreshold: e.target.value })}
-                      onFocus={(e) => e.target.select()}
-                      disabled={loading}
-                      className="h-8 text-sm"
-                      placeholder="10"
-                    />
-                  </div>
+                <Plus size={13} />Add Variant
+              </Button>
+            </div>
+          </div>
+        )}
+      </CardContent>
+    </Card>
+  )
+}
 
-                  {/* Description */}
-                  <div className="space-y-1">
-                    <Label htmlFor={`description-${product.id}`} className="text-xs font-medium">
-                      Description
-                    </Label>
-                    <Textarea
-                      id={`description-${product.id}`}
-                      value={product.description}
-                      onChange={(e) => updateProduct(product.id, { description: e.target.value })}
-                      disabled={loading}
-                      className="min-h-12 text-sm"
-                      placeholder="Product details..."
-                    />
-                  </div>
+// ── VariantRow ────────────────────────────────────────────────────────────────
 
-                  {/* ── Lot / unit tracking toggle + base unit ───────────── */}
-                  <div className="space-y-2 border rounded-lg p-3 bg-muted/30 border-gray-200">
-                    <div className="flex items-start justify-between gap-3">
-                      <div>
-                        <div className="flex items-center gap-1.5">
-                          <Layers size={13} className="text-muted-foreground" />
-                          <span className="text-xs font-semibold">Track individual lots / units</span>
-                        </div>
-                        <p className="text-[10px] text-muted-foreground mt-0.5 leading-tight">
-                          Enable to track each roll, box, or carton separately.
-                          Stock count and sales will manage remaining quantity per lot.
-                        </p>
-                      </div>
-                      <Switch
-                        checked={product.trackLots}
-                        onCheckedChange={(checked) => {
-                          updateProduct(product.id, { trackLots: checked })
-                          if (checked) setExpandedCardId(product.id)
-                        }}
-                        disabled={loading}
-                      />
-                    </div>
+interface VariantRowProps {
+  variant: ProductVariant
+  product: ProductCardState
+  loading: boolean
+  fileInputRefs: React.MutableRefObject<Record<string, HTMLInputElement | null>>
+  canDelete: boolean
+  /** Global accordion key — `${productId}::${variantId}` or null */
+  openImagePanelKey: string | null
+  onUpdate: (u: Partial<ProductVariant>) => void
+  onClearErrors: () => void
+  onDuplicate: () => void
+  onDelete: () => void
+  onAddLot: () => void
+  onRemoveLot: (lotId: string) => void
+  onUpdateLot: (lotId: string, field: keyof InitialLot, value: string | number) => void
+  onUploadImages: (files: FileList | File[]) => void
+  onRemoveImage: (index: number) => void
+  onAddNextVariant: () => void
+  onSetOpenImagePanelKey: (key: string | null) => void
+}
 
-                    {product.trackLots && (
-                      <div className="pt-2 border-t border-gray-200 space-y-1.5">
-                        <Label className="text-[10px] text-muted-foreground">Base unit (sold individually)</Label>
-                        <Input
-                          value={product.lotUnit ?? ''}
-                          onChange={(e) => updateProduct(product.id, { lotUnit: e.target.value })}
-                          placeholder="e.g. metres, pieces, kg"
-                          disabled={loading}
-                          className="h-7 text-xs"
-                        />
-                      </div>
-                    )}
-                  </div>
+function VariantRow({
+  variant: v, product: p, loading, fileInputRefs, canDelete,
+  openImagePanelKey,
+  onUpdate, onClearErrors, onDuplicate, onDelete,
+  onAddLot, onRemoveLot, onUpdateLot,
+  onUploadImages, onRemoveImage, onAddNextVariant,
+  onSetOpenImagePanelKey,
+}: VariantRowProps) {
+  const rowKey   = `${p.id}-${v.id}`
+  const panelKey = `${p.id}::${v.id}`
+  const imgOpen  = openImagePanelKey === panelKey
+  const imgCount = v.images.length
 
-                  {/* Per-Variant: container pricing + opening lots + images */}
-                  <div className="space-y-2 border-t border-gray-100 pt-2">
-                    <div className="text-xs font-semibold text-gray-700 mb-2">Variant Images</div>
-                    {product.variants.map((variant, varIdx) => (
-                      <div key={variant.id} className="space-y-2 p-2 bg-gray-50 rounded border border-gray-100">
-                        <div className="text-xs font-medium text-gray-600">
-                          {[variant.brand, variant.model, variant.variant].filter(Boolean).join(' › ') || `Variant ${varIdx + 1}`}
-                        </div>
+  function toggleImages() {
+    onSetOpenImagePanelKey(imgOpen ? null : panelKey)
+  }
 
-                        {/* Container pricing — only when trackLots is on */}
-                        {product.trackLots && (
-                          <div className="space-y-1.5 pb-2 border-b border-gray-200">
-                            <span className="text-[10px] font-medium text-muted-foreground uppercase tracking-wide">Container pricing</span>
-                            {/* Row 1: container name + qty per container */}
-                            <div className="grid grid-cols-2 gap-2">
-                              <div className="space-y-1">
-                                <span className="text-[10px] text-muted-foreground">Container name</span>
-                                <Input
-                                  value={variant.lotContainerName ?? ''}
-                                  onChange={(e) => updateVariant(product.id, variant.id, { lotContainerName: e.target.value })}
-                                  placeholder="e.g. box, roll"
-                                  disabled={loading}
-                                  className="h-7 text-xs"
-                                />
-                              </div>
-                              <div className="space-y-1">
-                                <span className="text-[10px] text-muted-foreground">
-                                  {product.lotUnit || 'units'} per {variant.lotContainerName || 'container'}
-                                </span>
-                                <Input
-                                  type="number"
-                                  min="1"
-                                  step="any"
-                                  value={variant.lotSize ?? 1}
-                                  onChange={(e) => updateVariant(product.id, variant.id, { lotSize: e.target.value })}
-                                  onFocus={(e) => e.target.select()}
-                                  disabled={loading}
-                                  className="h-7 text-xs"
-                                />
-                              </div>
-                            </div>
-                            {/* Row 2: price per unit + price per container */}
-                            <div className="grid grid-cols-2 gap-2">
-                              <div className="space-y-1">
-                                <span className="text-[10px] text-muted-foreground">
-                                  Price per {product.lotUnit || 'unit'}
-                                </span>
-                                <Input
-                                  type="number"
-                                  step="0.01"
-                                  value={variant.sellingPrice || ''}
-                                  onChange={(e) => updateVariant(product.id, variant.id, { sellingPrice: e.target.value })}
-                                  onFocus={(e) => e.target.select()}
-                                  disabled={loading}
-                                  className="h-7 text-xs"
-                                />
-                              </div>
-                              <div className="space-y-1">
-                                <span className="text-[10px] text-muted-foreground">
-                                  Price per {variant.lotContainerName || 'container'}
-                                </span>
-                                <Input
-                                  type="number"
-                                  step="0.01"
-                                  value={variant.lotPrice ?? 0}
-                                  onChange={(e) => updateVariant(product.id, variant.id, { lotPrice: e.target.value })}
-                                  onFocus={(e) => e.target.select()}
-                                  disabled={loading}
-                                  className="h-7 text-xs"
-                                />
-                              </div>
-                            </div>
-                          </div>
-                        )}
+  const variantLabel = [v.brand, v.model, v.variant].filter(Boolean).join(' · ') || `Variant ${p.variants.indexOf(v) + 1}`
 
-                        {/* Opening lots — only when trackLots is on */}
-                        {product.trackLots && (
-                          <div className="space-y-1.5 pb-2 border-b border-gray-200">
-                            <div className="flex items-center justify-between">
-                              <span className="text-[10px] font-medium text-muted-foreground uppercase tracking-wide">
-                                Opening lots
-                                <span className="font-normal ml-1 normal-case">(optional)</span>
-                              </span>
-                              {variant.initialLots.length > 0 && (
-                                <span className="text-[10px] text-muted-foreground">
-                                  Total: {variant.initialLots.reduce((s, l) => s + (Number(l.quantity) || 0), 0)} {product.lotUnit}
-                                </span>
-                              )}
-                            </div>
-                            {variant.initialLots.length > 0 && (
-                              <div className="space-y-1">
-                                <div className="grid grid-cols-12 gap-1.5 px-1">
-                                  <span className="col-span-7 text-[10px] text-muted-foreground">Label</span>
-                                  <span className="col-span-4 text-[10px] text-muted-foreground">Qty ({product.lotUnit})</span>
-                                  <span className="col-span-1" />
-                                </div>
-                                {variant.initialLots.map((lot, li) => (
-                                  <div key={lot.id} className="grid grid-cols-12 gap-1.5 items-center">
-                                    <div className="col-span-7">
-                                      <Input
-                                        value={lot.label}
-                                        onChange={(e) => updateVariantLot(product.id, variant.id, lot.id, 'label', e.target.value)}
-                                        placeholder={`e.g. ${variant.lotContainerName || 'Batch'} ${li + 1}`}
-                                        disabled={loading}
-                                        className="h-7 text-xs"
-                                      />
-                                    </div>
-                                    <div className="col-span-4">
-                                      <Input
-                                        type="number"
-                                        min="0"
-                                        step="any"
-                                        value={lot.quantity || ''}
-                                        onChange={(e) => updateVariantLot(product.id, variant.id, lot.id, 'quantity', parseFloat(e.target.value) || 0)}
-                                        onFocus={(e) => e.target.select()}
-                                        placeholder="0"
-                                        disabled={loading}
-                                        className="h-7 text-xs"
-                                      />
-                                    </div>
-                                    <div className="col-span-1 flex justify-end">
-                                      <button
-                                        type="button"
-                                        onClick={() => removeVariantLot(product.id, variant.id, lot.id)}
-                                        disabled={loading}
-                                        className="text-red-400 hover:text-red-600 p-0.5"
-                                      >
-                                        <X size={12} />
-                                      </button>
-                                    </div>
-                                  </div>
-                                ))}
-                              </div>
-                            )}
-                            <Button
-                              type="button"
-                              variant="outline"
-                              size="sm"
-                              onClick={() => addVariantLot(product.id, variant.id)}
-                              disabled={loading}
-                              className="w-full h-7 text-xs border-dashed gap-1"
-                            >
-                              <Plus size={12} />
-                              {variant.initialLots.length === 0 ? 'Add opening lot' : 'Add another lot'}
-                            </Button>
-                          </div>
-                        )}
-
-                        {/* Image Upload Area */}
-                        <div
-                          onDragOver={(e) => e.preventDefault()}
-                          onDrop={(e) => {
-                            e.preventDefault()
-                            if (e.dataTransfer.files.length) uploadImages(product.id, variant.id, e.dataTransfer.files)
-                          }}
-                          onClick={() => fileInputRefs.current[`${product.id}-${variant.id}`]?.click()}
-                          className="border-2 border-dashed rounded p-2 text-center cursor-pointer transition-colors border-gray-300 hover:border-gray-400"
-                        >
-                          <div className="flex flex-col items-center gap-1 text-xs text-gray-500">
-                            <ImagePlus className="h-4 w-4 text-gray-400" />
-                            <span>Drop or click</span>
-                          </div>
-                        </div>
-                        <input
-                          ref={(ref) => { fileInputRefs.current[`${product.id}-${variant.id}`] = ref }}
-                          type="file"
-                          accept="image/*"
-                          multiple
-                          className="hidden"
-                          onChange={(e) => {
-                            if (e.target.files?.length) uploadImages(product.id, variant.id, e.target.files)
-                            e.target.value = ''
-                          }}
-                        />
-                        {variant.images && variant.images.length > 0 && (
-                          <div className="grid grid-cols-4 gap-1">
-                            {variant.images.map((src, i) => (
-                              <div key={i} className="relative group aspect-square rounded overflow-hidden border border-gray-200">
-                                <ProductImage src={src} alt={`Variant ${varIdx + 1} image ${i + 1}`} size="lg" className="w-full h-full" />
-                                <button
-                                  type="button"
-                                  onClick={() => removeImage(product.id, variant.id, i)}
-                                  className="absolute top-0.5 right-0.5 bg-black/60 text-white rounded-full p-0.5 opacity-0 group-hover:opacity-100 transition-opacity"
-                                >
-                                  <X className="h-2 w-2" />
-                                </button>
-                                {i === 0 && (
-                                  <span className="absolute bottom-0.5 left-0.5 bg-green-600 text-white text-[9px] font-semibold px-0.5 py-0.5 rounded">
-                                    Main
-                                  </span>
-                                )}
-                              </div>
-                            ))}
-                          </div>
-                        )}
-                      </div>
-                    ))}
-                  </div>
-                </CollapsibleContent>
-              </Collapsible>
-            </CardContent>
-          </Card>
-        ))}
-      </div>
-
-      {/* Add Another Item Button */}
-      <Button
-        type="button"
-        variant="outline"
-        onClick={addCard}
-        disabled={loading}
-        className="w-full h-8 text-sm"
-      >
-        <Plus size={14} className="mr-1" />
-        + Add Another Item
-      </Button>
-
-      {/* Action Buttons */}
-      <div className="flex gap-2 justify-end pt-2 border-t">
-        <Button
-          type="button"
-          disabled={loading}
-          variant="outline"
-          size="sm"
-          onClick={() => {
-            setProducts([createEmptyProduct()])
-            setExpandedCardId(null)
-          }}
-          className="h-8 text-sm"
-        >
-          Clear All
-        </Button>
-        <Button
-          type="button"
-          onClick={submitBatch}
-          disabled={loading}
-          size="sm"
-          className="h-8 text-sm min-w-[140px]"
-        >
-          {loading ? (
-            <>
-              <Loader2 size={14} className="mr-1 animate-spin" />
-              Saving...
-            </>
-          ) : (
-            <>
-              Save All Items ({products.length})
-            </>
+  return (
+    <div className="rounded-md border border-gray-100 bg-white">
+      {/* Input row */}
+      <div className={cn(
+        'grid items-center gap-1.5 px-1.5 py-1',
+        p.trackLots
+          ? 'grid-cols-[1fr_1fr_1fr_1fr_1fr_1fr_44px]'
+          : 'grid-cols-[1fr_1fr_1fr_1fr_1fr_1fr_1fr_44px]',
+        (v.errors.buyingPrice || v.errors.sellingPrice || v.errors.stock) && 'bg-red-50/60 rounded-t-md',
+      )}>
+        <Input value={v.brand} onChange={e => { onUpdate({ brand: e.target.value }); if (v.errors.brand) onClearErrors() }}
+          disabled={loading} className={cn('h-7 text-xs', v.errors.brand && 'border-red-500')} placeholder="Brand"
+        />
+        <Input value={v.model} onChange={e => onUpdate({ model: e.target.value })}
+          disabled={loading} className="h-7 text-xs" placeholder="Model"
+        />
+        <Input value={v.variant} onChange={e => onUpdate({ variant: e.target.value })}
+          disabled={loading} className="h-7 text-xs" placeholder="Variant"
+        />
+        {/* Buy */}
+        <Input type="number" step="0.01" value={v.buyingPrice || ''}
+          onChange={e => { onUpdate({ buyingPrice: e.target.value as any }); if (v.errors.buyingPrice) onClearErrors() }}
+          onFocus={e => e.target.select()} disabled={loading}
+          className={cn('h-7 text-xs', v.errors.buyingPrice && 'border-red-500')} placeholder="0.00"
+        />
+        {/* Sell + margin badge */}
+        <div className="flex flex-col gap-0.5">
+          <Input type="number" step="0.01"
+            value={p.trackLots && v.lotSize > 1 && v.lotContainerName ? (v.lotPrice || '') : (v.sellingPrice || '')}
+            onChange={e => {
+              if (p.trackLots && v.lotSize > 1 && v.lotContainerName) { onUpdate({ lotPrice: e.target.value as any }) }
+              else { onUpdate({ sellingPrice: e.target.value as any }); if (v.errors.sellingPrice) onClearErrors() }
+            }}
+            onFocus={e => e.target.select()} disabled={loading}
+            className={cn('h-7 text-xs', v.errors.sellingPrice && 'border-red-500')} placeholder="0.00"
+          />
+          {(v.buyingPrice > 0 || v.sellingPrice > 0) && (
+            <MarginBadge buy={v.buyingPrice} sell={v.sellingPrice} />
           )}
-        </Button>
+        </div>
+        {/* W/Sale */}
+        <Input type="number" step="0.01" value={v.wholeSale || ''}
+          onChange={e => onUpdate({ wholeSale: e.target.value as any })}
+          onFocus={e => e.target.select()} disabled={loading} className="h-7 text-xs" placeholder="0.00"
+        />
+        {/* Stock */}
+        {!p.trackLots && (
+          <Input type="number" value={v.stock || ''}
+            onChange={e => { onUpdate({ stock: e.target.value as any }); if (v.errors.stock) onClearErrors() }}
+            onFocus={e => e.target.select()}
+            onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); onAddNextVariant() } }}
+            disabled={loading} className={cn('h-7 text-xs', v.errors.stock && 'border-red-500')} placeholder="0"
+          />
+        )}
+        {/* Delete */}
+        <div className="flex justify-end">
+          {canDelete && (
+            <button type="button" onClick={onDelete} disabled={loading} title="Remove variant"
+              className="rounded p-1 text-rose-400 transition-colors hover:text-rose-600"
+            >
+              <X size={13} />
+            </button>
+          )}
+        </div>
       </div>
 
-      {/* Quick Add Supplier Dialog */}
-      <QuickAddSupplierDialog
-        open={quickAddSupplierOpen}
-        onOpenChange={setQuickAddSupplierOpen}
-        onSuccess={handleQuickAddSupplierSuccess}
-      />
+      {/* ── Pill action bar beneath inputs ─────────────────────── */}
+      <div className="flex flex-wrap items-center gap-1.5 border-t border-gray-100 px-1.5 py-1">
+        {/* Image pill */}
+        <button
+          type="button"
+          aria-expanded={imgOpen}
+          onClick={toggleImages}
+          onKeyDown={e => { if (e.key === 'Escape' && imgOpen) toggleImages() }}
+          className={cn(
+            'inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-[11px] font-medium transition-colors',
+            imgOpen
+              ? 'border-sky-300 bg-sky-100 text-sky-700'
+              : imgCount > 0
+              ? 'border-sky-200 bg-sky-50 text-sky-600 hover:bg-sky-100 hover:border-sky-300'
+              : 'border-sky-200 bg-sky-50 text-sky-600 hover:bg-sky-100 hover:border-sky-300',
+          )}
+        >
+          <ImagePlus size={11} />
+          {imgCount > 0 ? `Image (${imgCount})` : 'Image'}
+          <ChevronDown size={10} className={cn('transition-transform', imgOpen && 'rotate-180')} />
+        </button>
+
+        {/* Duplicate pill */}
+        <button
+          type="button"
+          onClick={onDuplicate}
+          disabled={loading}
+          className="inline-flex items-center gap-1 rounded-full border border-amber-200 bg-amber-50 px-2.5 py-0.5 text-[11px] font-medium text-amber-600 transition-colors hover:bg-amber-100 hover:border-amber-300 hover:text-amber-700 disabled:opacity-40"
+        >
+          <Copy size={11} />
+          Duplicate
+        </button>
+
+        {/* Variant label — subtle, right-aligned */}
+        <span className="ml-auto truncate text-[10px] text-muted-foreground/60" title={variantLabel}>
+          {variantLabel}
+        </span>
+      </div>
+
+      {/* ── Image panel (collapsible, inside the row boundary) ─── */}
+      {imgOpen && (
+        <div
+          className="border-t border-blue-100 bg-blue-50/20 px-2 pb-2 pt-1.5 space-y-2"
+          // prevent outside-click logic from closing this via card-level clicks
+          onClick={e => e.stopPropagation()}
+        >
+          {/* Drop zone */}
+          <div
+            onDragOver={e => e.preventDefault()}
+            onDrop={e => { e.preventDefault(); if (e.dataTransfer.files.length) onUploadImages(e.dataTransfer.files) }}
+            onClick={() => fileInputRefs.current[rowKey]?.click()}
+            className="cursor-pointer rounded-md border-2 border-dashed border-blue-200 bg-white p-3 text-center transition-colors hover:border-blue-300"
+          >
+            <div className="flex flex-col items-center gap-1 text-xs text-muted-foreground">
+              <ImagePlus className="h-4 w-4 text-blue-400" />
+              <span>Drop or click to upload</span>
+            </div>
+          </div>
+          <input
+            ref={r => { fileInputRefs.current[rowKey] = r }}
+            type="file" accept="image/*" multiple className="hidden"
+            onChange={e => { if (e.target.files?.length) onUploadImages(e.target.files); e.target.value = '' }}
+          />
+          {/* Image previews */}
+          {v.images.length > 0 && (
+            <div className="grid grid-cols-5 gap-1">
+              {v.images.map((src, i) => (
+                <div key={i} className="group relative aspect-square overflow-hidden rounded border border-gray-200 bg-white">
+                  <ProductImage src={src} alt={`Image ${i + 1}`} size="lg" className="h-full w-full" />
+                  <button
+                    type="button" onClick={() => onRemoveImage(i)}
+                    className="absolute right-0.5 top-0.5 rounded-full bg-black/60 p-0.5 text-white opacity-0 transition-opacity group-hover:opacity-100"
+                  >
+                    <X className="h-2 w-2" />
+                  </button>
+                  {i === 0 && (
+                    <span className="absolute bottom-0.5 left-0.5 rounded bg-emerald-600 px-0.5 py-px text-[9px] font-semibold text-white">
+                      Main
+                    </span>
+                  )}
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* ── Lot tracking extras ──────────────────────────────────── */}
+      {p.trackLots && (
+        <div className="border-t border-dashed border-gray-200 bg-muted/20 px-2 pb-2 pt-1.5 space-y-2">
+          <div className="grid grid-cols-4 gap-2">
+            <div className="space-y-1">
+              <span className="text-[10px] text-muted-foreground">Container name</span>
+              <Input value={v.lotContainerName ?? ''} onChange={e => onUpdate({ lotContainerName: e.target.value })} placeholder="e.g. box, roll" disabled={loading} className="h-7 text-xs" />
+            </div>
+            <div className="space-y-1">
+              <span className="text-[10px] text-muted-foreground">{p.lotUnit || 'units'} per {v.lotContainerName || 'container'}</span>
+              <Input type="number" min="1" step="any" value={v.lotSize ?? 1} onChange={e => onUpdate({ lotSize: e.target.value as any })} onFocus={e => e.target.select()} disabled={loading} className="h-7 text-xs" />
+            </div>
+            <div className="space-y-1">
+              <span className="text-[10px] text-muted-foreground">Price per {p.lotUnit || 'unit'}</span>
+              <Input type="number" step="0.01" value={v.sellingPrice || ''} onChange={e => onUpdate({ sellingPrice: e.target.value as any })} onFocus={e => e.target.select()} disabled={loading} className="h-7 text-xs" />
+            </div>
+            <div className="space-y-1">
+              <span className="text-[10px] text-muted-foreground">Price per {v.lotContainerName || 'container'}</span>
+              <Input type="number" step="0.01" value={v.lotPrice ?? 0} onChange={e => onUpdate({ lotPrice: e.target.value as any })} onFocus={e => e.target.select()} disabled={loading} className="h-7 text-xs" />
+            </div>
+          </div>
+          <div className="space-y-1.5">
+            <div className="flex items-center justify-between">
+              <span className="text-[10px] font-medium uppercase tracking-wide text-muted-foreground">
+                Opening lots <span className="normal-case font-normal">(optional)</span>
+              </span>
+              {v.initialLots.length > 0 && (
+                <span className="text-[10px] text-muted-foreground">
+                  Total: {v.initialLots.reduce((s, l) => s + (Number(l.quantity) || 0), 0)} {p.lotUnit}
+                </span>
+              )}
+            </div>
+            {v.initialLots.map((lot, li) => (
+              <div key={lot.id} className="grid grid-cols-12 items-center gap-1.5">
+                <div className="col-span-7">
+                  <Input value={lot.label} onChange={e => onUpdateLot(lot.id, 'label', e.target.value)} placeholder={`e.g. ${v.lotContainerName || 'Batch'} ${li + 1}`} disabled={loading} className="h-7 text-xs" />
+                </div>
+                <div className="col-span-4">
+                  <Input type="number" min="0" step="any" value={lot.quantity || ''} onChange={e => onUpdateLot(lot.id, 'quantity', parseFloat(e.target.value) || 0)} onFocus={e => e.target.select()} placeholder="0" disabled={loading} className="h-7 text-xs" />
+                </div>
+                <div className="col-span-1 flex justify-end">
+                  <button type="button" onClick={() => onRemoveLot(lot.id)} disabled={loading} className="p-0.5 text-rose-400 hover:text-rose-600">
+                    <X size={12} />
+                  </button>
+                </div>
+              </div>
+            ))}
+            <Button type="button" variant="outline" size="sm" onClick={onAddLot} disabled={loading} className="h-7 w-full border-dashed text-xs gap-1">
+              <Plus size={12} />{v.initialLots.length === 0 ? 'Add opening lot' : 'Add another lot'}
+            </Button>
+          </div>
+        </div>
+      )}
     </div>
   )
 }

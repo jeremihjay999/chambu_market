@@ -2,14 +2,16 @@
 
 //
 // ── InlinePanel ──────────────────────────────────────────────────────────────
-// Chrome-free frame used by the inventory pop-out route
-// (/dashboard/retail/inventory/popout?panel=…). It replaces the Radix Dialog
-// wrapper that modal components normally render around their body, so the same
-// component tree renders either as a dialog (main window) or as a full-page
-// panel (second window) without duplicating form logic.
+// Full-height chrome-free frame used by the inventory pop-out route.
 //
-// Deliberately avoids Radix Dialog primitives (DialogTitle/Description require
-// a Dialog context) — plain h2/p are used instead.
+// Layout: flex flex-col h-screen
+//   • Sticky header  — title, subtitle, optional branch selector, close button
+//   • Scrollable body — only the middle content scrolls (no double-scroll)
+//   • Sticky footer  — optional slot for batch summaries / action buttons
+//
+// The header/footer are rendered here so the BatchProductForm only needs to
+// expose its scrollable card list — it never manages its own outer scroll
+// container.
 //
 
 import type { ReactNode } from 'react'
@@ -19,30 +21,55 @@ import { X } from 'lucide-react'
 interface InlinePanelProps {
   title: string
   description?: string
-  /** Renders a subtle "open in main window" hint link back to the inventory page. */
   children: ReactNode
+  /** Rendered inside the sticky header, below the title row (e.g. branch selector). */
+  headerExtra?: ReactNode
+  /** Rendered in the sticky footer bar. */
+  footer?: ReactNode
   /** Defaults to closing the pop-out window. */
   onClose?: () => void
 }
 
-export function InlinePanel({ title, description, children, onClose }: InlinePanelProps) {
-  const close = onClose ?? (() => window.close())
+export function InlinePanel({
+  title,
+  description,
+  children,
+  headerExtra,
+  footer,
+  onClose,
+}: InlinePanelProps) {
+  const close = onClose ?? (() => { try { window.close() } catch {} })
 
   return (
-    <div className="min-h-screen bg-background">
-      <div className="mx-auto max-w-5xl p-4 sm:p-6">
-        <div className="flex items-start justify-between gap-4 border-b pb-4 mb-6">
-          <div>
-            <h2 className="text-xl font-bold">{title}</h2>
-            {description && <p className="text-sm text-muted-foreground mt-1">{description}</p>}
+    <div className="flex flex-col h-screen bg-background overflow-hidden">
+      {/* ── Sticky Header ──────────────────────────────────────────────── */}
+      <div className="flex-none border-b bg-background z-10 px-4 py-3 sm:px-6">
+        <div className="flex items-start justify-between gap-4">
+          <div className="min-w-0">
+            <h2 className="text-lg font-bold leading-tight truncate">{title}</h2>
+            {description && (
+              <p className="text-sm text-muted-foreground mt-0.5">{description}</p>
+            )}
           </div>
-          <Button variant="outline" size="sm" onClick={close}>
-            <X size={16} className="mr-2" />
+          <Button variant="outline" size="sm" onClick={close} className="shrink-0">
+            <X size={15} className="mr-1.5" />
             Close window
           </Button>
         </div>
-        <div>{children}</div>
+        {headerExtra && <div className="mt-3">{headerExtra}</div>}
       </div>
+
+      {/* ── Scrollable Body ─────────────────────────────────────────────── */}
+      <div className="flex-1 overflow-y-auto">
+        <div className="px-4 py-4 sm:px-6">{children}</div>
+      </div>
+
+      {/* ── Sticky Footer ───────────────────────────────────────────────── */}
+      {footer && (
+        <div className="flex-none border-t bg-background z-10 px-4 py-3 sm:px-6">
+          {footer}
+        </div>
+      )}
     </div>
   )
 }
