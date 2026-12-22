@@ -8,6 +8,9 @@ import { toast } from 'sonner'
 import { Loader2, AlertCircle, ImagePlus, DollarSign } from 'lucide-react'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { BulkImagesTab } from '@/components/inventory/bulk-images-tab'
+import { useUnsavedGuard } from '@/hooks/use-unsaved-guard'
+import { clearDraft, draftKey, loadDraft, saveDraft, saveDraftDebounced } from '@/lib/drafts'
+import { emitInventoryEvent } from '@/lib/inventory-events'
 
 type Tab = 'prices' | 'images'
 
@@ -51,6 +54,28 @@ export function BulkEditModal({ open, onOpenChange, products, onSuccess, canSeeC
   const [submitting,       setSubmitting]       = useState(false)
   const [searchQuery,      setSearchQuery]      = useState('')
   const [selectedCategory, setSelectedCategory] = useState<string>('all')
+  const [imagesDirty,      setImagesDirty]      = useState(false)
+
+  // ── Draft persistence (prices tab) ──────────────────────────────────────────
+  const draftK = draftKey('bulk-edit-prices')
+
+  // ── Dismissal guard ─────────────────────────────────────────────────────────
+  // Blocks overlay-click / Escape close while price/barcode edits are pending,
+  // the images tab holds unsaved batch work, the confirm step is showing, or a
+  // bulk update is in flight. Filter/search inputs are not treated as drafts.
+  const closeGuard = useUnsavedGuard({
+    isDirty: () =>
+      submitting ||
+      showConfirm ||
+      changes.length > 0 ||
+      (activeTab === 'images' && imagesDirty),
+    isBusy: () => submitting,
+    onClose: () => {
+      // Confirmed discard (or clean close) — drop the persisted prices draft.
+      clearDraft(draftK)
+      onOpenChange(false)
+    },
+  })
 
   // Extract unique categories
   const categories = useMemo(() => {
@@ -108,16 +133,40 @@ export function BulkEditModal({ open, onOpenChange, products, onSuccess, canSeeC
     }
 
     if (filteredProducts.length > 0) {
-      setEditRows(
-        filteredProducts.map((p) => ({
-          id: p._id,
-          productName: formatProductName(p),
-          buyingPrice: p.buyingPrice ?? 0,
-          sellingPrice: p.sellingPrice ?? 0,
-          wholeSale: p.wholeSale ?? 0,
-          barcode: p.barcode ?? '',
-        }))
-      )
+      const seeded = filteredProducts.map((p) => ({
+        id: p._id,
+        productName: formatProductName(p),
+        buyingPrice: p.buyingPrice ?? 0,
+        sellingPrice: p.sellingPrice ?? 0,
+        wholeSale: p.wholeSale ?? 0,
+        barcode: p.barcode ?? '',
+      }))
+
+      // Overlay any persisted draft rows so accidental closes / refreshes /
+      // background list refreshes never wipe in-progress edits.
+      const draft = loadDraft<{ rows: EditRow[] }>(draftK)
+      if (draft?.rows?.length) {
+        const byId = new Map(draft.rows.map(r => [r.id, r]))
+        let applied = 0
+        const merged = seeded.map(s => {
+          const d = byId.get(s.id)
+          if (!d) return s
+          applied++
+          return {
+            ...s,
+            buyingPrice: d.buyingPrice ?? s.buyingPrice,
+            sellingPrice: d.sellingPrice ?? s.sellingPrice,
+            wholeSale: d.wholeSale ?? s.wholeSale,
+            barcode: d.barcode ?? s.barcode,
+          }
+        })
+        setEditRows(merged)
+        if (applied > 0 && open) {
+          toast.info('Restored your bulk edit draft', { description: `${applied} row${applied !== 1 ? 's' : ''} with pending changes recovered.` })
+        }
+      } else {
+        setEditRows(seeded)
+      }
     } else {
       setEditRows([])
     }
@@ -150,6 +199,47 @@ export function BulkEditModal({ open, onOpenChange, products, onSuccess, canSeeC
 
     return changedItems
   }, [editRows, filteredProducts])
+
+  // ── Draft save (debounced while price/barcode edits are pending) ────────────
+  // Lives below the `changes` memo on purpose: the dependency array evaluates
+  // `changes` during render, so declaring this effect above the memo would hit
+  // its temporal dead zone ("Cannot access 'changes' before initialization").
+  useEffect(() => {
+    if (!open || activeTab !== 'prices') return
+    if (changes.length > 0 && !submitting) {
+      saveDraftDebounced(draftK, {
+        rows: editRows.map(r => ({
+          id: r.id,
+          productName: r.productName,
+          buyingPrice: r.buyingPrice,
+          sellingPrice: r.sellingPrice,
+          wholeSale: r.wholeSale,
+          barcode: r.barcode,
+        })),
+      })
+    } else if (changes.length === 0) {
+      clearDraft(draftK)
+    }
+  }, [open, activeTab, changes, submitting, editRows, draftK])
+
+  // Flush the tail of a debounced save when the tab is closed/refreshed.
+  useEffect(() => {
+    const onLeave = () => {
+      if (changes.length === 0) return
+      saveDraft(draftK, {
+        rows: editRows.map(r => ({
+          id: r.id,
+          productName: r.productName,
+          buyingPrice: r.buyingPrice,
+          sellingPrice: r.sellingPrice,
+          wholeSale: r.wholeSale,
+          barcode: r.barcode,
+        })),
+      })
+    }
+    window.addEventListener('pagehide', onLeave)
+    return () => window.removeEventListener('pagehide', onLeave)
+  })
 
   async function handleSubmit() {
     if (changes.length === 0) {
@@ -185,6 +275,8 @@ export function BulkEditModal({ open, onOpenChange, products, onSuccess, canSeeC
 
       const result = await response.json()
       toast.success(result.message)
+      clearDraft(draftK)
+      emitInventoryEvent({ type: 'products-changed', hint: 'updated', source: 'main' })
       setShowConfirm(false)
       onOpenChange(false)
       onSuccess()
@@ -197,7 +289,7 @@ export function BulkEditModal({ open, onOpenChange, products, onSuccess, canSeeC
 
   if (showConfirm) {
     return (
-      <Dialog open={open} onOpenChange={onOpenChange}>
+      <Dialog open={open} onOpenChange={closeGuard.guardedOnOpenChange}>
         <DialogContent className="max-w-2xl">
           <DialogHeader>
             <DialogTitle>Confirm Bulk Update</DialogTitle>
@@ -268,7 +360,7 @@ export function BulkEditModal({ open, onOpenChange, products, onSuccess, canSeeC
   }
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
+    <Dialog open={open} onOpenChange={closeGuard.guardedOnOpenChange}>
       <DialogContent className={`flex flex-col overflow-hidden ${activeTab === 'images' ? 'max-w-5xl h-[90vh]' : 'max-w-5xl max-h-[80vh]'}`}>
         <DialogHeader>
           <DialogTitle>Bulk Edit Products</DialogTitle>
@@ -309,7 +401,7 @@ export function BulkEditModal({ open, onOpenChange, products, onSuccess, canSeeC
         {/* ── Tab content ──────────────────────────────────────────────── */}
         {activeTab === 'images' ? (
           <div className="flex-1 min-h-0 flex flex-col">
-            <BulkImagesTab products={products} onSuccess={onSuccess} />
+            <BulkImagesTab products={products} onSuccess={onSuccess} onDirtyChange={setImagesDirty} />
           </div>
         ) : (
           <>
@@ -413,7 +505,7 @@ export function BulkEditModal({ open, onOpenChange, products, onSuccess, canSeeC
             </div>
 
             <div className="flex gap-2 justify-end pt-4 border-t shrink-0">
-              <Button variant="outline" onClick={() => onOpenChange(false)}>
+              <Button variant="outline" onClick={() => closeGuard.guardedOnOpenChange(false)}>
                 Cancel
               </Button>
               <Button onClick={() => setShowConfirm(true)} disabled={changes.length === 0}>
@@ -423,6 +515,7 @@ export function BulkEditModal({ open, onOpenChange, products, onSuccess, canSeeC
           </>
         )}
       </DialogContent>
+      {closeGuard.guardDialog}
     </Dialog>
   )
 }

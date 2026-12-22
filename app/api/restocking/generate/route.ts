@@ -56,14 +56,11 @@ export async function POST(request: NextRequest) {
         .lean())
         .map((product: any) => ({
           ...product,
-          stock: inventoryMap.get(product._id.toString())?.stock ?? 0
+          stock: inventoryMap.get(product._id.toString())?.stock ?? 0,
         }))
     } else {
-      // No branch context: sum branch inventory per product so coverage math
-      // uses real availability, never a legacy product field.
-      const productsRaw = await models.Product.find({ userId })
-        .populate('supplierId', 'name')
-        .lean()
+      // No branch context: sum ProductInventory across all branches per product.
+      // Product.stock does not exist — always derive from ProductInventory.
       const invAggNoBranch = await models.ProductInventory.aggregate([
         { $match: { userId } },
         { $group: { _id: '$productId', stock: { $sum: '$stock' } } },
@@ -71,6 +68,12 @@ export async function POST(request: NextRequest) {
       const stockByIdNoBranch = new Map<string, number>(
         invAggNoBranch.map((r: any) => [r._id.toString(), r.stock ?? 0])
       )
+      const productsRaw = await models.Product.find({
+        userId,
+        _id: { $in: invAggNoBranch.map((r: any) => r._id) },
+      })
+        .populate('supplierId', 'name')
+        .lean()
       products = productsRaw.map((product: any) => ({
         ...product,
         stock: stockByIdNoBranch.get(product._id.toString()) ?? 0,

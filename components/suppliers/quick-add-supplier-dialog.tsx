@@ -13,6 +13,7 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Building2 } from 'lucide-react'
 import { toast } from 'sonner'
+import { useUnsavedGuard } from '@/hooks/use-unsaved-guard'
 
 interface QuickAddSupplierDialogProps {
   open: boolean
@@ -24,6 +25,18 @@ export function QuickAddSupplierDialog({ open, onOpenChange, onSuccess }: QuickA
   const [name, setName] = useState('')
   const [phone, setPhone] = useState('')
   const [submitting, setSubmitting] = useState(false)
+
+  // ── Dismissal guard (shared component — behavior-safe) ──────────────────────
+  // Only prompts when the user actually typed something or a submit is running;
+  // untouched dialogs keep closing instantly on every page that mounts this.
+  const closeGuard = useUnsavedGuard({
+    isDirty: () => submitting || name.trim() !== '' || phone.trim() !== '',
+    isBusy:  () => submitting,
+    onClose: () => {
+      handleReset()
+      onOpenChange(false)
+    },
+  })
 
   function handleReset() {
     setName('')
@@ -69,12 +82,9 @@ export function QuickAddSupplierDialog({ open, onOpenChange, onSuccess }: QuickA
   }
 
   return (
-    <Dialog 
-      open={open} 
-      onOpenChange={(isOpen) => {
-        if (!isOpen) handleReset()
-        onOpenChange(isOpen)
-      }}
+    <Dialog
+      open={open}
+      onOpenChange={closeGuard.guardedOnOpenChange}
     >
       <DialogContent className="max-w-md">
         <DialogHeader>
@@ -121,10 +131,7 @@ export function QuickAddSupplierDialog({ open, onOpenChange, onSuccess }: QuickA
             <Button
               type="button"
               variant="outline"
-              onClick={() => {
-                handleReset()
-                onOpenChange(false)
-              }}
+              onClick={() => closeGuard.guardedOnOpenChange(false)}
               disabled={submitting}
               className="flex-1"
             >
@@ -140,6 +147,7 @@ export function QuickAddSupplierDialog({ open, onOpenChange, onSuccess }: QuickA
           </div>
         </form>
       </DialogContent>
+      {closeGuard.guardDialog}
     </Dialog>
   )
 }

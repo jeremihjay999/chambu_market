@@ -117,7 +117,7 @@ export async function getRetailLowStock(
       module: 'retail',
       name: descriptor ? `${product.productName} (${descriptor})` : product.productName,
       category: product.category || 'Uncategorized',
-      currentStock: product.stock || 0,
+      currentStock: stockById.get(product._id.toString()) ?? 0,
       lowStockThreshold: product.lowStockThreshold || 0,
       buyingPrice: product.buyingPrice || 0,
       sellingPrice: product.sellingPrice || 0,

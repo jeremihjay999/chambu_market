@@ -22,6 +22,7 @@ import {
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { toast } from 'sonner'
 import { Plus, Edit, Trash2, Package, RefreshCw } from 'lucide-react'
+import { useUnsavedGuard } from '@/hooks/use-unsaved-guard'
 
 interface Category {
   _id: string
@@ -47,6 +48,25 @@ export function CategoryManager({ open, onOpenChange }: CategoryManagerProps) {
     name: '',
     description: '',
     color: '#3b82f6',
+  })
+  // Set on any category-form edit; drives the nested dialog's dismissal guard.
+  const [formTouched, setFormTouched] = useState(false)
+
+  // ── Dismissal guards ─────────────────────────────────────────────────────────
+  // Main dialog: only block close while a sync/delete/save is running.
+  // Nested form dialog: block close while the form holds unsaved edits.
+  const mainGuard = useUnsavedGuard({
+    isDirty: () => loading,
+    isBusy:  () => loading,
+    onClose: () => onOpenChange(false),
+  })
+  const formGuard = useUnsavedGuard({
+    isDirty: () => loading || formTouched,
+    isBusy:  () => loading,
+    onClose: () => {
+      setFormTouched(false)
+      setIsFormOpen(false)
+    },
   })
 
   useEffect(() => {
@@ -112,6 +132,7 @@ export function CategoryManager({ open, onOpenChange }: CategoryManagerProps) {
       toast.success(editingCategory ? 'Category updated' : 'Category created')
       setIsFormOpen(false)
       setEditingCategory(null)
+      setFormTouched(false)
       setFormData({ name: '', description: '', color: '#3b82f6' })
       fetchCategories()
     } catch (error) {
@@ -148,6 +169,7 @@ export function CategoryManager({ open, onOpenChange }: CategoryManagerProps) {
 
   function handleEdit(category: Category) {
     setEditingCategory(category)
+    setFormTouched(false)
     setFormData({
       name: category.name,
       description: category.description,
@@ -158,13 +180,14 @@ export function CategoryManager({ open, onOpenChange }: CategoryManagerProps) {
 
   function handleCreate() {
     setEditingCategory(null)
+    setFormTouched(false)
     setFormData({ name: '', description: '', color: '#3b82f6' })
     setIsFormOpen(true)
   }
 
   return (
     <>
-      <Dialog open={open} onOpenChange={onOpenChange}>
+      <Dialog open={open} onOpenChange={mainGuard.guardedOnOpenChange}>
         <DialogContent className="max-w-4xl max-h-[80vh] overflow-y-auto">
           <DialogHeader>
             <DialogTitle>Category Management</DialogTitle>
@@ -253,7 +276,7 @@ export function CategoryManager({ open, onOpenChange }: CategoryManagerProps) {
       </Dialog>
 
       {/* Category Form Dialog */}
-      <Dialog open={isFormOpen} onOpenChange={setIsFormOpen}>
+      <Dialog open={isFormOpen} onOpenChange={formGuard.guardedOnOpenChange}>
         <DialogContent>
           <DialogHeader>
             <DialogTitle>
@@ -267,7 +290,7 @@ export function CategoryManager({ open, onOpenChange }: CategoryManagerProps) {
               <Input
                 id="name"
                 value={formData.name}
-                onChange={(e) => setFormData({ ...formData, name: e.target.value })}
+                onChange={(e) => { setFormTouched(true); setFormData({ ...formData, name: e.target.value }) }}
                 required
                 disabled={loading}
               />
@@ -278,7 +301,7 @@ export function CategoryManager({ open, onOpenChange }: CategoryManagerProps) {
               <Input
                 id="description"
                 value={formData.description}
-                onChange={(e) => setFormData({ ...formData, description: e.target.value })}
+                onChange={(e) => { setFormTouched(true); setFormData({ ...formData, description: e.target.value }) }}
                 disabled={loading}
               />
             </div>
@@ -290,13 +313,13 @@ export function CategoryManager({ open, onOpenChange }: CategoryManagerProps) {
                   id="color"
                   type="color"
                   value={formData.color}
-                  onChange={(e) => setFormData({ ...formData, color: e.target.value })}
+                  onChange={(e) => { setFormTouched(true); setFormData({ ...formData, color: e.target.value }) }}
                   disabled={loading}
                   className="w-20"
                 />
                 <Input
                   value={formData.color}
-                  onChange={(e) => setFormData({ ...formData, color: e.target.value })}
+                  onChange={(e) => { setFormTouched(true); setFormData({ ...formData, color: e.target.value }) }}
                   disabled={loading}
                 />
               </div>
@@ -306,7 +329,7 @@ export function CategoryManager({ open, onOpenChange }: CategoryManagerProps) {
               <Button
                 type="button"
                 variant="outline"
-                onClick={() => setIsFormOpen(false)}
+                onClick={() => formGuard.guardedOnOpenChange(false)}
                 disabled={loading}
               >
                 Cancel
@@ -318,6 +341,8 @@ export function CategoryManager({ open, onOpenChange }: CategoryManagerProps) {
           </form>
         </DialogContent>
       </Dialog>
+      {mainGuard.guardDialog}
+      {formGuard.guardDialog}
     </>
   )
 }

@@ -24,10 +24,9 @@ export const productSchema = new mongoose.Schema(
     description:  String,
     barcode:      { type: String, default: '' },
     images:       { type: [String], default: [] },
-    // NOTE: the legacy global `stock` field was removed (Stage 12). Branch
-    // stock lives exclusively in ProductInventory.stock. API responses still
-    // expose a computed `stock` field derived from ProductInventory sums for
-    // frontend compatibility.
+    // Stock is tracked exclusively in ProductInventory (per-branch).
+    // There is no stock field on Product. Any code reading Product.stock
+    // must be rewritten to query ProductInventory.
     lowStockThreshold: { type: Number, default: 10 },
     restocking: {
       customLeadTime:      { type: Number },  // Override default lead time (days)

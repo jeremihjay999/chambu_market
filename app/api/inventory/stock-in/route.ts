@@ -153,33 +153,33 @@ export async function POST(request: NextRequest) {
       const product      = products.find((p: any) => p._id.toString() === item.productId)
       if (!product) continue
 
-      // ── 1. Update stock + buyingPrice ────────────────────────────────────
-      // previousStock and newStock are read from ProductInventory (branch-scoped
-      // source of truth), NOT from Product.stock (the global/legacy field).
-      // Product.stock is updated via $inc — not an absolute set — so concurrent
-      // operations can never overwrite each other's changes.
+      // ── 1. Update ProductInventory stock + buyingPrice on catalog ────────────
+      // ProductInventory is the sole source of truth for branch stock.
+      // Product.stock does not exist — do not read or write it.
       let previousStock = 0
       let newStock      = 0
 
-      // Build the buyingPrice update (applied regardless of branch path)
-      const buyingPriceUpdate: any = { updatedAt: new Date() }
+      // Keep buyingPrice current on the catalog record with the actual cost paid.
+      // This is a catalog metadata update only — it does not affect stock.
       if (item.unitCost > 0) {
-        buyingPriceUpdate.buyingPrice = item.unitCost
+        await models.Product.findByIdAndUpdate(productObjId, {
+          buyingPrice: item.unitCost,
+          updatedAt:   new Date(),
+        })
       }
 
       if (branchId) {
         const inventory = await models.ProductInventory.findOne({
-          userId: ownerId,
-          branchId: branchId,
+          userId:    ownerId,
+          branchId:  branchId,
           productId: productObjId,
         })
 
         if (inventory) {
-          // Read previousStock from the branch record — this is the accurate value
-          previousStock          = inventory.stock ?? 0
-          newStock               = previousStock + item.quantity
-          inventory.stock        = newStock
-          inventory.lastUpdated  = new Date()
+          previousStock         = inventory.stock ?? 0
+          newStock              = previousStock + item.quantity
+          inventory.stock       = newStock
+          inventory.lastUpdated = new Date()
           await inventory.save()
         } else {
           // No branch record yet — opening stock for this branch is 0
@@ -194,9 +194,6 @@ export async function POST(request: NextRequest) {
             lastUpdated: new Date(),
           })
         }
-
-        // Keep buyingPrice current with the actual cost paid
-        await models.Product.findByIdAndUpdate(productObjId, buyingPriceUpdate)
       }
 
       // ── 2. For lot-tracked products: create ProductBatch records ──────────

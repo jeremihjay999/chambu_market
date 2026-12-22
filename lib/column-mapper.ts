@@ -173,13 +173,14 @@ export function validateProducts(products: any[]): { valid: any[]; errors: strin
       rowErrors.push('Selling price must be a positive number')
     }
 
-    // Stock validation
+    // Stock validation — this is the opening quantity for ProductInventory,
+    // not a field on the Product document itself.
     if (product.stock === undefined || product.stock === '' || product.stock === null) {
-      rowErrors.push('Stock is required')
+      rowErrors.push('Opening stock quantity is required')
     } else if (isNaN(product.stock) || product.stock < 0) {
-      rowErrors.push('Stock must be a positive number')
+      rowErrors.push('Opening stock must be a non-negative number')
     } else if (!Number.isInteger(Number(product.stock))) {
-      rowErrors.push('Stock must be a whole number')
+      rowErrors.push('Opening stock must be a whole number')
     }
 
     // Optional field validation
@@ -207,6 +208,8 @@ export function validateProducts(products: any[]): { valid: any[]; errors: strin
         variant: product.variant?.trim() || '',
         unit: product.unit?.trim() || 'piece',
         description: product.description?.trim() || '',
+        // stock here is the opening quantity seeded into ProductInventory on import.
+        // The import route strips it from the Product catalog document.
         stock: Math.floor(Number(product.stock)),
         buyingPrice: Number(product.buyingPrice),
         sellingPrice: Number(product.sellingPrice),

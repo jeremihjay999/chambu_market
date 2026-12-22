@@ -117,7 +117,7 @@ export async function GET(
 //
 // What this does:
 //   1. Pre-checks  — auth, ownership, not already voided, no approved/pending returns
-//   2. Stock       — reverses ProductInventory + Product.stock for every line item;
+//   2. Stock       — reverses ProductInventory for every line item;
 //                    restores ProductBatch quantities for lot-tracked items;
 //                    writes a compensating ADJUSTMENT StockLedger entry per item
 //   3. Customer    — if sale had debt, reverses creditBalance + pushes adjustment

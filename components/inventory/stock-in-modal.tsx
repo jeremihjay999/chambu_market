@@ -27,9 +27,12 @@ import {
   PopoverTrigger,
 } from '@/components/ui/popover'
 import { Badge } from '@/components/ui/badge'
-import { Plus, Trash2, Package, Check, ChevronsUpDown, Layers, ChevronDown, ChevronUp, AlertCircle, ArrowDownToLine } from 'lucide-react'
+import { Plus, Trash2, Package, Check, ChevronsUpDown, Layers, ChevronDown, ChevronUp, AlertCircle, ArrowDownToLine, ExternalLink } from 'lucide-react'
 import { toast } from 'sonner'
 import { cn } from '@/lib/utils'
+import { useUnsavedGuard } from '@/hooks/use-unsaved-guard'
+import { openInventoryPopout } from '@/components/inventory/popout/open-popout'
+import { emitInventoryEvent } from '@/lib/inventory-events'
 import { QuickAddSupplierDialog } from '@/components/suppliers/quick-add-supplier-dialog'
 
 interface Supplier {
@@ -80,9 +83,11 @@ interface StockInModalProps {
   onSuccess: () => void
   /** Products already loaded by the parent page — skips the duplicate fetch. */
   initialProducts?: ProductMeta[]
+  /** Pop-out window: render the body inside InlinePanel instead of a Dialog. */
+  inline?: boolean
 }
 
-export function StockInModal({ open, onOpenChange, onSuccess, initialProducts }: StockInModalProps) {
+export function StockInModal({ open, onOpenChange, onSuccess, initialProducts, inline }: StockInModalProps) {
   const [suppliers, setSuppliers]           = useState<Supplier[]>([])
   const [products, setProducts]             = useState<ProductMeta[]>([])
   const [supplierId, setSupplierId]         = useState('')
@@ -117,6 +122,37 @@ export function StockInModal({ open, onOpenChange, onSuccess, initialProducts }:
   // Branch selection — explicit, never inferred from cookie
   const [branches, setBranches]             = useState<Branch[]>([])
   const [selectedBranchId, setSelectedBranchId] = useState('')
+
+  // ── Dismissal guard ─────────────────────────────────────────────────────────
+  // Blocks overlay-click / Escape close while the user has entered receiving
+  // data or a submit is in flight. Reference-data state (suppliers, products,
+  // banks, branches, popover flags) is intentionally excluded from dirty.
+  const closeGuard = useUnsavedGuard({
+    isDirty: () =>
+      submitting ||
+      supplierId !== '' ||
+      linkedAdvanceId !== '' ||
+      reference.trim() !== '' ||
+      notes.trim() !== '' ||
+      paymentStatus !== 'paid' ||
+      paymentMethod !== 'cash' ||
+      selectedBankId !== '' ||
+      selectedCustomMethodId !== '' ||
+      paymentReference.trim() !== '' ||
+      varianceAction !== 'none' ||
+      varBankId !== '' ||
+      varPayRef.trim() !== '' ||
+      items.length > 1 ||
+      items.some(it =>
+        it.productId !== '' ||
+        it.quantity > 0 ||
+        it.unitCost > 0 ||
+        it.lots.length > 0 ||
+        it.containerCount > 0
+      ),
+    isBusy: () => submitting,
+    onClose: () => onOpenChange(false),
+  })
 
   useEffect(() => {
     if (open) {
@@ -499,6 +535,7 @@ export function StockInModal({ open, onOpenChange, onSuccess, initialProducts }:
           const payMsg = data.paymentStatus === 'unpaid' ? ' · on credit' : ''
           toast.success(`Stock received: ${data.itemCount} item${data.itemCount !== 1 ? 's' : ''} from ${data.supplier}${batchMsg}${receiptMsg}${payMsg}`)
         }
+        emitInventoryEvent({ type: 'products-changed', hint: 'stock', source: 'main' })
         onOpenChange(false)
         onSuccess()
       } else {
@@ -515,19 +552,38 @@ export function StockInModal({ open, onOpenChange, onSuccess, initialProducts }:
 
   // ── Render ──────────────────────────────────────────────────────────────────
 
-  return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-4xl max-h-[90vh] overflow-y-auto">
-        <DialogHeader>
-          <DialogTitle className="flex items-center gap-2">
-            <Package size={20} />
-            Stock In
-          </DialogTitle>
-          <DialogDescription>
-            Receive stock from a supplier and update inventory
-          </DialogDescription>
-        </DialogHeader>
+  // Header uses Radix primitives, so it is only mounted in dialog mode; the
+  // inline pop-out path supplies its own plain-text header via InlinePanel.
+  const dialogHeader = (
+    <DialogHeader>
+      <div className="flex items-center gap-2">
+        <DialogTitle className="flex items-center gap-2">
+          <Package size={20} />
+          Stock In
+        </DialogTitle>
+        <Button
+          variant="ghost"
+          size="icon"
+          className="ml-auto h-8 w-8"
+          title="Detach this panel to a separate window"
+          onClick={() => {
+            openInventoryPopout('stock-in')
+            // Detach intentionally bypasses the dismissal guard: the draft
+            // persists and the pop-out window restores it.
+            onOpenChange(false)
+          }}
+        >
+          <ExternalLink size={14} />
+        </Button>
+      </div>
+      <DialogDescription>
+        Receive stock from a supplier and update inventory
+      </DialogDescription>
+    </DialogHeader>
+  )
 
+  const content = (
+    <>
         {loadingData ? (
           <div className="text-center py-8">Loading...</div>
         ) : (
@@ -1166,7 +1222,7 @@ export function StockInModal({ open, onOpenChange, onSuccess, initialProducts }:
 
             {/* Actions */}
             <div className="flex gap-3 pt-4">
-              <Button type="button" variant="outline" onClick={() => onOpenChange(false)}
+              <Button type="button" variant="outline" onClick={() => closeGuard.guardedOnOpenChange(false)}
                 className="flex-1" disabled={submitting}>
                 Cancel
               </Button>
@@ -1178,13 +1234,27 @@ export function StockInModal({ open, onOpenChange, onSuccess, initialProducts }:
             </div>
           </div>
         )}
-      </DialogContent>
-
       <QuickAddSupplierDialog
         open={quickAddSupplierOpen}
         onOpenChange={setQuickAddSupplierOpen}
         onSuccess={handleQuickAddSupplierSuccess}
       />
+      {closeGuard.guardDialog}
+    </>
+  )
+
+  // Pop-out window: render just the body content; PopoutShell provides the
+  // InlinePanel frame with the matching title and close button.
+  if (inline) {
+    return <div className="max-w-4xl">{content}</div>
+  }
+
+  return (
+    <Dialog open={open} onOpenChange={closeGuard.guardedOnOpenChange}>
+      <DialogContent className="max-w-4xl max-h-[90vh] overflow-y-auto">
+        {dialogHeader}
+        {content}
+      </DialogContent>
     </Dialog>
   )
 }

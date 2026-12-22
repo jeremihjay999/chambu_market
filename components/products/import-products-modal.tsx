@@ -9,6 +9,8 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Checkbox } from '@/components/ui/checkbox'
 import { Package, Download, Info } from 'lucide-react'
 import { toast } from 'sonner'
+import { useUnsavedGuard } from '@/hooks/use-unsaved-guard'
+import { emitInventoryEvent } from '@/lib/inventory-events'
 
 interface Branch {
   _id: string
@@ -56,6 +58,22 @@ export function ImportProductsModal({ isOpen, onClose, onSuccess }: ImportProduc
   const [isLoadingProducts, setIsLoadingProducts] = useState(false)
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [showReview, setShowReview] = useState(false)
+
+  // ── Dismissal guard ─────────────────────────────────────────────────────────
+  // Blocks overlay-click / Escape close while a source branch is chosen,
+  // products are selected/quantified, or an import is in flight. Loading states
+  // are also treated as busy so mid-fetch closes cannot strand the UI.
+  const closeGuard = useUnsavedGuard({
+    isDirty: () =>
+      isSubmitting ||
+      isLoadingBranches ||
+      isLoadingProducts ||
+      showReview ||
+      sourceBranchId !== '' ||
+      importItems.some(i => i.selected || i.initialQuantity > 0),
+    isBusy: () => isSubmitting || isLoadingBranches || isLoadingProducts,
+    onClose: () => onClose(),
+  })
 
   useEffect(() => {
     if (isOpen) {
@@ -186,6 +204,7 @@ export function ImportProductsModal({ isOpen, onClose, onSuccess }: ImportProduc
       if (response.ok) {
         const data = await response.json()
         toast.success(data.message || 'Products imported successfully')
+        emitInventoryEvent({ type: 'products-changed', hint: 'created', source: 'main' })
         setShowReview(false)
         onSuccess()
         onClose()
@@ -220,7 +239,7 @@ export function ImportProductsModal({ isOpen, onClose, onSuccess }: ImportProduc
 
   return (
     <>
-    <Dialog open={isOpen} onOpenChange={onClose}>
+    <Dialog open={isOpen} onOpenChange={closeGuard.guardedOnOpenChange}>
       <DialogContent className="max-w-4xl max-h-[90vh] overflow-y-auto">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
@@ -374,7 +393,7 @@ export function ImportProductsModal({ isOpen, onClose, onSuccess }: ImportProduc
 
           {/* Actions */}
           <div className="flex justify-end gap-2 pt-4 border-t">
-            <Button type="button" variant="outline" onClick={onClose}>
+            <Button type="button" variant="outline" onClick={() => closeGuard.guardedOnOpenChange(false)}>
               Cancel
             </Button>
             <Button
@@ -395,6 +414,7 @@ export function ImportProductsModal({ isOpen, onClose, onSuccess }: ImportProduc
         </div>
       </DialogContent>
     </Dialog>
+    {closeGuard.guardDialog}
 
     {/* ── Review Modal ─────────────────────────────────────────────────── */}
     <Dialog open={showReview} onOpenChange={(open) => {

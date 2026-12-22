@@ -88,9 +88,13 @@ export async function POST(
         })
         availableStock = inventory?.stock || 0
       } else {
-        // Legacy: check Product.stock
-        const product = await models.Product.findById(productId)
-        availableStock = product?.stock || 0
+        // No branch context — sum across all branches.
+        // Product.stock does not exist.
+        const invAgg = await models.ProductInventory.aggregate([
+          { $match: { userId: ownerId, productId } },
+          { $group: { _id: null, total: { $sum: '$stock' } } },
+        ])
+        availableStock = invAgg[0]?.total ?? 0
       }
       
       if (availableStock < item.quantity) {

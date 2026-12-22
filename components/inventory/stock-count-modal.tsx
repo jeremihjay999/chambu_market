@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useRef } from 'react'
 import { useBranchStore } from '@/lib/branch-store'
 import { Button } from '@/components/ui/button'
 import {
@@ -24,9 +24,14 @@ import {
   Plus,
   Trash2,
   PackageCheck,
+  ExternalLink,
 } from 'lucide-react'
 import { toast } from 'sonner'
 import { useAuth } from '@/hooks/use-auth'
+import { useUnsavedGuard } from '@/hooks/use-unsaved-guard'
+import { clearDraft, draftKey, loadDraft, saveDraft, saveDraftDebounced } from '@/lib/drafts'
+import { openInventoryPopout } from '@/components/inventory/popout/open-popout'
+import { emitInventoryEvent } from '@/lib/inventory-events'
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 
@@ -95,11 +100,13 @@ interface StockCountModalProps {
   onSuccess: () => void
   /** Products already loaded by the parent page — skips the internal fetch when provided */
   initialProducts?: ProductMeta[]
+  /** Pop-out window: render the body inside InlinePanel instead of a Dialog. */
+  inline?: boolean
 }
 
 // ── Component ─────────────────────────────────────────────────────────────────
 
-export function StockCountModal({ open, onOpenChange, onSuccess, initialProducts }: StockCountModalProps) {
+export function StockCountModal({ open, onOpenChange, onSuccess, initialProducts, inline }: StockCountModalProps) {
   const { user } = useAuth()
 
   const [branches, setBranches]           = useState<Branch[]>([])
@@ -112,6 +119,150 @@ export function StockCountModal({ open, onOpenChange, onSuccess, initialProducts
   const [loading, setLoading]             = useState(true)
   const [searchQuery, setSearchQuery]     = useState('')
   const [selectedCategory, setSelectedCategory] = useState('all')
+
+  // ── Draft persistence ───────────────────────────────────────────────────────
+  // Serializable subset of the count sheet; branch-bound so a draft is never
+  // replayed against a different branch's stock list.
+  const draftK = draftKey('stock-count')
+  const draftAppliedRef = useRef(false)
+
+  interface CountDraftRow {
+    productId: string
+    physicalStock: number
+    migrationMode: boolean
+    migrationLots: Array<{ id?: string; label: string; quantity: number }>
+    needsProductPatch: boolean
+    pendingContainerName: string
+    pendingLotUnit: string
+    pendingLotSize: number
+    batches: Array<{ batchId: string; physicalQuantity: number }>
+  }
+  interface CountDraft {
+    branchId: string
+    reason: string
+    notes: string
+    rows: CountDraftRow[]
+  }
+
+  function toDraft(): CountDraft {
+    return {
+      branchId: selectedBranchId,
+      reason,
+      notes,
+      rows: counts.map(c => ({
+        productId: c.productId,
+        physicalStock: c.physicalStock,
+        migrationMode: c.migrationMode,
+        migrationLots: c.migrationLots.map(l => ({ label: l.label, quantity: l.quantity })),
+        needsProductPatch: c.needsProductPatch,
+        pendingContainerName: c.pendingContainerName,
+        pendingLotUnit: c.pendingLotUnit,
+        pendingLotSize: c.pendingLotSize,
+        batches: c.batches.map(b => ({ batchId: b.batchId, physicalQuantity: b.physicalQuantity })),
+      })),
+    }
+  }
+
+  // ── Dismissal guard ─────────────────────────────────────────────────────────
+  // Blocks overlay-click / Escape close while counted quantities diverge from
+  // system stock, migrations/lot edits are in progress, notes/reason were
+  // edited, or a submit is in flight. Branch selection is prefilled, so it is
+  // intentionally not treated as user input.
+  const closeGuard = useUnsavedGuard({
+    isDirty: () =>
+      submitting ||
+      reason !== 'Weekly stock count' ||
+      notes.trim() !== '' ||
+      counts.some(c =>
+        productDiff(c) !== 0 ||
+        (c.migrationMode && c.migrationLots.length > 0) ||
+        c.needsProductPatch
+      ),
+    isBusy: () => submitting,
+    onClose: () => {
+      // Confirmed discard (or a clean close) — drop the persisted draft too.
+      clearDraft(draftK)
+      onOpenChange(false)
+    },
+  })
+
+  // ── Draft restore (branch-validated, once per open) ──────────────────────────
+  useEffect(() => {
+    if (!open || loading || counts.length === 0 || draftAppliedRef.current) return
+    const draft = loadDraft<CountDraft>(draftK)
+    if (!draft) {
+      draftAppliedRef.current = true
+      return
+    }
+    // Branch not resolved yet — wait for it instead of guessing.
+    if (!selectedBranchId) return
+    draftAppliedRef.current = true
+    if (draft.branchId !== selectedBranchId) {
+      clearDraft(draftK) // stale draft from another branch — unusable here
+      return
+    }
+    const byId = new Map(draft.rows.map(r => [r.productId, r]))
+    let appliedCount = 0
+    setCounts(prev =>
+      prev.map(c => {
+        const r = byId.get(c.productId)
+        if (!r) return c
+        appliedCount++
+        return {
+          ...c,
+          physicalStock: r.physicalStock,
+          migrationMode: r.migrationMode,
+          migrationLots: r.migrationLots.map(l => ({ id: `lot-${Math.random().toString(36).slice(2)}`, label: l.label, quantity: l.quantity })),
+          needsProductPatch: r.needsProductPatch,
+          pendingContainerName: r.pendingContainerName,
+          pendingLotUnit: r.pendingLotUnit,
+          pendingLotSize: r.pendingLotSize,
+          batches: Array.isArray(r.batches)
+            ? c.batches.map(b => {
+                const db = r.batches.find(x => x.batchId === b.batchId)
+                return db ? { ...b, physicalQuantity: db.physicalQuantity } : b
+              })
+            : c.batches,
+        }
+      })
+    )
+    if (draft.reason) setReason(draft.reason)
+    if (draft.notes) setNotes(draft.notes)
+    if (appliedCount > 0) {
+      toast.info('Restored your stock count draft', { description: `${appliedCount} counted item${appliedCount !== 1 ? 's' : ''} recovered.` })
+    }
+  }, [open, loading, counts.length, selectedBranchId])
+
+  // Re-arm the restore pass on the next open.
+  useEffect(() => {
+    if (!open) draftAppliedRef.current = false
+  }, [open])
+
+  // ── Draft save (debounced while dirty) ─────────────────────────────────────
+  useEffect(() => {
+    const dirty =
+      submitting ||
+      reason !== 'Weekly stock count' ||
+      notes.trim() !== '' ||
+      counts.some(c =>
+        productDiff(c) !== 0 ||
+        (c.migrationMode && c.migrationLots.length > 0) ||
+        c.needsProductPatch
+      )
+    if (!open) return
+    if (dirty && !submitting) {
+      saveDraftDebounced(draftK, toDraft())
+    } else if (!dirty) {
+      clearDraft(draftK)
+    }
+  }, [open, counts, reason, notes, submitting, selectedBranchId])
+
+  // Flush the tail of a debounced save when the tab is closed/refreshed.
+  useEffect(() => {
+    const onLeave = () => saveDraft(draftK, toDraft())
+    window.addEventListener('pagehide', onLeave)
+    return () => window.removeEventListener('pagehide', onLeave)
+  })
 
   useEffect(() => {
     if (open) {
@@ -573,6 +724,8 @@ export function StockCountModal({ open, onOpenChange, onSuccess, initialProducts
         )
       }
 
+      clearDraft(draftK)
+      emitInventoryEvent({ type: 'products-changed', hint: 'stock', source: 'main' })
       onOpenChange(false)
       onSuccess()
     } catch (e: any) {
@@ -606,18 +759,37 @@ export function StockCountModal({ open, onOpenChange, onSuccess, initialProducts
 
   // ── Render ─────────────────────────────────────────────────────────────────
 
-  return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="w-[calc(100vw-2rem)] max-w-5xl h-[calc(100vh-2rem)] sm:h-auto sm:max-h-[90vh] flex flex-col p-0">
-        <DialogHeader className="px-4 pt-4 pb-2 sm:px-6 sm:pt-6 sm:pb-4 shrink-0">
-          <DialogTitle className="flex items-center gap-2 text-base sm:text-lg">
-            <ClipboardCheck size={18} />
-            Stock Count
-          </DialogTitle>
-          <DialogDescription className="text-xs sm:text-sm">
-            Compare system stock with physical count. Expand lot-tracked products to count per unit.
-          </DialogDescription>
-        </DialogHeader>
+  // Header uses Radix primitives, so it is only mounted in dialog mode; the
+  // inline pop-out path supplies its own plain-text header via InlinePanel.
+  const dialogHeader = (
+    <DialogHeader className="px-4 pt-4 pb-2 sm:px-6 sm:pt-6 sm:pb-4 shrink-0">
+      <div className="flex items-center gap-2">
+        <DialogTitle className="flex items-center gap-2 text-base sm:text-lg">
+          <ClipboardCheck size={18} />
+          Stock Count
+        </DialogTitle>
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon"
+          className="ml-auto h-7 w-7"
+          title="Detach this panel to a separate window"
+          onClick={() => {
+            openInventoryPopout('stock-count')
+            onOpenChange(false)
+          }}
+        >
+          <ExternalLink size={13} />
+        </Button>
+      </div>
+      <DialogDescription className="text-xs sm:text-sm">
+        Compare system stock with physical count. Expand lot-tracked products to count per unit.
+      </DialogDescription>
+    </DialogHeader>
+  )
+
+  const content = (
+    <>
 
         {loading ? (
           <div className="text-center py-8">Loading products...</div>
@@ -1059,7 +1231,7 @@ export function StockCountModal({ open, onOpenChange, onSuccess, initialProducts
 
               {/* Actions */}
               <div className="flex gap-2 pt-2">
-                <Button type="button" variant="outline" onClick={() => onOpenChange(false)}
+                <Button type="button" variant="outline" onClick={() => closeGuard.guardedOnOpenChange(false)}
                   className="flex-1 text-sm h-9" disabled={submitting}>
                   Cancel
                 </Button>
@@ -1070,6 +1242,21 @@ export function StockCountModal({ open, onOpenChange, onSuccess, initialProducts
             </div>
           </div>
         )}
+      {closeGuard.guardDialog}
+    </>
+  )
+
+  // Pop-out window: render just the body content; PopoutShell provides the
+  // InlinePanel frame.
+  if (inline) {
+    return <div className="max-w-5xl">{content}</div>
+  }
+
+  return (
+    <Dialog open={open} onOpenChange={closeGuard.guardedOnOpenChange}>
+      <DialogContent className="w-[calc(100vw-2rem)] max-w-5xl h-[calc(100vh-2rem)] sm:h-auto sm:max-h-[90vh] flex flex-col p-0">
+        {dialogHeader}
+        {content}
       </DialogContent>
     </Dialog>
   )

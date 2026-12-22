@@ -69,7 +69,9 @@ export async function POST(
       branchId:  new Types.ObjectId(effectiveBranchId),
       productId: new Types.ObjectId(id),
     }).lean() as any
-    const systemStock = inventory ? (inventory.stock || 0) : (product.stock || 0)
+    const systemStock = inventory ? (inventory.stock || 0) : 0
+    // If no ProductInventory record exists for this branch, treat stock as 0.
+    // Product.stock no longer exists — do not fall back to it.
 
     // ── Guard: must have zero existing batches at this branch ───────────────
     const existingCount = await (models as any).ProductBatch.countDocuments({

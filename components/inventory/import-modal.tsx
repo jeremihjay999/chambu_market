@@ -28,6 +28,9 @@ import { Upload, AlertCircle, CheckCircle2 } from 'lucide-react'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Progress } from '@/components/ui/progress'
 import { Card, CardContent } from '@/components/ui/card'
+import { useUnsavedGuard } from '@/hooks/use-unsaved-guard'
+import { clearDraft, draftKey, loadDraft, saveDraftDebounced } from '@/lib/drafts'
+import { emitInventoryEvent } from '@/lib/inventory-events'
 
 const PRODUCT_FIELDS = [
   'productName',
@@ -65,6 +68,47 @@ export function ImportModal({ open, onOpenChange, onSuccess }: ImportModalProps)
   // Branch selection
   const [branches, setBranches] = useState<{ _id: string; name: string; code: string }[]>([])
   const [selectedBranchId, setSelectedBranchId] = useState('')
+
+  // ── Draft persistence (column mapping only) ──────────────────────────────────
+  // The picked CSV/XLSX File object cannot be serialized, so only the detected
+  // headers + configured mapping + target branch are persisted. When a file
+  // with identical headers is re-picked, the mapping is restored automatically.
+  const draftK = draftKey('import-products-mapping')
+
+  // ── Dismissal guard ─────────────────────────────────────────────────────────
+  // A parsed file, a configured column mapping, or an in-flight import must not
+  // be thrown away by an overlay click or Escape. Branch selection is prefilled
+  // and therefore not treated as user input.
+  const closeGuard = useUnsavedGuard({
+    isDirty: () =>
+      loading ||
+      step !== 'upload' ||
+      file !== null ||
+      Object.keys(mapping).length > 0 ||
+      showConfirmation,
+    isBusy: () => loading || step === 'importing',
+    onClose: () => {
+      // Confirmed discard (or clean close) — drop the persisted mapping draft.
+      clearDraft(draftK)
+      onOpenChange(false)
+    },
+  })
+
+  // ── Draft save (debounced while a mapping is configured) ────────────────────
+  useEffect(() => {
+    if (!open) return
+    const hasMapping = Object.keys(mapping).length > 0
+    if (hasMapping && !loading) {
+      saveDraftDebounced(draftK, {
+        headers: csvHeaders,
+        mapping,
+        selectedBranchId,
+        fileName: file?.name ?? null,
+      })
+    } else if (!hasMapping) {
+      clearDraft(draftK)
+    }
+  }, [open, mapping, csvHeaders, selectedBranchId, file, loading])
 
   // Fetch branches when modal opens
   useEffect(() => {
@@ -113,6 +157,18 @@ export function ImportModal({ open, onOpenChange, onSuccess }: ImportModalProps)
               // Auto-detect mapping
               const detected = detectColumnMapping(headers)
               setMapping(detected.mapping)
+              // Restore a persisted mapping when the re-picked file's headers
+              // match the drafted ones (File objects are never persisted).
+              const mappingDraft = loadDraft<{ headers: string[]; mapping: Record<string, string>; selectedBranchId?: string }>(draftK)
+              if (
+                mappingDraft?.mapping &&
+                Array.isArray(mappingDraft.headers) &&
+                JSON.stringify(mappingDraft.headers) === JSON.stringify(headers)
+              ) {
+                setMapping(mappingDraft.mapping)
+                if (mappingDraft.selectedBranchId) setSelectedBranchId(mappingDraft.selectedBranchId)
+                toast.info('Restored your column mapping draft')
+              }
               setStep('mapping')
             },
             error: () => {
@@ -164,6 +220,18 @@ export function ImportModal({ open, onOpenChange, onSuccess }: ImportModalProps)
           // Auto-detect mapping
           const detected = detectColumnMapping(headers)
           setMapping(detected.mapping)
+          // Restore a persisted mapping when the re-picked file's headers
+          // match the drafted ones (File objects are never persisted).
+          const excelMappingDraft = loadDraft<{ headers: string[]; mapping: Record<string, string>; selectedBranchId?: string }>(draftK)
+          if (
+            excelMappingDraft?.mapping &&
+            Array.isArray(excelMappingDraft.headers) &&
+            JSON.stringify(excelMappingDraft.headers) === JSON.stringify(headers)
+          ) {
+            setMapping(excelMappingDraft.mapping)
+            if (excelMappingDraft.selectedBranchId) setSelectedBranchId(excelMappingDraft.selectedBranchId)
+            toast.info('Restored your column mapping draft')
+          }
           setStep('mapping')
         } catch (error) {
           console.error('Excel parse error:', error)
@@ -336,6 +404,8 @@ export function ImportModal({ open, onOpenChange, onSuccess }: ImportModalProps)
         setImportProgress(0)
         setImportStats(null)
         setStep('upload')
+        clearDraft(draftK)
+        emitInventoryEvent({ type: 'products-changed', hint: 'created', source: 'main' })
 
         onOpenChange(false)
         onSuccess()
@@ -349,7 +419,7 @@ export function ImportModal({ open, onOpenChange, onSuccess }: ImportModalProps)
   }
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
+    <Dialog open={open} onOpenChange={closeGuard.guardedOnOpenChange}>
       <DialogContent className="max-w-4xl max-h-[90vh] flex flex-col">
         <DialogHeader>
           <DialogTitle>Import Products</DialogTitle>
@@ -649,6 +719,7 @@ export function ImportModal({ open, onOpenChange, onSuccess }: ImportModalProps)
         )}
         </div>{/* End scrollable content wrapper */}
       </DialogContent>
+      {closeGuard.guardDialog}
     </Dialog>
   )
 }

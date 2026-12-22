@@ -25,7 +25,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select'
-import { Plus, Upload, Download, Trash2, Edit2, Search, FolderTree, ArrowLeftRight, PackageOpen, Layers, Settings2, FileText } from 'lucide-react'
+import { Plus, Upload, Download, Trash2, Edit2, Search, FolderTree, ArrowLeftRight, PackageOpen, Layers, Settings2, FileText, ExternalLink } from 'lucide-react'
 import { toast } from 'sonner'
 import { PermissionGuard } from '@/components/auth/permission-guard'
 import { ProductForm } from '@/components/inventory/product-form'
@@ -40,6 +40,10 @@ import { BulkEditModal } from '@/components/inventory/bulk-edit-modal'
 import { LotCreatorModal } from '@/components/inventory/lot-creator-modal'
 import { ProductImage } from '@/components/ui/product-image'
 import { useAuth } from '@/hooks/use-auth'
+import { useUnsavedGuard } from '@/hooks/use-unsaved-guard'
+import { clearDraft, draftKey, pruneOldDrafts } from '@/lib/drafts'
+import { openInventoryPopout } from '@/components/inventory/popout/open-popout'
+import { emitInventoryEvent, subscribeInventoryEvents } from '@/lib/inventory-events'
 import { formatCurrency } from '@/lib/currency'
 import { formatProductName } from '@/lib/format-product-name'
 
@@ -89,6 +93,33 @@ function InventoryPageContent() {
   const [isLotCreatorOpen, setIsLotCreatorOpen] = useState(false)
   const [currency, setCurrency] = useState('KSh')
 
+  // ── Dismissal guards (dirty-aware close protection) ────────────────────────
+  // Dirty signals are reported by the forms themselves; close attempts via
+  // overlay click or Escape route through the guard instead of discarding work.
+  const [createDirty, setCreateDirty] = useState(false)
+  const [editDirty, setEditDirty] = useState(false)
+
+  const createGuard = useUnsavedGuard({
+    isDirty: () => createDirty,
+    onClose: () => {
+      setCreateDirty(false)
+      // Confirmed discard (or clean close) — drop the persisted batch draft.
+      clearDraft(draftKey('batch-create'))
+      setIsCreateOpen(false)
+      setSelectedProduct(null)
+    },
+  })
+  const editGuard = useUnsavedGuard({
+    isDirty: () => editDirty,
+    onClose: () => {
+      setEditDirty(false)
+      // Confirmed discard (or clean close) — drop the persisted edit draft.
+      clearDraft(draftKey('product-edit', selectedProduct?._id ?? 'new'))
+      setIsEditOpen(false)
+      setSelectedProduct(null)
+    },
+  })
+
   // ── Export modal state ───────────────────────────────────────────────────
   const [isExportOpen, setIsExportOpen] = useState(false)
   const [exportSearch, setExportSearch] = useState('')
@@ -99,8 +130,39 @@ function InventoryPageContent() {
   const [exportSelected, setExportSelected] = useState<Set<string>>(new Set())
 
   useEffect(() => {
+    pruneOldDrafts()
     fetchProducts()
     fetchCurrency()
+
+    // ── Cross-window sync (Phase 4) ───────────────────────────────────────────
+    // When a pop-out panel performs a mutation (stock-in, stock-count, create,
+    // edit, import) it broadcasts products-changed on the chambu-inventory
+    // channel. The main window receives it here and re-fetches the catalog so
+    // the table stays current without a manual refresh.
+    // A debounce timer collapses rapid burst events (e.g. bulk-edit N rows in
+    // sequence) into a single fetch.
+    let debounce: ReturnType<typeof setTimeout> | null = null
+
+    const unsub = subscribeInventoryEvents((ev) => {
+      if (ev.type === 'products-changed') {
+        if (debounce) clearTimeout(debounce)
+        debounce = setTimeout(() => { debounce = null; fetchProducts() }, 400)
+      }
+    })
+
+    // Branch switches write to localStorage (Zustand persist middleware).
+    // The storage event fires in every OTHER same-origin window, so the main
+    // page will refetch when a pop-out changes branch and vice versa.
+    function handleStorage(e: StorageEvent) {
+      if (e.key === 'branch-store') fetchProducts()
+    }
+    window.addEventListener('storage', handleStorage)
+
+    return () => {
+      if (debounce) clearTimeout(debounce)
+      unsub()
+      window.removeEventListener('storage', handleStorage)
+    }
   }, [])
 
   useEffect(() => {
@@ -149,6 +211,12 @@ function InventoryPageContent() {
     }
   }
 
+  // ── Pop-out windows (dual-monitor) ──────────────────────────────────────────
+  // Single affordance per panel: a header-level detach icon inside each dialog
+  // (see openInventoryPopout). Detaching intentionally bypasses the dismissal
+  // guard — drafts persist via lib/drafts and the pop-out window restores them,
+  // so no confirm prompt is needed and the dialog closes behind the detach.
+
   async function fetchCurrency() {
     try {
       const response = await fetch('/api/settings')
@@ -170,6 +238,7 @@ function InventoryPageContent() {
       if (response.ok) {
         setProducts(products.filter((p) => p._id !== id))
         toast.success('Product deleted')
+        emitInventoryEvent({ type: 'products-changed', hint: 'deleted', source: 'main' })
       } else {
         toast.error('Failed to delete product')
       }
@@ -672,45 +741,77 @@ function InventoryPageContent() {
       </Card>
 
       {/* Create Product Dialog - Batch Form */}
-      <Dialog open={isCreateOpen} onOpenChange={(open) => {
-        if (!open) {
-          setIsCreateOpen(false)
-          setSelectedProduct(null)
-        }
-      }}>
+      <Dialog open={isCreateOpen} onOpenChange={createGuard.guardedOnOpenChange}>
         <DialogContent className="max-w-3xl max-h-[90vh] overflow-y-auto">
           <DialogHeader>
-            <DialogTitle>Create Products</DialogTitle>
-            <DialogDescription>
-              Add one or multiple products to your inventory
-            </DialogDescription>
+            <div className="flex items-start justify-between gap-2 w-full">
+              <div>
+                <DialogTitle>Create Products</DialogTitle>
+                <DialogDescription>
+                  Add one or multiple products to your inventory
+                </DialogDescription>
+              </div>
+              <Button
+                variant="ghost"
+                size="icon"
+                className="h-8 w-8 shrink-0"
+                onClick={() => {
+                  openInventoryPopout('create')
+                  setCreateDirty(false)
+                  setIsCreateOpen(false)
+                }}
+                title="Detach this panel to a separate window"
+              >
+                <ExternalLink size={14} />
+              </Button>
+            </div>
           </DialogHeader>
           <BatchProductForm
+            onDirtyChange={setCreateDirty}
             onSuccess={() => {
+              setCreateDirty(false)
               setIsCreateOpen(false)
               fetchProducts()
             }}
           />
         </DialogContent>
       </Dialog>
+      {createGuard.guardDialog}
 
       {/* Edit Product Dialog - Single Form */}
-      <Dialog open={isEditOpen} onOpenChange={(open) => {
-        if (!open) {
-          setIsEditOpen(false)
-          setSelectedProduct(null)
-        }
-      }}>
+      <Dialog open={isEditOpen} onOpenChange={editGuard.guardedOnOpenChange}>
         <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto">
           <DialogHeader>
-            <DialogTitle>Edit Product</DialogTitle>
-            <DialogDescription>
-              Update product information
-            </DialogDescription>
+            <div className="flex items-start justify-between gap-2 w-full">
+              <div>
+                <DialogTitle>Edit Product</DialogTitle>
+                <DialogDescription>
+                  Update product information
+                </DialogDescription>
+              </div>
+              <Button
+                variant="ghost"
+                size="icon"
+                className="h-8 w-8 shrink-0"
+                onClick={() => {
+                  openInventoryPopout('edit', selectedProduct?._id)
+                  setEditDirty(false)
+                  setIsEditOpen(false)
+                  setSelectedProduct(null)
+                }}
+                disabled={!selectedProduct}
+                title="Detach this panel to a separate window"
+              >
+                <ExternalLink size={14} />
+              </Button>
+            </div>
           </DialogHeader>
           <ProductForm
             product={selectedProduct}
+            draftScope="product-edit"
+            onDirtyChange={setEditDirty}
             onSuccess={() => {
+              setEditDirty(false)
               setIsEditOpen(false)
               setSelectedProduct(null)
               fetchProducts()
@@ -718,6 +819,7 @@ function InventoryPageContent() {
           />
         </DialogContent>
       </Dialog>
+      {editGuard.guardDialog}
 
       {/* View Product Dialog */}
       <Dialog open={isViewOpen} onOpenChange={(open) => {

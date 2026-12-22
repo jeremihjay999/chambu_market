@@ -32,6 +32,8 @@ import { ProductImage } from '@/components/ui/product-image'
 import { QuickAddSupplierDialog } from '@/components/suppliers/quick-add-supplier-dialog'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Switch } from '@/components/ui/switch'
+import { clearDraft, draftKey, loadDraft, saveDraft, saveDraftDebounced } from '@/lib/drafts'
+import { emitInventoryEvent } from '@/lib/inventory-events'
 
 interface Product {
   _id?: string
@@ -97,11 +99,21 @@ interface ProductCardState {
 
 interface BatchProductFormProps {
   onSuccess: () => void
+  /** Notifies the hosting dialog when unsaved edits exist (drives dismissal guards). */
+  onDirtyChange?: (dirty: boolean) => void
+  /** Draft-persistence scope for this batch creation session. */
+  draftScope?: string
 }
-export function BatchProductForm({ onSuccess }: BatchProductFormProps) {
-  const [products, setProducts] = useState<ProductCardState[]>([
-    createEmptyProduct(),
-  ])
+export function BatchProductForm({ onSuccess, onDirtyChange, draftScope = 'batch-create' }: BatchProductFormProps) {
+  // ── Draft persistence ────────────────────────────────────────────────────────
+  // Restores previously entered cards after an accidental close or refresh.
+  const draftK = draftKey(draftScope)
+  const initialDraft = loadDraft<{ products: ProductCardState[] }>(draftK)
+  const restoredDraftRef = useRef(initialDraft !== null)
+
+  const [products, setProducts] = useState<ProductCardState[]>(
+    initialDraft?.products?.length ? initialDraft.products : [createEmptyProduct()]
+  )
   const [loading, setLoading] = useState(false)
   const [categories, setCategories] = useState<string[]>([])
   const [suppliers, setSuppliers] = useState<Array<{ _id: string; name: string }>>([])
@@ -134,6 +146,68 @@ export function BatchProductForm({ onSuccess }: BatchProductFormProps) {
       })
       .catch(() => {})
   }, [])
+
+  // Report unsaved-work presence (any card holds user input or a submit is in
+  // flight) so the hosting dialog can guard against accidental dismissal.
+  // The same signal drives debounced draft persistence (cards are serialized
+  // minus transient flags; images are URL strings, never File objects).
+  useEffect(() => {
+    const hasInput =
+      loading ||
+      products.some(p =>
+        (p.productName || '').trim() !== '' ||
+        (p.category || '').trim() !== '' ||
+        (p.supplierId || '') !== '' ||
+        (p.description || '') !== '' ||
+        p.variants.length > 1 ||
+        p.variants.some(v =>
+          (v.brand || '').trim() !== '' ||
+          (v.model || '').trim() !== '' ||
+          (v.variant || '').trim() !== '' ||
+          (v.barcode || '').trim() !== '' ||
+          v.stock > 0 ||
+          v.buyingPrice > 0 ||
+          v.sellingPrice > 0 ||
+          v.images.length > 0 ||
+          v.initialLots.length > 0
+        )
+      )
+    onDirtyChange?.(hasInput)
+    if (hasInput && !loading) {
+      saveDraftDebounced(draftK, {
+        products: products.map(p => ({
+          ...p,
+          errors: {},
+          duplicate: false,
+          variants: p.variants.map(v => ({ ...v, errors: {} })),
+        })),
+      })
+    } else if (!hasInput) {
+      clearDraft(draftK)
+    }
+  }, [products, loading, onDirtyChange, draftK])
+
+  // Announce a restored draft once, then flush saves on tab close/refresh.
+  useEffect(() => {
+    if (restoredDraftRef.current) {
+      restoredDraftRef.current = false
+      toast.info('Restored your unsaved product draft', { description: 'Cards from your last session were kept.' })
+    }
+  }, [])
+
+  useEffect(() => {
+    const onLeave = () =>
+      saveDraft(draftK, {
+        products: products.map(p => ({
+          ...p,
+          errors: {},
+          duplicate: false,
+          variants: p.variants.map(v => ({ ...v, errors: {} })),
+        })),
+      })
+    window.addEventListener('pagehide', onLeave)
+    return () => window.removeEventListener('pagehide', onLeave)
+  }, [draftK, products])
 
   function createEmptyProduct(): ProductCardState {
     return {
@@ -528,6 +602,12 @@ async function submitBatch() {
       if (results.success > 0) {
         toast.success(`✓ ${results.success} product${results.success !== 1 ? 's' : ''} created`)
         try { sessionStorage.removeItem('sessionProducts') } catch {}
+        // Drop the persisted draft only when nothing is left pending in the UI
+        // (failures/duplicates keep their cards on screen with their draft).
+        if (results.failed === 0 && results.duplicates.length === 0) {
+          clearDraft(draftK)
+        }
+        emitInventoryEvent({ type: 'products-changed', hint: 'created', source: 'main' })
         onSuccess()
       }
 

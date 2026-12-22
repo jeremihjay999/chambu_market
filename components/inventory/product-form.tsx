@@ -19,11 +19,13 @@ import {
   PopoverTrigger,
 } from '@/components/ui/popover'
 import { toast } from 'sonner'
+import { emitInventoryEvent } from '@/lib/inventory-events'
 import { Check, ChevronsUpDown, ImagePlus, X, Loader2, Plus, Layers, ChevronDown } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { ProductImage } from '@/components/ui/product-image'
 import { QuickAddSupplierDialog } from '@/components/suppliers/quick-add-supplier-dialog'
 import { Switch } from '@/components/ui/switch'
+import { clearDraft, draftKey, loadDraft, saveDraft, saveDraftDebounced } from '@/lib/drafts'
 import {
   Collapsible,
   CollapsibleContent,
@@ -57,16 +59,31 @@ interface Product {
 interface ProductFormProps {
   product?: Product | null
   onSuccess: () => void
+  /** Notifies the hosting dialog when unsaved edits exist (drives dismissal guards). */
+  onDirtyChange?: (dirty: boolean) => void
+  /** Draft-persistence scope; the product id (or 'new') is appended automatically. */
+  draftScope?: string
 }
 
-export function ProductForm({ product, onSuccess }: ProductFormProps) {
+export function ProductForm({ product, onSuccess, onDirtyChange, draftScope = 'product-form' }: ProductFormProps) {
   const [loading, setLoading] = useState(false)
   const [categories, setCategories] = useState<string[]>([])
   const [suppliers, setSuppliers] = useState<Array<{ _id: string; name: string }>>([])
   const [categoryOpen, setCategoryOpen] = useState(false)
   const [supplierOpen, setSupplierOpen] = useState(false)
   const [quickAddSupplierOpen, setQuickAddSupplierOpen] = useState(false)
-  const [images, setImages] = useState<string[]>(product?.images || [])
+
+  // ── Draft persistence ────────────────────────────────────────────────────────
+  // Restores an unsaved draft (if any) at mount so an accidental close or page
+  // refresh never loses typed work. Baseline stays product-seeded, so a restored
+  // draft is correctly reported as dirty to the dismissal guard.
+  const draftK = draftKey(draftScope, product?._id ?? 'new')
+  const initialDraft = loadDraft<{ formData: Product; images: string[] }>(draftK)
+  const restoredDraftRef = useRef(initialDraft !== null)
+
+  const [images, setImages] = useState<string[]>(
+    initialDraft?.images ?? product?.images ?? []
+  )
   const [uploadingImages, setUploadingImages] = useState(false)
   const [dragOver, setDragOver] = useState(false)
   const fileInputRef = useRef<HTMLInputElement>(null)
@@ -74,47 +91,86 @@ export function ProductForm({ product, onSuccess }: ProductFormProps) {
   const [lotsOpen, setLotsOpen]       = useState(false)
   const [batches, setBatches]         = useState<Array<{ _id: string; lotId: string; lotLabel: string; quantity: number; initialQuantity: number; status: string; receivedDate: string }>>([])
   const [batchesLoading, setBatchesLoading] = useState(false)
+
+  // Seed value the form shows with NO draft present — also the dirty baseline.
+  const seedFormData: Product = product
+    ? {
+        ...product,
+        // If lotPrice was never explicitly set (0), seed it from the computed
+        // value (sellingPrice × lotSize) so the edit form pre-fills correctly.
+        lotPrice: (!product.lotPrice || product.lotPrice === 0) && (product.lotSize ?? 1) > 1 && product.sellingPrice > 0
+          ? product.sellingPrice * (product.lotSize ?? 1)
+          : (product.lotPrice ?? 0),
+      }
+    : {
+        productName: '',
+        category: '',
+        supplierId: '',
+        variant: '',
+        brand: '',
+        model: '',
+        barcode: '',
+        unit: 'piece',
+        buyingPrice: 0,
+        sellingPrice: 0,
+        wholeSale: 0,
+        lowStockThreshold: 10,
+        description: '',
+        stock: 0,
+        images: [],
+        trackLots: false,
+        lotUnit: 'pieces',
+        lotContainerName: '',
+        lotSize: 1,
+        lotPrice: 0,
+      }
+
   const [formData, setFormData] = useState<Product>(
-    product
-      ? {
-          ...product,
-          // If lotPrice was never explicitly set (0), seed it from the computed
-          // value (sellingPrice × lotSize) so the edit form pre-fills correctly.
-          lotPrice: (!product.lotPrice || product.lotPrice === 0) && (product.lotSize ?? 1) > 1 && product.sellingPrice > 0
-            ? product.sellingPrice * (product.lotSize ?? 1)
-            : (product.lotPrice ?? 0),
-        }
-      : {
-      productName: '',
-      category: '',
-      supplierId: '',
-      variant: '',
-      brand: '',
-      model: '',
-      barcode: '',
-      unit: 'piece',
-      buyingPrice: 0,
-      sellingPrice: 0,
-      wholeSale: 0,
-      lowStockThreshold: 10,
-      description: '',
-      stock: 0,
-      images: [],
-      trackLots: false,
-      lotUnit: 'pieces',
-      lotContainerName: '',
-      lotSize: 1,
-      lotPrice: 0,
-    }
+    initialDraft?.formData ?? seedFormData
   )
+  // Snapshot of the form as it was when the dialog opened — used to compute a
+  // dirty flag so the hosting dialog can guard against accidental dismissal.
+  // Always the product-seeded value, never a restored draft, so restored drafts
+  // register as dirty and stay protected by the dismissal guard.
+  const baselineRef = useRef(JSON.stringify(seedFormData))
 
   useEffect(() => {
     fetchCategories()
     fetchSuppliers()
   }, [])
 
-  // Sync images when product prop changes (e.g. switching edit targets)
+  // ── Draft persistence ────────────────────────────────────────────────────────
+  // Notify once when a draft was restored, then keep the stored draft in sync
+  // (debounced) whenever the form is dirty; drop it when the form is clean.
   useEffect(() => {
+    if (restoredDraftRef.current) {
+      restoredDraftRef.current = false
+      toast.info('Restored your unsaved product draft', { description: 'It was kept from your last session.' })
+    }
+  }, [])
+
+  useEffect(() => {
+    const snapshot = JSON.stringify({ ...formData, images })
+    const dirty = snapshot !== baselineRef.current || loading || uploadingImages
+    onDirtyChange?.(dirty)
+    if (dirty) {
+      saveDraftDebounced(draftK, { formData, images })
+    } else {
+      clearDraft(draftK)
+    }
+  }, [formData, images, loading, uploadingImages, onDirtyChange, draftK])
+
+  // Flush the tail of a debounced save when the tab is being closed/refreshed.
+  useEffect(() => {
+    const onLeave = () => saveDraft(draftK, { formData, images })
+    window.addEventListener('pagehide', onLeave)
+    return () => window.removeEventListener('pagehide', onLeave)
+  }, [draftK, formData, images])
+
+  // Sync images when product prop changes (e.g. switching edit targets).
+  // Skipped when a draft was restored so draft images are not clobbered.
+  useEffect(() => {
+    if (initialDraft) return
     setImages(product?.images || [])
   }, [product?._id])
 
@@ -265,6 +321,8 @@ export function ProductForm({ product, onSuccess }: ProductFormProps) {
       // Bust the sales page session cache so the updated product data
       // (including lotPrice, lotSize etc.) is fetched fresh on next visit.
       try { sessionStorage.removeItem('sessionProducts') } catch {}
+      clearDraft(draftK)
+      emitInventoryEvent({ type: 'products-changed', hint: product ? 'updated' : 'created', source: 'main' })
       onSuccess()
     } catch (error) {
       toast.error('Error saving product')

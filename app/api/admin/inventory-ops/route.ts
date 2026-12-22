@@ -6,18 +6,16 @@
 //
 // Operations (passed as ?op=<name>&subdomain=<subdomain>):
 //
-//   diagnostic          – read-only full inventory health check
-//   sync-product-stock  – set Product.stock = sum of branch inventories (apply=true to write)
+//   diagnostic        – read-only full inventory health check (ProductInventory only)
 //   remove-legacy-field – $unset stock from products collection (apply=true to write)
-//   migrate-inventory   – seed ProductInventory from Product.stock for tenants with no records
-//   anchored-reconcile  – run anchored replay classification, return branch summaries + CSV data
+//   anchored-reconcile – run anchored replay classification, return branch summaries + CSV data
 //
 // All mutating ops require apply=true in the query string.
 // All ops are scoped to a single subdomain.
 //
-// Example (from PowerShell):
-//   Invoke-WebRequest -Uri "http://localhost:3000/api/admin/inventory-ops?op=diagnostic&subdomain=allstarbikeshop" `
-//     -Headers @{ Authorization = "Bearer @ChambuDIGITAL" } | Select -Expand Content
+// REMOVED ops (Product.stock is gone):
+//   sync-product-stock  – obsolete; Product.stock no longer exists
+//   migrate-inventory   – obsolete; all tenants already have ProductInventory records
 
 import { NextRequest, NextResponse } from 'next/server'
 import { verifyAdminSession } from '@/app/api/admin/auth/route'
@@ -81,6 +79,7 @@ function keyOf(p: any, b: any) { return `${String(p)}:${String(b)}` }
 async function opDiagnostic(db: any, ownerId: any) {
   const branches = await db.collection('branches').find({ userId: ownerId }).toArray()
   const productCount = await db.collection('products').countDocuments({ userId: ownerId })
+  // Count products that still have the legacy stock field (should be zero after cleanup)
   const withLegacy = await db.collection('products').countDocuments({ userId: ownerId, stock: { $exists: true } })
   const ledgerTotal = await db.collection('stock_ledger').countDocuments({ userId: ownerId })
   const ledgerNullBranch = await db.collection('stock_ledger').countDocuments({
@@ -89,18 +88,15 @@ async function opDiagnostic(db: any, ownerId: any) {
 
   const allProducts = await db.collection('products')
     .find({ userId: ownerId })
-    .project({ _id: 1, productName: 1, brand: 1, model: 1, variant: 1, stock: 1 })
+    .project({ _id: 1, productName: 1, brand: 1, model: 1, variant: 1 })
     .toArray()
   const productMap = new Map(allProducts.map((p: any) => [p._id.toString(), p]))
-
-  const negGlobal = allProducts.filter((p: any) => (p.stock ?? 0) < 0)
-    .map((p: any) => ({ name: pName(p), stock: p.stock }))
 
   const allInventory = await db.collection('product_inventory')
     .find({ userId: ownerId }).toArray()
   const coveredIds = new Set(allInventory.map((i: any) => i.productId?.toString()))
   const noInventory = allProducts.filter((p: any) => !coveredIds.has(p._id.toString()))
-    .map((p: any) => ({ name: pName(p), globalStock: p.stock ?? 0 }))
+    .map((p: any) => ({ name: pName(p) }))
 
   const branchReports: any[] = []
   for (const branch of branches) {
@@ -109,17 +105,6 @@ async function opDiagnostic(db: any, ownerId: any) {
     )
     const negInv = branchInv.filter((i: any) => (i.stock ?? 0) < 0)
       .map((i: any) => ({ name: pName(productMap.get(i.productId?.toString())), stock: i.stock }))
-
-    // Divergence: Product.stock vs ProductInventory.stock
-    const diverged = branchInv
-      .filter((i: any) => {
-        const p = productMap.get(i.productId?.toString())
-        return p && (p.stock ?? 0) !== (i.stock ?? 0)
-      })
-      .map((i: any) => {
-        const p = productMap.get(i.productId?.toString())
-        return { name: pName(p), productStock: p?.stock, invStock: i.stock, delta: (i.stock ?? 0) - (p?.stock ?? 0) }
-      })
 
     // Movement type distribution
     const typeDist = await db.collection('stock_ledger').aggregate([
@@ -135,8 +120,6 @@ async function opDiagnostic(db: any, ownerId: any) {
       branchName: branch.name,
       branchCode: branch.code || '',
       inventoryCount: branchInv.length,
-      divergedCount: diverged.length,
-      divergedSample: diverged.slice(0, 10),
       negativeInventoryCount: negInv.length,
       negativeInventory: negInv,
       movementTypes,
@@ -148,49 +131,9 @@ async function opDiagnostic(db: any, ownerId: any) {
     withLegacyStockField: withLegacy,
     ledgerTotal,
     ledgerNullBranch,
-    negativeGlobalStockCount: negGlobal.length,
-    negativeGlobalStockSample: negGlobal.slice(0, 20),
     noInventoryRecordCount: noInventory.length,
     noInventoryRecordSample: noInventory.slice(0, 20),
     branchReports,
-  }
-}
-
-async function opSyncProductStock(db: any, ownerId: any, apply: boolean) {
-  const invAgg = await db.collection('product_inventory').aggregate([
-    { $match: { userId: ownerId } },
-    { $group: { _id: '$productId', totalStock: { $sum: '$stock' } } },
-  ]).toArray()
-  const invMap = new Map(invAgg.map((a: any) => [a._id.toString(), a.totalStock]))
-
-  const products = await db.collection('products')
-    .find({ userId: ownerId })
-    .project({ _id: 1, productName: 1, brand: 1, model: 1, variant: 1, stock: 1 })
-    .toArray()
-
-  const changes: any[] = []
-  let updated = 0
-  for (const p of products) {
-    const correctStock = invMap.get(p._id.toString())
-    if (correctStock === undefined) continue
-    const current = p.stock ?? 0
-    if (current === correctStock) continue
-    changes.push({ name: pName(p), before: current, after: correctStock })
-    if (apply) {
-      await db.collection('products').updateOne(
-        { _id: p._id },
-        { $set: { stock: correctStock, updatedAt: new Date() } }
-      )
-      updated++
-    }
-  }
-
-  return {
-    mode: apply ? 'APPLIED' : 'DRY_RUN',
-    productsScanned: products.length,
-    productsOutOfSync: changes.length,
-    productsUpdated: apply ? updated : 0,
-    sampleChanges: changes.slice(0, 20),
   }
 }
 
@@ -222,52 +165,6 @@ async function opRemoveLegacyField(db: any, ownerId: any, apply: boolean) {
     documentsUpdated: modifiedCount,
     documentsRemaining: remaining,
     verified: apply ? remaining === 0 : null,
-  }
-}
-
-async function opMigrateInventory(db: any, ownerId: any, apply: boolean) {
-  const branches = await db.collection('branches')
-    .find({ userId: ownerId, status: 'active' }).toArray()
-
-  if (branches.length === 0) {
-    return { mode: apply ? 'APPLIED' : 'DRY_RUN', error: 'No active branches found' }
-  }
-
-  const defaultBranch = branches.find((b: any) => b.isDefault) || branches[0]
-  const products = await db.collection('products')
-    .find({ userId: ownerId }).project({ _id: 1, productName: 1, stock: 1 }).toArray()
-
-  const existingInv = await db.collection('product_inventory')
-    .find({ userId: ownerId }).project({ productId: 1 }).toArray()
-  const coveredIds = new Set(existingInv.map((i: any) => i.productId?.toString()))
-
-  const toCreate = products.filter((p: any) => !coveredIds.has(p._id.toString()))
-  let created = 0
-
-  if (apply && toCreate.length > 0) {
-    const docs = toCreate.map((p: any) => ({
-      userId: ownerId,
-      branchId: defaultBranch._id,
-      productId: p._id,
-      stock: p.stock ?? 0,
-      reserved: 0,
-      lastUpdated: new Date(),
-      createdAt: new Date(),
-    }))
-    await db.collection('product_inventory').insertMany(docs, { ordered: false })
-    created = docs.length
-  }
-
-  return {
-    mode: apply ? 'APPLIED' : 'DRY_RUN',
-    defaultBranch: { id: defaultBranch._id.toString(), name: defaultBranch.name },
-    totalProducts: products.length,
-    alreadyHaveInventory: coveredIds.size,
-    needsSeeding: toCreate.length,
-    recordsCreated: created,
-    sampleSeeded: toCreate.slice(0, 10).map((p: any) => ({
-      name: p.productName, stock: p.stock ?? 0,
-    })),
   }
 }
 
@@ -387,10 +284,10 @@ export async function GET(request: NextRequest) {
   const subdomain = searchParams.get('subdomain')?.toLowerCase()
   const apply = searchParams.get('apply') === 'true'
 
-  if (!op) return NextResponse.json({ error: 'op parameter required. Options: diagnostic, sync-product-stock, remove-legacy-field, migrate-inventory, anchored-reconcile' }, { status: 400 })
+  if (!op) return NextResponse.json({ error: 'op parameter required. Options: diagnostic, remove-legacy-field, anchored-reconcile' }, { status: 400 })
   if (!subdomain) return NextResponse.json({ error: 'subdomain parameter required' }, { status: 400 })
 
-  if (apply && !['sync-product-stock', 'remove-legacy-field', 'migrate-inventory'].includes(op)) {
+  if (apply && !['remove-legacy-field'].includes(op)) {
     return NextResponse.json({ error: `op=${op} does not support apply=true` }, { status: 400 })
   }
 
@@ -418,16 +315,12 @@ export async function GET(request: NextRequest) {
 
     if (op === 'diagnostic') {
       result = await opDiagnostic(db, ownerId)
-    } else if (op === 'sync-product-stock') {
-      result = await opSyncProductStock(db, ownerId, apply)
     } else if (op === 'remove-legacy-field') {
       result = await opRemoveLegacyField(db, ownerId, apply)
-    } else if (op === 'migrate-inventory') {
-      result = await opMigrateInventory(db, ownerId, apply)
     } else if (op === 'anchored-reconcile') {
       result = await opAnchoredReconcile(db, ownerId)
     } else {
-      return NextResponse.json({ error: `Unknown op: ${op}` }, { status: 400 })
+      return NextResponse.json({ error: `Unknown op: ${op}. Valid options: diagnostic, remove-legacy-field, anchored-reconcile` }, { status: 400 })
     }
 
     return NextResponse.json({

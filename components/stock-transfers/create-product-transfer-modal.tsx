@@ -10,6 +10,8 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Textarea } from '@/components/ui/textarea'
 import { Plus, Trash2, Package, Layers, ChevronDown, ChevronUp, AlertCircle } from 'lucide-react'
 import { toast } from 'sonner'
+import { useUnsavedGuard } from '@/hooks/use-unsaved-guard'
+import { emitInventoryEvent } from '@/lib/inventory-events'
 
 interface Branch {
   _id: string
@@ -74,6 +76,25 @@ export function CreateProductTransferModal({ isOpen, onClose, onSuccess, initial
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [searchQuery, setSearchQuery] = useState('')
   const [isLoading, setIsLoading] = useState(false)
+
+  // ── Dismissal guard ─────────────────────────────────────────────────────────
+  // Blocks overlay-click / Escape close while transfer lines, destination branch,
+  // notes, or batch allocations are pending, or while a submit is in flight.
+  // Source branch and search/filter state are prefilled/ephemeral, not drafts.
+  const closeGuard = useUnsavedGuard({
+    isDirty: () =>
+      isSubmitting ||
+      isLoading ||
+      toBranchId !== '' ||
+      notes.trim() !== '' ||
+      items.length > 0 ||
+      items.some(i =>
+        i.quantitySent > 0 ||
+        i.batches.some(b => b.quantity > 0 || b.wholeLot)
+      ),
+    isBusy: () => isSubmitting,
+    onClose: () => onClose(),
+  })
 
   useEffect(() => {
     if (isOpen) {
@@ -315,6 +336,7 @@ export function CreateProductTransferModal({ isOpen, onClose, onSuccess, initial
 
       if (response.ok) {
         toast.success('Stock out successful - transfer created')
+        emitInventoryEvent({ type: 'products-changed', hint: 'stock', source: 'main' })
         onSuccess()
         onClose()
         // Reset form
@@ -348,7 +370,7 @@ export function CreateProductTransferModal({ isOpen, onClose, onSuccess, initial
   })
 
   return (
-    <Dialog open={isOpen} onOpenChange={onClose}>
+    <Dialog open={isOpen} onOpenChange={closeGuard.guardedOnOpenChange}>
       <DialogContent className="max-w-3xl max-h-[90vh] overflow-y-auto">
         <DialogHeader>
           <DialogTitle>Stock Out - Transfer to Branch</DialogTitle>
@@ -604,7 +626,7 @@ export function CreateProductTransferModal({ isOpen, onClose, onSuccess, initial
 
           {/* Actions */}
           <div className="flex justify-end gap-2 pt-4">
-            <Button type="button" variant="outline" onClick={onClose}>
+            <Button type="button" variant="outline" onClick={() => closeGuard.guardedOnOpenChange(false)}>
               Cancel
             </Button>
             <Button
@@ -616,6 +638,7 @@ export function CreateProductTransferModal({ isOpen, onClose, onSuccess, initial
           </div>
         </div>
       </DialogContent>
+      {closeGuard.guardDialog}
     </Dialog>
   )
 }

@@ -23,6 +23,8 @@ import { Label } from '@/components/ui/label'
 import { Layers, Plus, Trash2, AlertCircle, Package } from 'lucide-react'
 import { toast } from 'sonner'
 import { cn } from '@/lib/utils'
+import { useUnsavedGuard } from '@/hooks/use-unsaved-guard'
+import { clearDraft, draftKey, loadDraft, saveDraft, saveDraftDebounced } from '@/lib/drafts'
 
 // ── Types ──────────────────────────────────────────────────────────────────────
 
@@ -83,6 +85,54 @@ export function LotCreatorModal({ open, product, onClose, onSaved }: LotCreatorM
   const [existing,  setExisting]  = useState<ExistingBatch[]>([])
   const [loadingEx, setLoadingEx] = useState(false)
   const [saving,    setSaving]    = useState(false)
+  // Set on any user edit of the lot config or batch rows; drives the dismissal
+  // guard so an overlay click / Escape can no longer silently wipe drafts.
+  const [touched,   setTouched]   = useState(false)
+
+  // ── Draft persistence (per product) ─────────────────────────────────────────
+  const draftK = draftKey('lot-creator', product?._id ?? null)
+
+  // ── Dismissal guard ─────────────────────────────────────────────────────────
+  const closeGuard = useUnsavedGuard({
+    isDirty: () => saving || touched,
+    isBusy:  () => saving,
+    onClose: () => handleClose(),
+  })
+
+  // ── Draft save / restore ─────────────────────────────────────────────────────
+  // Save (debounced) while the sheet is dirty; drop the draft once clean.
+  useEffect(() => {
+    if (!open) return
+    if (touched && !saving) {
+      saveDraftDebounced(draftK, {
+        containerName,
+        baseUnit,
+        lotSize,
+        lotPrice,
+        piecePrice,
+        rows: rows.map(r => ({ label: r.label, quantity: r.quantity })),
+      })
+    } else if (!touched) {
+      clearDraft(draftK)
+    }
+  }, [open, touched, saving, draftK, containerName, baseUnit, lotSize, lotPrice, piecePrice, rows])
+
+  // Flush the tail of a debounced save when the tab is closed/refreshed.
+  useEffect(() => {
+    const onLeave = () => {
+      if (!touched) return
+      saveDraft(draftK, {
+        containerName,
+        baseUnit,
+        lotSize,
+        lotPrice,
+        piecePrice,
+        rows: rows.map(r => ({ label: r.label, quantity: r.quantity })),
+      })
+    }
+    window.addEventListener('pagehide', onLeave)
+    return () => window.removeEventListener('pagehide', onLeave)
+  })
 
   // ── Seed state when product changes ───────────────────────────────────────
   useEffect(() => {
@@ -94,6 +144,29 @@ export function LotCreatorModal({ open, product, onClose, onSaved }: LotCreatorM
     setLotPrice(product.lotPrice ?? 0)
     setPiecePrice(product.sellingPrice ?? 0)
     setRows([makeRow('Batch 1', product.lotSize && product.lotSize > 0 ? product.lotSize : 1)])
+    setTouched(false)
+
+    // Restore a persisted draft for this product, if one exists.
+    const draft = loadDraft<{
+      containerName: string
+      baseUnit: string
+      lotSize: number
+      lotPrice: number
+      piecePrice: number
+      rows: Array<{ label: string; quantity: number }>
+    }>(draftKey('lot-creator', product._id))
+    if (draft) {
+      setContainerName(draft.containerName ?? '')
+      setBaseUnit(draft.baseUnit ?? '')
+      setLotSize(draft.lotSize ?? 1)
+      setLotPrice(draft.lotPrice ?? 0)
+      setPiecePrice(draft.piecePrice ?? 0)
+      if (Array.isArray(draft.rows) && draft.rows.length > 0) {
+        setRows(draft.rows.map(r => makeRow(r.label ?? '', r.quantity ?? 0)))
+      }
+      setTouched(true)
+      toast.info('Restored your unsaved lots draft', { description: 'Batch rows from your last session were kept.' })
+    }
 
     loadExisting(product._id)
   }, [open, product?._id])
@@ -116,15 +189,18 @@ export function LotCreatorModal({ open, product, onClose, onSaved }: LotCreatorM
   // ── Row helpers ───────────────────────────────────────────────────────────
 
   function addRow() {
+    setTouched(true)
     const nextLabel = `Batch ${existing.length + rows.length + 1}`
     setRows(prev => [...prev, makeRow(nextLabel, lotSize)])
   }
 
   function removeRow(id: string) {
+    setTouched(true)
     setRows(prev => prev.filter(r => r.id !== id))
   }
 
   function updateRow(id: string, field: 'label' | 'quantity', value: string) {
+    setTouched(true)
     setRows(prev => prev.map(r => {
       if (r.id !== id) return r
       return {
@@ -191,6 +267,7 @@ export function LotCreatorModal({ open, product, onClose, onSaved }: LotCreatorM
       }
 
       toast.success(`${rows.length} batch${rows.length > 1 ? 'es' : ''} created`)
+      clearDraft(draftK)
       onSaved()
       handleClose()
     } catch (e: any) {
@@ -203,6 +280,8 @@ export function LotCreatorModal({ open, product, onClose, onSaved }: LotCreatorM
   function handleClose() {
     setRows([])
     setExisting([])
+    setTouched(false)
+    clearDraft(draftK)
     onClose()
   }
 
@@ -216,7 +295,7 @@ export function LotCreatorModal({ open, product, onClose, onSaved }: LotCreatorM
   // ── Render ────────────────────────────────────────────────────────────────
 
   return (
-    <Dialog open={open} onOpenChange={o => { if (!o) handleClose() }}>
+    <Dialog open={open} onOpenChange={closeGuard.guardedOnOpenChange}>
       <DialogContent className="max-w-lg max-h-[90vh] overflow-y-auto">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
@@ -244,7 +323,7 @@ export function LotCreatorModal({ open, product, onClose, onSaved }: LotCreatorM
                 <Input
                   id="lc-name"
                   value={containerName}
-                  onChange={e => setContainerName(e.target.value)}
+                  onChange={e => { setTouched(true); setContainerName(e.target.value) }}
                   placeholder="e.g. roll, box, carton"
                   disabled={saving}
                   className="h-8 text-sm"
@@ -257,7 +336,7 @@ export function LotCreatorModal({ open, product, onClose, onSaved }: LotCreatorM
                 <Input
                   id="lc-unit"
                   value={baseUnit}
-                  onChange={e => setBaseUnit(e.target.value)}
+                  onChange={e => { setTouched(true); setBaseUnit(e.target.value) }}
                   placeholder="e.g. metres, pieces, kg"
                   disabled={saving}
                   className="h-8 text-sm"
@@ -278,7 +357,7 @@ export function LotCreatorModal({ open, product, onClose, onSaved }: LotCreatorM
                   min="1"
                   step="any"
                   value={lotSize}
-                  onChange={e => setLotSize(parseFloat(e.target.value) || 1)}
+                  onChange={e => { setTouched(true); setLotSize(parseFloat(e.target.value) || 1) }}
                   onFocus={e => e.target.select()}
                   disabled={saving}
                   className="h-8 text-sm"
@@ -296,7 +375,7 @@ export function LotCreatorModal({ open, product, onClose, onSaved }: LotCreatorM
                   step="0.01"
                   min="0"
                   value={piecePrice || ''}
-                  onChange={e => setPiecePrice(parseFloat(e.target.value) || 0)}
+                  onChange={e => { setTouched(true); setPiecePrice(parseFloat(e.target.value) || 0) }}
                   onFocus={e => e.target.select()}
                   disabled={saving}
                   className="h-8 text-sm"
@@ -314,7 +393,7 @@ export function LotCreatorModal({ open, product, onClose, onSaved }: LotCreatorM
                   step="0.01"
                   min="0"
                   value={lotPrice || ''}
-                  onChange={e => setLotPrice(parseFloat(e.target.value) || 0)}
+                  onChange={e => { setTouched(true); setLotPrice(parseFloat(e.target.value) || 0) }}
                   onFocus={e => e.target.select()}
                   disabled={saving}
                   className="h-8 text-sm"
@@ -478,7 +557,7 @@ export function LotCreatorModal({ open, product, onClose, onSaved }: LotCreatorM
 
           {/* ── Actions ───────────────────────────────────────────────────── */}
           <div className="flex gap-2 pt-1">
-            <Button variant="outline" onClick={handleClose} disabled={saving} className="flex-1">
+            <Button variant="outline" onClick={() => closeGuard.guardedOnOpenChange(false)} disabled={saving} className="flex-1">
               Cancel
             </Button>
             <Button
@@ -491,6 +570,7 @@ export function LotCreatorModal({ open, product, onClose, onSaved }: LotCreatorM
           </div>
         </div>
       </DialogContent>
+      {closeGuard.guardDialog}
     </Dialog>
   )
 }

@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, useMemo, useRef, useCallback } from 'react'
+import { useState, useMemo, useRef, useCallback, useEffect } from 'react'
 import { Input } from '@/components/ui/input'
 import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/textarea'
@@ -37,6 +37,8 @@ interface BatchItem {
 interface Props {
   products:  Product[]
   onSuccess: () => void
+  /** Notifies the hosting modal when unsaved batch work exists (dismissal guard). */
+  onDirtyChange?: (dirty: boolean) => void
 }
 
 const MAX_BATCH = 10
@@ -53,7 +55,7 @@ function imageCount(p: Product) {
 
 // ── Main component ────────────────────────────────────────────────────────────
 
-export function BulkImagesTab({ products, onSuccess }: Props) {
+export function BulkImagesTab({ products, onSuccess, onDirtyChange }: Props) {
   // ── Search / filter state ─────────────────────────────────────────────────
   const [search,   setSearch]   = useState('')
   const [category, setCategory] = useState('all')
@@ -72,6 +74,17 @@ export function BulkImagesTab({ products, onSuccess }: Props) {
     const unique = Array.from(new Set(products.map(p => p.category).filter(Boolean))).sort()
     return ['all', ...unique]
   }, [products])
+
+  // Report unsaved-work presence (batched products, dirty rows, active uploads)
+  // so the hosting modal can guard against accidental dismissal.
+  useEffect(() => {
+    onDirtyChange?.(
+      isSavingAll ||
+        Object.values(uploading).some(Boolean) ||
+        batch.length > 0 ||
+        batch.some(b => b.dirty)
+    )
+  }, [batch, isSavingAll, uploading, onDirtyChange])
 
   // ── Filtered search results (excludes already-batched products) ───────────
   const batchIds = useMemo(() => new Set(batch.map(b => b.product._id)), [batch])

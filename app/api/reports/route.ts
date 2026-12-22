@@ -153,36 +153,57 @@ async function generateInventoryReport(models: any, userId: string, startDate?: 
     return await generateHistoricalInventoryReport(models, userId, endDate, showCost)
   }
 
-  // Otherwise, use current stock
-  const products = await models.Product.find({ userId }).lean() as any[]
+  // Current stock lives in ProductInventory, not Product.
+  // Join ProductInventory (summed per product across all branches) to the
+  // product catalog so we have both stock figures and catalog fields.
+  const rows = await models.ProductInventory.aggregate([
+    { $match: { userId } },
+    { $group: { _id: '$productId', stock: { $sum: '$stock' } } },
+    { $lookup: { from: 'products', localField: '_id', foreignField: '_id', as: 'prod' } },
+    { $unwind: { path: '$prod', preserveNullAndEmptyArrays: false } },
+    { $project: {
+        _id: 1,
+        stock: 1,
+        productName:       '$prod.productName',
+        brand:             '$prod.brand',
+        model:             '$prod.model',
+        variant:           '$prod.variant',
+        category:          '$prod.category',
+        sellingPrice:      '$prod.sellingPrice',
+        buyingPrice:       '$prod.buyingPrice',
+        lowStockThreshold: '$prod.lowStockThreshold',
+        barcode:           '$prod.barcode',
+        images:            '$prod.images',
+        supplierId:        '$prod.supplierId',
+        trackLots:         '$prod.trackLots',
+    } },
+  ]) as any[]
 
-  const totalProducts = products.length
-  const totalStockValue = products.reduce(
-    (sum, p) => sum + (p.stock * (p.sellingPrice || 0)),
-    0
-  )
+  const totalProducts = rows.length
+  const totalStockValue     = rows.reduce((sum, r) => sum + (r.stock * (r.sellingPrice || 0)), 0)
   const totalStockValueAtCost = showCost
-    ? products.reduce((sum, p) => sum + (p.stock * (p.buyingPrice || 0)), 0)
+    ? rows.reduce((sum, r) => sum + (r.stock * (r.buyingPrice || 0)), 0)
     : undefined
   const estimatedProfit = showCost
-    ? products.reduce((sum, p) => sum + (p.stock * ((p.sellingPrice || 0) - (p.buyingPrice || 0))), 0)
+    ? rows.reduce((sum, r) => sum + (r.stock * ((r.sellingPrice || 0) - (r.buyingPrice || 0))), 0)
     : undefined
-  const lowStockItems = products.filter((p) => p.stock < (p.lowStockThreshold || 10)).length
-  const outOfStockItems = products.filter((p) => p.stock === 0).length
+  const lowStockItems   = rows.filter(r => r.stock < (r.lowStockThreshold || 10)).length
+  const outOfStockItems = rows.filter(r => r.stock === 0).length
 
-  // Group by category — strip cost fields if not permitted
-  const byCategory = products.reduce((acc: any, product) => {
-    const cat = product.category || 'Uncategorized'
+  // Group by category
+  const byCategory = rows.reduce((acc: any, r) => {
+    const cat = r.category || 'Uncategorized'
     if (!acc[cat]) {
       acc[cat] = { category: cat, count: 0, value: 0, ...(showCost && { valueAtCost: 0 }) }
     }
     acc[cat].count += 1
-    acc[cat].value += product.stock * (product.sellingPrice || 0)
-    if (showCost) acc[cat].valueAtCost += product.stock * (product.buyingPrice || 0)
+    acc[cat].value += r.stock * (r.sellingPrice || 0)
+    if (showCost) acc[cat].valueAtCost += r.stock * (r.buyingPrice || 0)
     return acc
   }, {})
 
-  // Strip buyingPrice from product details if not permitted
+  // Strip buyingPrice from details if caller lacks permission
+  const products = rows // alias for details below
   const details = showCost ? products : products.map(({ buyingPrice, ...rest }: any) => rest)
 
   const summary: any = { totalProducts, totalStockValue, lowStockItems, outOfStockItems }
