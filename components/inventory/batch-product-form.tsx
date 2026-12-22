@@ -472,12 +472,9 @@ export const BatchProductForm = forwardRef<BatchProductFormHandle, BatchProductF
     }
 
     // ── Category inline-create ────────────────────────────────────────────────
-    // POST /api/categories { name } → 201 on success, 400 if duplicate.
-    // On success: add to local `categories` list, select it on the card.
     async function createCategory(cardId: string, name: string) {
       const trimmed = name.trim()
       if (!trimmed) return
-      // If it already exists locally just select it
       if (categories.some(c => c.toLowerCase() === trimmed.toLowerCase())) {
         const existing = categories.find(c => c.toLowerCase() === trimmed.toLowerCase())!
         updateProduct(cardId, { category: existing })
@@ -500,7 +497,6 @@ export const BatchProductForm = forwardRef<BatchProductFormHandle, BatchProductF
           toast.success(`Category "${trimmed}" created`)
         } else {
           const d = await res.json()
-          // 400 = already exists remotely but not in local list → just select it
           if (res.status === 400) {
             setCategories(prev => [...prev, trimmed].sort())
             updateProduct(cardId, { category: trimmed })
@@ -765,7 +761,7 @@ export const BatchProductForm = forwardRef<BatchProductFormHandle, BatchProductF
 
         {/* Dialog-mode footer */}
         {!isControlled && (
-          <div className="flex items-center justify-between gap-3 border-t pt-3">
+          <div className="flex flex-col gap-2 border-t pt-3 sm:flex-row sm:items-center sm:justify-between">
             <div className="flex min-w-0 items-center gap-2 text-sm text-muted-foreground">
               <PackageCheck size={15} className="shrink-0 text-emerald-600" />
               <span className="font-medium text-foreground">{totalItems} item{totalItems !== 1 ? 's' : ''}</span>
@@ -780,7 +776,7 @@ export const BatchProductForm = forwardRef<BatchProductFormHandle, BatchProductF
                 className="h-8 text-sm text-rose-600 hover:bg-rose-50 hover:text-rose-700"
               >Clear All</Button>
               <Button type="button" size="sm" onClick={submitBatch} disabled={loading}
-                className="h-8 min-w-[160px] bg-emerald-600 text-white hover:bg-emerald-700"
+                className="h-8 flex-1 sm:flex-none sm:min-w-[160px] bg-emerald-600 text-white hover:bg-emerald-700"
               >
                 {loading
                   ? <><Loader2 size={14} className="mr-1.5 animate-spin" />Saving…</>
@@ -951,11 +947,11 @@ function ProductCard({
             )}
 
             {/* ── Zone 1 — Product Details ─────────────────────── */}
-            {/* Row 1: Name (50%) · Category (25%) · Supplier + add btn (25%) */}
-            <div className="grid grid-cols-4 gap-2">
+            {/* Mobile: stacked. Desktop: 4-col grid (Name 2, Category 1, Supplier 1) */}
+            <div className="grid grid-cols-1 gap-2 sm:grid-cols-4">
 
               {/* Product Name — unified smart combobox */}
-              <div className="col-span-2 space-y-1">
+              <div className="space-y-1 sm:col-span-2">
                 <Label className="text-xs font-medium">
                   Product Name{product.errors.productName && <span className="ml-1 text-red-500">*</span>}
                 </Label>
@@ -977,14 +973,15 @@ function ProductCard({
                         onKeyDown={e => { if (e.key === 'Escape') onSetOpenNamePopover(null) }}
                         disabled={loading}
                         placeholder="Type to search or create…"
-                        className={cn('h-8 text-sm pr-7', product.errors.productName && 'border-red-500')}
+                        className={cn('h-9 text-sm pr-7', product.errors.productName && 'border-red-500')}
                       />
                       <ChevronsUpDown size={13} className="absolute right-2 top-1/2 -translate-y-1/2 pointer-events-none text-muted-foreground" />
                     </div>
                   </PopoverTrigger>
-                  <PopoverContent className="w-80 p-0" align="start" onOpenAutoFocus={e => e.preventDefault()}>
+                  {/* w-[min(320px,90vw)] prevents the popover from clipping on narrow screens */}
+                  <PopoverContent className="w-[min(360px,90vw)] p-0" align="start" onOpenAutoFocus={e => e.preventDefault()}>
                     <Command shouldFilter={false}>
-                      <CommandList>
+                      <CommandList className="max-h-[min(260px,50vh)] overflow-y-auto overscroll-contain">
                         {productSearchResults.length === 0 ? (
                           product.productName.length >= 2 ? (
                             <CommandItem value={product.productName} onSelect={() => onSetOpenNamePopover(null)} className="text-xs italic text-muted-foreground">
@@ -1025,10 +1022,20 @@ function ProductCard({
                                 }}
                                 className="text-xs"
                               >
-                                <div className="flex min-w-0 flex-col gap-0.5">
+                                <div className="flex min-w-0 flex-col gap-0.5 py-0.5">
                                   <span className="truncate font-medium">{match.productName}</span>
+                                  {/* Show brand · model · variant so the user can distinguish similar names */}
+                                  {(match.brand || match.model || match.variant) && (
+                                    <span className="truncate text-[11px] font-semibold text-foreground/70">
+                                      {[match.brand, match.model, match.variant].filter(Boolean).join(' · ')}
+                                    </span>
+                                  )}
                                   <span className="truncate text-[11px] text-muted-foreground">
-                                    {[match.brand, match.model, match.category].filter(Boolean).join(' · ')}
+                                    {[match.category, match.barcode && `Barcode: ${match.barcode}`].filter(Boolean).join(' · ')}
+                                  </span>
+                                  <span className="text-[11px] text-muted-foreground">
+                                    Buy {match.buyingPrice.toLocaleString()} · Sell {match.sellingPrice.toLocaleString()}
+                                    {match.stock !== undefined ? ` · Stock: ${match.stock}` : ''}
                                   </span>
                                 </div>
                               </CommandItem>
@@ -1042,7 +1049,7 @@ function ProductCard({
               </div>
 
               {/* Category — search-or-create combobox */}
-              <div className="col-span-1 space-y-1">
+              <div className="space-y-1 sm:col-span-1">
                 <Label className="text-xs font-medium">
                   Category{product.errors.category && <span className="ml-1 text-red-500">*</span>}
                 </Label>
@@ -1056,17 +1063,17 @@ function ProductCard({
                   <PopoverTrigger asChild>
                     <Button
                       variant="outline" role="combobox" type="button" disabled={loading}
-                      className={cn('h-8 w-full justify-between text-xs font-normal', product.errors.category && 'border-red-500')}
+                      className={cn('h-9 w-full justify-between text-xs font-normal', product.errors.category && 'border-red-500')}
                     >
                       <span className="truncate">{product.category || 'Select or create…'}</span>
                       <ChevronsUpDown className="ml-1 h-3 w-3 shrink-0 opacity-50" />
                     </Button>
                   </PopoverTrigger>
-                  <PopoverContent className="w-56 p-0" align="start" onOpenAutoFocus={e => e.preventDefault()}>
+                  <PopoverContent className="w-[min(260px,90vw)] p-0" align="start" onOpenAutoFocus={e => e.preventDefault()}>
                     <Command shouldFilter={false}>
                       <CommandInput
                         placeholder="Search or type to create…"
-                        className="h-8"
+                        className="h-9"
                         value={categorySearch}
                         onValueChange={onSetCategorySearch}
                         onKeyDown={e => {
@@ -1077,8 +1084,7 @@ function ProductCard({
                           if (e.key === 'Escape') onSetOpenCategoryPopover(null)
                         }}
                       />
-                      <CommandList>
-                        {/* "Create" option — appears when typed text doesn't match any existing category */}
+                      <CommandList className="max-h-[min(220px,45vh)] overflow-y-auto overscroll-contain">
                         {showCreateCat && (
                           <CommandGroup>
                             <CommandItem
@@ -1129,7 +1135,7 @@ function ProductCard({
               </div>
 
               {/* Supplier + quick-add */}
-              <div className="col-span-1 space-y-1">
+              <div className="space-y-1 sm:col-span-1">
                 <Label className="text-xs font-medium">Supplier</Label>
                 <div className="flex gap-1">
                   <Popover
@@ -1139,16 +1145,16 @@ function ProductCard({
                     <PopoverTrigger asChild>
                       <Button
                         variant="outline" role="combobox" type="button" disabled={loading}
-                        className="h-8 min-w-0 flex-1 justify-between text-xs font-normal"
+                        className="h-9 min-w-0 flex-1 justify-between text-xs font-normal"
                       >
                         <span className="truncate">{supplierName || 'None'}</span>
                         <ChevronsUpDown className="ml-1 h-3 w-3 shrink-0 opacity-50" />
                       </Button>
                     </PopoverTrigger>
-                    <PopoverContent className="w-52 p-0">
+                    <PopoverContent className="w-[min(240px,90vw)] p-0" align="start">
                       <Command>
-                        <CommandInput placeholder="Search…" className="h-8 text-xs" />
-                        <CommandList>
+                        <CommandInput placeholder="Search…" className="h-9 text-xs" />
+                        <CommandList className="max-h-[min(220px,45vh)] overflow-y-auto overscroll-contain">
                           <CommandEmpty className="px-3 py-2 text-xs text-muted-foreground">None</CommandEmpty>
                           <CommandGroup>
                             <CommandItem value="" onSelect={() => { onUpdateProduct({ supplierId: '' }); onSetOpenSupplierPopover(null) }} className="text-xs">
@@ -1166,7 +1172,7 @@ function ProductCard({
                   </Popover>
                   <Button
                     type="button" variant="outline" size="icon" onClick={onOpenQuickAddSupplier} disabled={loading}
-                    className="h-8 w-8 shrink-0 border-blue-200 bg-blue-50 text-blue-700 hover:bg-blue-100"
+                    className="h-9 w-9 shrink-0 border-blue-200 bg-blue-50 text-blue-700 hover:bg-blue-100"
                     title="Add supplier"
                   >
                     <Plus className="h-3.5 w-3.5" />
@@ -1176,7 +1182,7 @@ function ProductCard({
             </div>
 
             {/* ── Product-Level Secondary Fields ─────────────────── */}
-            {/* Unit + Low Stock always visible, compact 2-col row */}
+            {/* Unit + Low Stock — 2-col on all screen sizes (they're short) */}
             <div className="grid grid-cols-2 gap-2">
               <div className="space-y-1">
                 <Label className="text-xs font-medium">
@@ -1186,7 +1192,7 @@ function ProductCard({
                   value={product.unit || ''}
                   onChange={e => { onUpdateProduct({ unit: e.target.value }); if (product.errors.unit) onClearProductErrors() }}
                   disabled={loading}
-                  className={cn('h-8 text-sm', product.errors.unit && 'border-red-500')}
+                  className={cn('h-9 text-sm', product.errors.unit && 'border-red-500')}
                   placeholder="piece"
                 />
               </div>
@@ -1198,7 +1204,7 @@ function ProductCard({
                   onChange={e => onUpdateProduct({ lowStockThreshold: e.target.value as any })}
                   onFocus={e => e.target.select()}
                   disabled={loading}
-                  className="h-8 text-sm"
+                  className="h-9 text-sm"
                   placeholder="10"
                 />
               </div>
@@ -1206,7 +1212,6 @@ function ProductCard({
 
             {/* ── Description pill + collapsible panel ───────────── */}
             <div>
-              {/* Pill toggle button */}
               <button
                 type="button"
                 aria-expanded={descOpen}
@@ -1231,11 +1236,9 @@ function ProductCard({
                 <ChevronDown size={11} className={cn('transition-transform', descOpen && 'rotate-180')} />
               </button>
 
-              {/* Description panel */}
               {descOpen && (
                 <div
                   className="mt-2 rounded-lg border border-violet-100 bg-violet-50/30 p-2"
-                  // clicks inside the panel must NOT close it
                   onClick={e => e.stopPropagation()}
                 >
                   <Textarea
@@ -1282,46 +1285,49 @@ function ProductCard({
 
             {/* ── Zone 2 — Variants Table ──────────────────────────── */}
             <div className="border-t border-gray-100 pt-2">
-              {/* Column headers */}
-              <div className={cn(
-                'mb-1 grid gap-1.5 px-1',
-                product.trackLots
-                  ? 'grid-cols-[1fr_1fr_1fr_1fr_1fr_1fr_44px]'
-                  : 'grid-cols-[1fr_1fr_1fr_1fr_1fr_1fr_1fr_44px]',
-              )}>
-                {(['Brand', 'Model', 'Variant', 'Buy', 'Sell', 'W/Sale'] as const).map(h => (
-                  <span key={h} className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">{h}</span>
-                ))}
-                {!product.trackLots && (
-                  <span className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">Stock</span>
-                )}
-                <span className="text-right text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">Del</span>
-              </div>
+              {/* Scroll wrapper: on mobile this lets the table scroll horizontally */}
+              <div className="overflow-x-auto overscroll-x-contain -mx-3 px-3">
+                {/* Column headers */}
+                <div className={cn(
+                  'mb-1 grid gap-1.5 px-1 min-w-[480px]',
+                  product.trackLots
+                    ? 'grid-cols-[1fr_1fr_1fr_1fr_1fr_1fr_44px]'
+                    : 'grid-cols-[1fr_1fr_1fr_1fr_1fr_1fr_1fr_44px]',
+                )}>
+                  {(['Brand', 'Model', 'Variant', 'Buy', 'Sell', 'W/Sale'] as const).map(h => (
+                    <span key={h} className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">{h}</span>
+                  ))}
+                  {!product.trackLots && (
+                    <span className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">Stock</span>
+                  )}
+                  <span className="text-right text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">Del</span>
+                </div>
 
-              {/* Variant rows */}
-              <div className="space-y-2">
-                {product.variants.map(variant => (
-                  <VariantRow
-                    key={variant.id}
-                    variant={variant}
-                    product={product}
-                    loading={loading}
-                    fileInputRefs={fileInputRefs}
-                    canDelete={product.variants.length > 1}
-                    openImagePanelKey={openImagePanelKey}
-                    onUpdate={u => onUpdateVariant(variant.id, u)}
-                    onClearErrors={() => onClearVariantErrors(variant.id)}
-                    onDuplicate={() => onDuplicateVariant(variant.id)}
-                    onDelete={() => onRemoveVariant(variant.id)}
-                    onAddLot={() => onAddLot(variant.id)}
-                    onRemoveLot={lid => onRemoveLot(variant.id, lid)}
-                    onUpdateLot={(lid, f, v) => onUpdateLot(variant.id, lid, f, v)}
-                    onUploadImages={files => onUploadImages(variant.id, files)}
-                    onRemoveImage={i => onRemoveImage(variant.id, i)}
-                    onAddNextVariant={onAddVariant}
-                    onSetOpenImagePanelKey={onSetOpenImagePanelKey}
-                  />
-                ))}
+                {/* Variant rows */}
+                <div className="space-y-2">
+                  {product.variants.map(variant => (
+                    <VariantRow
+                      key={variant.id}
+                      variant={variant}
+                      product={product}
+                      loading={loading}
+                      fileInputRefs={fileInputRefs}
+                      canDelete={product.variants.length > 1}
+                      openImagePanelKey={openImagePanelKey}
+                      onUpdate={u => onUpdateVariant(variant.id, u)}
+                      onClearErrors={() => onClearVariantErrors(variant.id)}
+                      onDuplicate={() => onDuplicateVariant(variant.id)}
+                      onDelete={() => onRemoveVariant(variant.id)}
+                      onAddLot={() => onAddLot(variant.id)}
+                      onRemoveLot={lid => onRemoveLot(variant.id, lid)}
+                      onUpdateLot={(lid, f, v) => onUpdateLot(variant.id, lid, f, v)}
+                      onUploadImages={files => onUploadImages(variant.id, files)}
+                      onRemoveImage={i => onRemoveImage(variant.id, i)}
+                      onAddNextVariant={onAddVariant}
+                      onSetOpenImagePanelKey={onSetOpenImagePanelKey}
+                    />
+                  ))}
+                </div>
               </div>
 
               <Button
@@ -1382,9 +1388,9 @@ function VariantRow({
 
   return (
     <div className="rounded-md border border-gray-100 bg-white">
-      {/* Input row */}
+      {/* Input row — min-w matches the header min-w so columns stay aligned */}
       <div className={cn(
-        'grid items-center gap-1.5 px-1.5 py-1',
+        'grid items-center gap-1.5 px-1.5 py-1 min-w-[480px]',
         p.trackLots
           ? 'grid-cols-[1fr_1fr_1fr_1fr_1fr_1fr_44px]'
           : 'grid-cols-[1fr_1fr_1fr_1fr_1fr_1fr_1fr_44px]',
@@ -1489,7 +1495,6 @@ function VariantRow({
       {imgOpen && (
         <div
           className="border-t border-blue-100 bg-blue-50/20 px-2 pb-2 pt-1.5 space-y-2"
-          // prevent outside-click logic from closing this via card-level clicks
           onClick={e => e.stopPropagation()}
         >
           {/* Drop zone */}
@@ -1536,7 +1541,8 @@ function VariantRow({
       {/* ── Lot tracking extras ──────────────────────────────────── */}
       {p.trackLots && (
         <div className="border-t border-dashed border-gray-200 bg-muted/20 px-2 pb-2 pt-1.5 space-y-2">
-          <div className="grid grid-cols-4 gap-2">
+          {/* Lot fields: 2-col on mobile, 4-col on sm+ */}
+          <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
             <div className="space-y-1">
               <span className="text-[10px] text-muted-foreground">Container name</span>
               <Input value={v.lotContainerName ?? ''} onChange={e => onUpdate({ lotContainerName: e.target.value })} placeholder="e.g. box, roll" disabled={loading} className="h-7 text-xs" />

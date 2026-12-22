@@ -166,32 +166,27 @@ function InventoryPageContent() {
   }, [])
 
   useEffect(() => {
-    const searchLower = search.toLowerCase()
+    // Split into tokens so multi-word queries work across fields:
+    // "cable amaya" → every token must hit at least one field (AND logic).
+    // Trimming first collapses trailing/leading spaces into a single-token query.
+    const tokens = search.trim().toLowerCase().split(/\s+/).filter(Boolean)
+
     const filtered = products.filter((p) => {
-      // Search across multiple fields
-      const productName = p.productName?.toLowerCase() || ''
-      const category = p.category?.toLowerCase() || ''
-      const brand = (p as any).brand?.toLowerCase() || ''
-      const model = (p as any).model?.toLowerCase() || ''
-      const variant = (p as any).variant?.toLowerCase() || ''
-      const description = p.description?.toLowerCase() || ''
-      const barcode = (p as any).barcode?.toLowerCase() || ''
-      
-      // Search by price (convert to string for partial matching)
-      const buyingPrice = p.buyingPrice?.toString() || ''
-      const sellingPrice = p.sellingPrice?.toString() || ''
-      
-      return (
-        productName.includes(searchLower) ||
-        category.includes(searchLower) ||
-        brand.includes(searchLower) ||
-        model.includes(searchLower) ||
-        variant.includes(searchLower) ||
-        description.includes(searchLower) ||
-        barcode.includes(searchLower) ||
-        buyingPrice.includes(searchLower) ||
-        sellingPrice.includes(searchLower)
-      )
+      if (tokens.length === 0) return true
+      const fields = [
+        p.productName,
+        p.category,
+        (p as any).brand,
+        (p as any).model,
+        (p as any).variant,
+        p.description,
+        (p as any).barcode,
+        p.buyingPrice?.toString(),
+        p.sellingPrice?.toString(),
+      ].map(v => (v ?? '').toLowerCase())
+
+      // Every token must appear in at least one field
+      return tokens.every(tok => fields.some(f => f.includes(tok)))
     })
     setFilteredProducts(filtered)
   }, [search, products])

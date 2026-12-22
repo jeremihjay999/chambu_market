@@ -129,7 +129,7 @@ function CreatePanel({ onSuccess }: { onSuccess: () => void }) {
   )
 
   const footer = (
-    <div className="flex items-center justify-between gap-3">
+    <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
       <div className="flex min-w-0 items-center gap-2 text-sm text-muted-foreground">
         <PackageCheck size={15} className="shrink-0 text-emerald-600" />
         <span className="font-medium text-foreground">{summary.items} item{summary.items !== 1 ? 's' : ''}</span>
@@ -149,7 +149,7 @@ function CreatePanel({ onSuccess }: { onSuccess: () => void }) {
         <Button
           type="button" size="sm" disabled={loading || !selectedBranchId}
           onClick={() => formRef.current?.submitBatch()}
-          className="h-8 min-w-[160px] bg-emerald-600 text-white hover:bg-emerald-700"
+          className="h-8 flex-1 sm:flex-none sm:min-w-[160px] bg-emerald-600 text-white hover:bg-emerald-700"
         >
           {loading
             ? <><Loader2 size={14} className="mr-1.5 animate-spin" />Saving…</>

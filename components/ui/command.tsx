@@ -58,10 +58,19 @@ CommandInput.displayName = CommandPrimitive.Input.displayName
 const CommandList = React.forwardRef<
   React.ElementRef<typeof CommandPrimitive.List>,
   React.ComponentPropsWithoutRef<typeof CommandPrimitive.List>
->(({ className, ...props }, ref) => (
+>(({ className, onWheel, ...props }, ref) => (
   <CommandPrimitive.List
     ref={ref}
-    className={cn('max-h-[300px] overflow-y-auto overflow-x-hidden', className)}
+    className={cn('max-h-[340px] overflow-y-auto overflow-x-hidden', className)}
+    onWheel={(e) => {
+      // Stop the wheel event from bubbling to Radix PopoverContent, which
+      // calls preventDefault() on it to block background-page scroll — that
+      // side-effect also prevents the list itself from scrolling with the
+      // mouse wheel.  Stopping propagation here lets the browser handle the
+      // scroll natively on this element while Radix never sees the event.
+      e.stopPropagation()
+      onWheel?.(e)
+    }}
     {...props}
   />
 ))

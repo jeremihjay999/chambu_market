@@ -43,30 +43,31 @@ export function InlinePanel({
   return (
     <div className="flex flex-col h-screen bg-background overflow-hidden">
       {/* ── Sticky Header ──────────────────────────────────────────────── */}
-      <div className="flex-none border-b bg-background z-10 px-4 py-3 sm:px-6">
-        <div className="flex items-start justify-between gap-4">
+      <div className="flex-none border-b bg-background z-10 px-4 py-2 sm:px-6 sm:py-3">
+        <div className="flex items-center justify-between gap-3">
           <div className="min-w-0">
-            <h2 className="text-lg font-bold leading-tight truncate">{title}</h2>
+            <h2 className="text-base font-bold leading-tight truncate sm:text-lg">{title}</h2>
             {description && (
-              <p className="text-sm text-muted-foreground mt-0.5">{description}</p>
+              <p className="hidden text-sm text-muted-foreground mt-0.5 sm:block">{description}</p>
             )}
           </div>
-          <Button variant="outline" size="sm" onClick={close} className="shrink-0">
-            <X size={15} className="mr-1.5" />
-            Close window
+          {/* On mobile show only the X icon to save header space */}
+          <Button variant="outline" size="sm" onClick={close} className="shrink-0 gap-1.5">
+            <X size={15} />
+            <span className="hidden sm:inline">Close window</span>
           </Button>
         </div>
-        {headerExtra && <div className="mt-3">{headerExtra}</div>}
+        {headerExtra && <div className="mt-2 sm:mt-3">{headerExtra}</div>}
       </div>
 
       {/* ── Scrollable Body ─────────────────────────────────────────────── */}
       <div className="flex-1 overflow-y-auto">
-        <div className="px-4 py-4 sm:px-6">{children}</div>
+        <div className="px-3 py-3 sm:px-6 sm:py-4">{children}</div>
       </div>
 
       {/* ── Sticky Footer ───────────────────────────────────────────────── */}
       {footer && (
-        <div className="flex-none border-t bg-background z-10 px-4 py-3 sm:px-6">
+        <div className="flex-none border-t bg-background z-10 px-3 py-2 sm:px-6 sm:py-3">
           {footer}
         </div>
       )}

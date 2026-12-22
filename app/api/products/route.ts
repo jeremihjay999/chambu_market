@@ -5,6 +5,28 @@ import { canSeeBuyingPrice, buyingPriceForbidden, stripBuyingPrice } from '@/lib
 import { NextRequest, NextResponse } from 'next/server'
 import { Types } from 'mongoose'
 
+// ── Multi-token cross-field search ────────────────────────────────────────────
+// Split the query into whitespace-delimited tokens and require every token to
+// match at least one of the searchable text fields.  This means:
+//   "cable amaya"  → token "cable" ∩ token "amaya"
+//   "cable "       → trim → single token "cable"  (trailing space no-ops)
+//   word order doesn't matter; each token is independently matched anywhere
+// Returns undefined when the search string is blank (no filter applied).
+const SEARCH_FIELDS = ['productName', 'brand', 'model', 'variant', 'barcode', 'category'] as const
+
+function buildSearchFilter(search: string): object | undefined {
+  const tokens = search.trim().split(/\s+/).filter(Boolean)
+  if (tokens.length === 0) return undefined
+  // Each token must hit at least one field — AND across tokens, OR across fields.
+  return {
+    $and: tokens.map(tok => ({
+      $or: SEARCH_FIELDS.map(field => ({
+        [field]: { $regex: tok, $options: 'i' },
+      })),
+    })),
+  }
+}
+
 export async function GET(request: NextRequest) {
   try {
     const payload = await getAuthPayload()
@@ -26,16 +48,11 @@ export async function GET(request: NextRequest) {
     if (namesOnly && search) {
       const nameQuery: any = {
         userId: ownerId,
-        $or: [
-          { productName: { $regex: search, $options: 'i' } },
-          { brand:        { $regex: search, $options: 'i' } },
-          { model:        { $regex: search, $options: 'i' } },
-          { barcode:      { $regex: search, $options: 'i' } },
-        ],
+        ...buildSearchFilter(search),
       }
       const products = await models.Product
         .find(nameQuery)
-        .select('productName brand model variant')
+        .select('productName brand model variant barcode category buyingPrice sellingPrice stock')
         .limit(limitParam || 20)
         .lean()
       return NextResponse.json({ products })
@@ -44,12 +61,7 @@ export async function GET(request: NextRequest) {
     let query: any = { userId: ownerId }
     if (category && category !== 'all') query.category = category
     if (search) {
-      query.$or = [
-        { productName: { $regex: search, $options: 'i' } },
-        { brand: { $regex: search, $options: 'i' } },
-        { model: { $regex: search, $options: 'i' } },
-        { barcode: { $regex: search, $options: 'i' } },
-      ]
+      Object.assign(query, buildSearchFilter(search))
     }
 
     // Branch-specific inventory: only show products that exist in this branch
@@ -97,12 +109,7 @@ export async function GET(request: NextRequest) {
     const matchStage: any = { userId: ownerId }
     if (category && category !== 'all') matchStage.category = category
     if (search) {
-      matchStage.$or = [
-        { productName: { $regex: search, $options: 'i' } },
-        { brand:  { $regex: search, $options: 'i' } },
-        { model:  { $regex: search, $options: 'i' } },
-        { barcode: { $regex: search, $options: 'i' } },
-      ]
+      Object.assign(matchStage, buildSearchFilter(search))
     }
 
     const pipeline: any[] = [
