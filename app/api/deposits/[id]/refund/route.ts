@@ -183,7 +183,7 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
         approvedBy: approvedById || undefined,
         collectedBy: refundedBy, // who processed the outflow
         collectedByType: payload.type === 'staff' ? 'staff' : 'user',
-        branchId: branchContext || undefined,
+        branchId: branchContext ? new Types.ObjectId(branchContext) : undefined,
       })
       await customer.save()
     }

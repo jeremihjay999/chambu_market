@@ -1,6 +1,8 @@
 import { getTenantDB } from '@/lib/tenant/get-db'
 import { getAuthPayload } from '@/lib/jwt'
+import { getPermittedBranchIdsFromPayload } from '@/lib/staff-branch-permissions'
 import { NextRequest, NextResponse } from 'next/server'
+import { Types } from 'mongoose'
 
 export async function GET(request: NextRequest) {
   try {
@@ -16,6 +18,21 @@ export async function GET(request: NextRequest) {
     // Only filter by status if it's not 'all'
     if (status && status !== 'all') {
       query.status = status
+    }
+
+    // Permission scope: staff may only list branches they are assigned to
+    // (primary branchId) or manage (managerOfBranches). Owners list all of
+    // their tenant's branches. This endpoint feeds branch pickers across the
+    // dashboard, so it must not disclose branches a staff member cannot access.
+    const permitted = getPermittedBranchIdsFromPayload(payload)
+    if (permitted !== null) {
+      const oids = permitted
+        .filter(id => Types.ObjectId.isValid(id))
+        .map(id => new Types.ObjectId(id))
+      if (oids.length === 0) {
+        return NextResponse.json({ branches: [] })
+      }
+      query._id = { $in: oids }
     }
 
     const branches = await models.Branch.find(query).sort({ createdAt: -1 }).lean()

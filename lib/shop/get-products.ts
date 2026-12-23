@@ -48,7 +48,7 @@ export async function getShopProducts(
   const ownerId = owner._id
 
   // ── 3. Build product query ────────────────────────────────────────────────
-  const query: any = { userId: ownerId }
+  const query: any = { userId: ownerId, mergedInto: null }
 
   if (params?.category && params.category !== 'all') {
     query.category = params.category

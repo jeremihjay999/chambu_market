@@ -58,6 +58,7 @@ export async function getRetailLowStock(
 
     const products = await models.Product.find({
       userId: ownerId,
+      mergedInto: null,
       _id: { $in: branchProductIds },
     })
       .populate('supplierId', 'name')
@@ -80,8 +81,9 @@ export async function getRetailLowStock(
       { $group: { _id: '$productId', stock: { $sum: '$stock' } } },
       { $lookup: { from: 'products', localField: '_id', foreignField: '_id', as: 'prod' } },
       { $unwind: { path: '$prod', preserveNullAndEmptyArrays: false } },
+      // Exclude soft-archived (merged) products
+      { $match: { 'prod.mergedInto': null } },
       { $addFields: { threshold: { $ifNull: ['$prod.lowStockThreshold', 0] } } },
-      // Push threshold comparison into MongoDB — only low-stock rows returned
       { $match: { $expr: { $lt: ['$stock', '$threshold'] } } },
     ])
 
@@ -95,6 +97,7 @@ export async function getRetailLowStock(
 
     const products = await models.Product.find({
       userId: ownerId,
+      mergedInto: null,
       _id: { $in: lowIds },
     })
       .populate('supplierId', 'name')

@@ -248,6 +248,9 @@ export async function PATCH(
                   balance: customer.creditBalance,
                   saleId,
                   note: `Exchange surcharge: [${returnedSummary}] → [${newSummary}]`,
+                  collectedBy:      new Types.ObjectId(payload.userId),
+                  collectedByType: payload.type === 'staff' ? 'staff' : 'user',
+                  branchId:         sale.branchId || undefined,
                 })
                 await customer.save()
               }
@@ -264,6 +267,9 @@ export async function PATCH(
               balance: customer.creditBalance,
               saleId,
               note: `Exchange credit: [${returnedSummary}] → [${newSummary}]`,
+              collectedBy:      new Types.ObjectId(payload.userId),
+              collectedByType: payload.type === 'staff' ? 'staff' : 'user',
+              branchId:         sale.branchId || undefined,
             })
             await customer.save()
           }

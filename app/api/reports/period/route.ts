@@ -91,46 +91,20 @@ export async function GET(request: NextRequest) {
       createdAt: { $gte: periodStart, $lte: periodEnd },
       status: { $ne: 'held' },
       ...(staffScopeId ? { staffId: new Types.ObjectId(staffScopeId) } : {}),
-    }).populate('items.productId', 'buyingPrice').lean()
+    }).lean()
 
-    // ── 1b. COGS (cost of goods sold) ────────────────────────────────────────
-    // Batch-fetch all SALE StockLedger entries for the period's sales in one
-    // query. unitCost is not written by the sales route today, so it will
-    // always be undefined and the fallback to item.productId.buyingPrice fires.
-    // The infra is here so it works automatically once unitCost is populated.
+    // ── 1b. COGS ─────────────────────────────────────────────────────────────
+    // Single source of truth: sale.costOfGoodsSold, written at sale time.
+    // No secondary StockLedger lookup or live product price fallback needed.
     const showCost = canSeeBuyingPrice(payload)
     let totalCOGS = 0
     let grossProfit = 0
     let grossMarginPct = 0
 
     if (showCost) {
-      const saleIds = sales.map((s: any) => s._id)
-      const ledgerEntries = await models.StockLedger.find({
-        userId: ownerId,
-        saleId: { $in: saleIds },
-        type: 'SALE',
-      }).select('saleId productId unitCost').lean() as any[]
-
-      // Build a fast lookup: `${saleId}:${productId}` → unitCost
-      const ledgerMap = new Map<string, number>()
-      for (const e of ledgerEntries) {
-        const k = `${e.saleId}:${e.productId}`
-        if (e.unitCost != null) ledgerMap.set(k, e.unitCost)
-      }
-
-      for (const sale of sales) {
-        for (const item of (sale.items || [])) {
-          const pid = item.productId?._id ?? item.productId
-          const key = `${sale._id}:${pid}`
-          const unitCost = ledgerMap.has(key)
-            ? ledgerMap.get(key)!
-            : (item.productId?.buyingPrice ?? 0)
-          totalCOGS += unitCost * (item.quantity || 0)
-        }
-      }
-
-      const totalSalesRev = sales.reduce((s: number, sale: any) => s + (sale.total || 0), 0)
-      grossProfit = totalSalesRev - totalCOGS
+      totalCOGS = (sales as any[]).reduce((s: number, sale: any) => s + (sale.costOfGoodsSold || 0), 0)
+      const totalSalesRev = (sales as any[]).reduce((s: number, sale: any) => s + (sale.total || 0), 0)
+      grossProfit    = totalSalesRev - totalCOGS
       grossMarginPct = totalSalesRev > 0 ? parseFloat(((grossProfit / totalSalesRev) * 100).toFixed(2)) : 0
     }
 

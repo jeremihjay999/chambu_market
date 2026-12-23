@@ -43,27 +43,36 @@ export async function GET(request: NextRequest) {
       if (!staff) return NextResponse.json({ error: 'Staff not found' }, { status: 404 })
 
       const adminUser = await models.User.findById(staff.userId)
-      
+
       // Get branches for the admin (staff can only access branches assigned to them)
       const branches = await models.Branch.find({ userId: staff.userId, status: 'active' }).lean()
-      
-      // Get selected branch from JWT
-      let selectedBranch = null
-      if (payload.branchId) {
-        console.log('[auth/me] Looking for staff branch:', payload.branchId)
-        console.log('[auth/me] Available branches:', branches.map(b => ({ id: b._id.toString(), name: b.name })))
-        selectedBranch = branches.find(b => b._id.toString() === payload.branchId.toString())
-        if (!selectedBranch) {
-          console.warn('[auth/me] Staff branchId not found in active branches:', payload.branchId)
-        } else {
-          console.log('[auth/me] Found branch:', selectedBranch.name)
-        }
+
+      // Permission scope: staff may only see branches they are assigned to
+      // (primary branchId) or manage (managerOfBranches). Sources are the staff
+      // document plus the JWT fields (set at login) — unioned so a stale token
+      // never widens access beyond the DB assignment, and a DB change mid-token
+      // lifetime does not hide the staff member's own branch.
+      const permittedIds = new Set<string>()
+      if (staff.branchId) permittedIds.add(staff.branchId.toString())
+      for (const b of staff.managerOfBranches || []) {
+        permittedIds.add(b.toString())
       }
-      
+      if (payload.branchId) permittedIds.add(payload.branchId.toString())
+      for (const b of payload.managerOfBranches || []) {
+        permittedIds.add(b.toString())
+      }
+      const scopedBranches = branches.filter((b: any) => permittedIds.has(b._id.toString()))
+
+      // Get selected branch from JWT — resolved only within the permitted set
+      let selectedBranch: any = null
+      if (payload.branchId) {
+        selectedBranch = scopedBranches.find(b => b._id.toString() === payload.branchId.toString()) || null
+      }
+
       // Fallback only if no branchId in JWT
       if (!selectedBranch && !payload.branchId) {
-        selectedBranch = branches.find(b => b.isDefault) || branches[0] || null
-        console.log('[auth/me] Using fallback branch:', selectedBranch?.name)
+        selectedBranch =
+          scopedBranches.find(b => b.isDefault) || scopedBranches[0] || null
       }
 
       return NextResponse.json({
@@ -80,7 +89,7 @@ export async function GET(request: NextRequest) {
           allowedRoutes: payload.allowedRoutes || [],
           isBranchManager: payload.isBranchManager || false,
           managerOfBranches: payload.managerOfBranches || [],
-          branches,
+          branches: scopedBranches,
           selectedBranch,
         },
       })

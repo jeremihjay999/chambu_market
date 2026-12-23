@@ -102,12 +102,57 @@ export async function PATCH(request: NextRequest) {
 
     let customer = null
     if (Object.keys(customerUpdate).length > 0) {
-      customer = await models.Customer.findOneAndUpdate(
-        { _id: id, userId: ownerId },
-        { $set: customerUpdate },
-        { new: true }
-      )
+      customer = await models.Customer.findOne({
+        _id: new Types.ObjectId(id),
+        userId: ownerId,
+      })
       if (!customer) return NextResponse.json({ error: 'Customer not found' }, { status: 404 })
+
+      // Record the correction on the ledger so branch-scoped debt/deposit
+      // totals stay reconciled — a bare balance change would be invisible to
+      // the per-branch figures derived from ledger entries. Attribute the
+      // adjustment to the tenant's default branch (best available context).
+      const defaultBranch = await models.Branch.findOne({ userId: ownerId, status: 'active' })
+        .sort({ isDefault: -1, createdAt: 1 })
+      const branchObjId = defaultBranch
+        ? new Types.ObjectId(defaultBranch._id.toString())
+        : undefined
+
+      if (typeof body.creditBalance === 'number') {
+        const prev = customer.creditBalance || 0
+        const delta = body.creditBalance - prev
+        if (delta !== 0) {
+          customer.ledger.push({
+            date: new Date(),
+            type: 'adjustment',
+            amount: delta,
+            balance: body.creditBalance,
+            note: `Manual balance correction (${prev} → ${body.creditBalance})`,
+            collectedBy: new Types.ObjectId(payload.userId),
+            collectedByType: 'user',
+            branchId: branchObjId,
+          } as any)
+        }
+        customer.creditBalance = body.creditBalance
+      }
+      if (typeof body.depositBalance === 'number') {
+        const prev = customer.depositBalance || 0
+        const delta = body.depositBalance - prev
+        if (delta !== 0) {
+          customer.ledger.push({
+            date: new Date(),
+            type: 'adjustment',
+            amount: delta,
+            balance: body.depositBalance,
+            note: `Manual deposit correction (${prev} → ${body.depositBalance})`,
+            collectedBy: new Types.ObjectId(payload.userId),
+            collectedByType: 'user',
+            branchId: branchObjId,
+          } as any)
+        }
+        customer.depositBalance = body.depositBalance
+      }
+      await customer.save()
       console.log(`[debug/customer] Balance corrected for ${customer.name}:`, customerUpdate)
     }
 

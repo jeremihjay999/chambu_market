@@ -275,34 +275,12 @@ async function generateProfitReport(models: any, userId: string, startDate: Date
   const sales = await models.Sale.find({
     userId,
     createdAt: { $gte: adjustedStartDate, $lte: adjustedEndDate },
-  })
-    .populate('items.productId')
-    .lean() as any[]
+  }).lean() as any[]
 
-  let totalRevenue = 0
-  let totalCost = 0
-
-  // Calculate profit using historical costs from StockLedger
-  for (const sale of sales) {
-    totalRevenue += sale.total
-    
-    // Calculate cost based on sale items
-    for (const item of sale.items) {
-      if (!item.productId) continue
-
-      // Try to find the StockLedger entry for this sale to get historical cost
-      const ledgerEntry = await models.StockLedger.findOne({
-        userId,
-        saleId: sale._id,
-        productId: item.productId._id || item.productId,
-        type: 'SALE'
-      }).lean()
-
-      // Use historical cost from ledger, or fallback to current buying price
-      const costPerUnit = ledgerEntry?.unitCost || item.productId.buyingPrice || 0
-      totalCost += costPerUnit * item.quantity
-    }
-  }
+  // COGS comes from sale.costOfGoodsSold — recorded at sale time from the
+  // product's buying price. Single source of truth; no secondary lookups needed.
+  const totalRevenue = sales.reduce((s: number, x: any) => s + (x.total || 0), 0)
+  const totalCost    = sales.reduce((s: number, x: any) => s + (x.costOfGoodsSold || 0), 0)
 
   const totalProfit = totalRevenue - totalCost
   const profitMargin = totalRevenue > 0 ? (totalProfit / totalRevenue) * 100 : 0

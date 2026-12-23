@@ -87,6 +87,9 @@ export function ProductForm({ product, onSuccess, onDirtyChange, draftScope = 'p
   const [uploadingImages, setUploadingImages] = useState(false)
   const [dragOver, setDragOver] = useState(false)
   const fileInputRef = useRef<HTMLInputElement>(null)
+  // Retry-stable idempotency key for create submissions — reused across failed
+  // attempts so a network retry replays the created product instead of duplicating.
+  const idempotencyKeyRef = useRef<string | null>(null)
   // Lots collapsible state (edit mode only)
   const [lotsOpen, setLotsOpen]       = useState(false)
   const [batches, setBatches]         = useState<Array<{ _id: string; lotId: string; lotLabel: string; quantity: number; initialQuantity: number; status: string; receivedDate: string }>>([])
@@ -295,16 +298,39 @@ export function ProductForm({ product, onSuccess, onDirtyChange, draftScope = 'p
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault()
+
+    // ── Client-side price guards ──────────────────────────────────────────────
+    // A zero buying price silently produces COGS = 0 on every future sale of the
+    // item, corrupting profit reporting. Block the save instead of letting it
+    // through and fixing it later.
+    if ((formData.buyingPrice ?? 0) <= 0) {
+      toast.error('Buying price must be greater than 0')
+      return
+    }
+    if ((formData.sellingPrice ?? 0) <= 0) {
+      toast.error('Selling price must be greater than 0')
+      return
+    }
+
     setLoading(true)
 
     try {
       const method = product ? 'PUT' : 'POST'
       const url = product ? `/api/products/${product._id}` : '/api/products'
 
+      if (!product && !idempotencyKeyRef.current) {
+        idempotencyKeyRef.current = `pf-${Date.now()}-${Math.random().toString(36).slice(2)}`
+      }
+
       const response = await fetch(url, {
         method,
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ ...formData, images }),
+        body: JSON.stringify({
+          ...formData,
+          images,
+          // Undefined on edits — only create submissions are keyed.
+          ...(idempotencyKeyRef.current ? { idempotencyKey: idempotencyKeyRef.current } : {}),
+        }),
       })
 
       if (!response.ok) {
@@ -318,6 +344,8 @@ export function ProductForm({ product, onSuccess, onDirtyChange, draftScope = 'p
       }
 
       toast.success(product ? 'Product updated' : 'Product created')
+      // A future create from this form instance must get a fresh key.
+      idempotencyKeyRef.current = null
       // Bust the sales page session cache so the updated product data
       // (including lotPrice, lotSize etc.) is fetched fresh on next visit.
       try { sessionStorage.removeItem('sessionProducts') } catch {}

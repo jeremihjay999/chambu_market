@@ -200,8 +200,11 @@ export async function POST(request: NextRequest) {
           balance: customer.creditBalance,
           saleId: null,  // Will be updated after sale creation
           note: `Overpayment from pharmacy sale ${orderNumber} - Debt offset`,
+          collectedBy: new Types.ObjectId(payload.userId),
+          collectedByType: payload.type === 'staff' ? 'staff' : 'user',
+          branchId: new Types.ObjectId(branchId),
         })
-        
+
         // If there's remaining overpayment beyond clearing debt, store as credit (wallet)
         const remainingCredit = overpayment - debtCleared
         if (remainingCredit > 0) {
@@ -213,6 +216,9 @@ export async function POST(request: NextRequest) {
             balance: customer.creditBalance,
             saleId: null,
             note: `Credit balance from overpayment on pharmacy sale ${orderNumber}`,
+            collectedBy: new Types.ObjectId(payload.userId),
+            collectedByType: payload.type === 'staff' ? 'staff' : 'user',
+            branchId: new Types.ObjectId(branchId),
           })
         }
         
@@ -240,6 +246,9 @@ export async function POST(request: NextRequest) {
         balance: customer.creditBalance,
         saleId: null, // Will be updated after sale creation
         note: `Pharmacy sale ${orderNumber} - Unpaid balance`,
+        collectedBy: new Types.ObjectId(payload.userId),
+        collectedByType: payload.type === 'staff' ? 'staff' : 'user',
+        branchId: new Types.ObjectId(branchId),
       })
       await customer.save()
       customerName = customer.name

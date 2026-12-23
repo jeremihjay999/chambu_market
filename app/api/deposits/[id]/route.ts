@@ -89,6 +89,7 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
         depositId: deposit._id,
         collectedBy: new Types.ObjectId(payload.userId),
         collectedByType: payload.type === 'staff' ? 'staff' : 'user',
+        branchId: deposit.branchId || undefined,
       })
       await customer.save()
     }

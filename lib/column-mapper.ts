@@ -160,11 +160,12 @@ export function validateProducts(products: any[]): { valid: any[]; errors: strin
       rowErrors.push('Category name too long (max 100 characters)')
     }
 
-    // Price validation
+    // Price validation — a zero buying price silently zeroes COGS on every
+    // future sale of the imported item, so it is rejected outright.
     if (product.buyingPrice === undefined || product.buyingPrice === '' || product.buyingPrice === null) {
       rowErrors.push('Buying price is required')
-    } else if (isNaN(product.buyingPrice) || product.buyingPrice < 0) {
-      rowErrors.push('Buying price must be a positive number')
+    } else if (isNaN(product.buyingPrice) || product.buyingPrice <= 0) {
+      rowErrors.push('Buying price must be greater than 0')
     }
 
     if (product.sellingPrice === undefined || product.sellingPrice === '' || product.sellingPrice === null) {

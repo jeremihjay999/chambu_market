@@ -159,3 +159,27 @@ export async function getPermissionContextFromToken(): Promise<PermissionContext
     branchId: payload.branchId,
   })
 }
+
+/**
+ * Branch ids a JWT payload holder is permitted to see/operate in.
+ * Returns null for owners (payload.type === 'user') — unrestricted within
+ * their tenant. For staff it is the union of the primary branch assignment
+ * and managerOfBranches (manager scope), as plain id strings.
+ *
+ * An empty array means "staff has no permitted branch" — callers must treat
+ * that as "no branch-scoped data at all", never as "all branches".
+ */
+export function getPermittedBranchIdsFromPayload(payload: {
+  type?: string
+  branchId?: string
+  isBranchManager?: boolean
+  managerOfBranches?: string[]
+}): string[] | null {
+  if (payload.type !== 'staff') return null
+  const ids = new Set<string>()
+  if (payload.branchId) ids.add(payload.branchId.toString())
+  for (const b of payload.managerOfBranches || []) {
+    ids.add(b.toString())
+  }
+  return Array.from(ids)
+}

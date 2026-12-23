@@ -302,6 +302,9 @@ export async function DELETE(
               balance: customer.creditBalance,
               saleId:  sale._id,
               note:    `Order ${sale.orderNumber || sale._id.toString()} voided — debt reversed`,
+              collectedBy:      new Types.ObjectId(payload.userId),
+              collectedByType: payload.type === 'staff' ? 'staff' : 'user',
+              branchId:         sale.branchId || undefined,
             })
           }
 
@@ -330,6 +333,9 @@ export async function DELETE(
                   saleId:    sale._id,
                   depositId: depositDoc._id,
                   note:      `Order ${sale.orderNumber || sale._id.toString()} voided — deposit restored`,
+                  collectedBy:      new Types.ObjectId(payload.userId),
+                  collectedByType: payload.type === 'staff' ? 'staff' : 'user',
+                  branchId:         sale.branchId || undefined,
                 })
               }
             } catch (depositErr) {

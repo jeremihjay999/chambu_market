@@ -25,7 +25,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select'
-import { Plus, Upload, Download, Trash2, Edit2, Search, FolderTree, ArrowLeftRight, PackageOpen, Layers, Settings2, FileText, ExternalLink } from 'lucide-react'
+import { Plus, Upload, Download, Trash2, Edit2, Search, FolderTree, ArrowLeftRight, PackageOpen, Layers, Settings2, FileText, ExternalLink, Merge } from 'lucide-react'
 import { toast } from 'sonner'
 import { PermissionGuard } from '@/components/auth/permission-guard'
 import { ProductForm } from '@/components/inventory/product-form'
@@ -39,6 +39,7 @@ import { ImportProductsModal } from '@/components/products/import-products-modal
 import { BulkEditModal } from '@/components/inventory/bulk-edit-modal'
 import { LotCreatorModal } from '@/components/inventory/lot-creator-modal'
 import { ProductImage } from '@/components/ui/product-image'
+import { MergeAndCountDialog } from '@/components/inventory/merge-and-count-dialog'
 import { useAuth } from '@/hooks/use-auth'
 import { useUnsavedGuard } from '@/hooks/use-unsaved-guard'
 import { clearDraft, draftKey, pruneOldDrafts } from '@/lib/drafts'
@@ -93,6 +94,14 @@ function InventoryPageContent() {
   const [isLotCreatorOpen, setIsLotCreatorOpen] = useState(false)
   const [currency, setCurrency] = useState('KSh')
 
+  // ── Merge & Count state ────────────────────────────────────────────────────
+  const [duplicateCount, setDuplicateCount]       = useState(0)
+  const [selectedForMerge, setSelectedForMerge]   = useState<Set<string>>(new Set())
+  const [isMergeOpen, setIsMergeOpen]             = useState(false)
+  const [branches, setBranches]                   = useState<{ _id: string; name: string; code?: string }[]>([])
+  const [mergeProducts, setMergeProducts]         = useState<any[]>([])
+  const [mergeProposed, setMergeProposed]         = useState<Partial<Record<string, any>> | undefined>(undefined)
+
   // ── Dismissal guards (dirty-aware close protection) ────────────────────────
   // Dirty signals are reported by the forms themselves; close attempts via
   // overlay click or Escape route through the guard instead of discarding work.
@@ -133,6 +142,8 @@ function InventoryPageContent() {
     pruneOldDrafts()
     fetchProducts()
     fetchCurrency()
+    fetchDuplicateCount()
+    fetchBranches()
 
     // ── Cross-window sync (Phase 4) ───────────────────────────────────────────
     // When a pop-out panel performs a mutation (stock-in, stock-count, create,
@@ -223,6 +234,86 @@ function InventoryPageContent() {
       // Silently fail and use default
       console.error('Failed to load currency settings:', error)
     }
+  }
+
+  async function fetchDuplicateCount() {
+    try {
+      const res = await fetch('/api/products/duplicates/count')
+      if (res.ok) {
+        const data = await res.json()
+        setDuplicateCount(data.count ?? 0)
+      }
+    } catch { /* non-fatal */ }
+  }
+
+  // Badge click: loads the full duplicate groups and immediately opens
+  // Merge & Count pre-loaded with the first unresolved group — the pair is
+  // pre-selected and the table search is scoped to that product name.
+  async function openNextDuplicateGroup() {
+    try {
+      const res = await fetch('/api/products/duplicates')
+      if (!res.ok) { toast.error('Could not load duplicate details'); return }
+      const data = await res.json()
+      const groups: any[] = data.groups || []
+      setDuplicateCount(data.count ?? groups.length)
+
+      if (groups.length === 0) {
+        toast.success('All duplicates resolved')
+        return
+      }
+
+      const group = groups[0]
+      const ids = group.products.map((p: any) => String(p._id))
+
+      // Scope the visible table to this duplicate's name and pre-select the pair.
+      setSearch(String(group.products[0].productName || '').trim())
+      setSelectedForMerge(new Set(ids))
+      setMergeProposed(undefined)
+      // Prefer full catalog docs already in state (stock, lot fields); the API
+      // rows carry every field the dialog needs as a fallback.
+      setMergeProducts(group.products.map((gp: any) =>
+        products.find(p => p._id === String(gp._id)) ?? gp
+      ))
+      setIsMergeOpen(true)
+      toast.info(
+        `Duplicate group 1 of ${groups.length} — "${String(group.products[0].productName || '')}" has ${group.products.length} catalog records`,
+        { duration: 5000 }
+      )
+    } catch {
+      toast.error('Could not load duplicate details')
+    }
+  }
+
+  async function fetchBranches() {
+    try {
+      const res = await fetch('/api/branches?status=active')
+      if (res.ok) {
+        const data = await res.json()
+        setBranches(data.branches || [])
+      }
+    } catch { /* non-fatal */ }
+  }
+
+  // Opens the merge dialog in single-record mode for a duplicate-flagged card
+  // from the create form: the existing catalog product is the record, and the
+  // card's entered values arrive as proposed field updates.
+  function handleMergeDuplicate(existingId: string, card: any) {
+    const existing = products.find(p => p._id === existingId)
+    if (!existing) {
+      toast.error('Existing product not found in this view — refresh the page and try again')
+      return
+    }
+    const v = card.variants?.[0] || {}
+    setMergeProposed({
+      buyingPrice:  v.buyingPrice,
+      sellingPrice: v.sellingPrice,
+      barcode:      v.barcode,
+      unit:         card.unit,
+      category:     card.category,
+      description:  card.description,
+    })
+    setMergeProducts([existing])
+    setIsMergeOpen(true)
   }
 
   async function handleDeleteProduct(id: string) {
@@ -574,6 +665,17 @@ function InventoryPageContent() {
             <FolderTree size={16} className="mr-2" />
             Manage Categories
           </Button>
+          {duplicateCount > 0 && (
+            <Button
+              onClick={openNextDuplicateGroup}
+              size="sm"
+              variant="destructive"
+              className="gap-1.5"
+            >
+              <Merge size={14} />
+              {duplicateCount} Duplicate{duplicateCount !== 1 ? 's' : ''} Found
+            </Button>
+          )}
         </CardContent>
       </Card>
 
@@ -585,9 +687,32 @@ function InventoryPageContent() {
             <Input
               placeholder="Search by name, brand, model, price, barcode..."
               value={search}
-              onChange={(e) => setSearch(e.target.value)}
+              onChange={(e) => {
+                setSearch(e.target.value)
+                if (!e.target.value.trim()) setSelectedForMerge(new Set())
+              }}
               className="flex-1"
             />
+            {/* Merge button — only appears when search is active AND 2+ items are selected */}
+            {search.trim() !== '' && selectedForMerge.size >= 2 && (
+              <Button
+                size="sm"
+                variant="destructive"
+                className="shrink-0 gap-1.5"
+                onClick={() => {
+                  setMergeProposed(undefined)
+                  setMergeProducts(products.filter(p => selectedForMerge.has(p._id)) as any)
+                  setIsMergeOpen(true)
+                }}
+              >
+                <Merge size={14} />
+                Merge & Count ({selectedForMerge.size})
+              </Button>
+            )}
+            {/* Selection hint — shown when search is active but fewer than 2 selected */}
+            {search.trim() !== '' && selectedForMerge.size === 1 && (
+              <span className="text-xs text-muted-foreground shrink-0">Select one more to merge</span>
+            )}
           </div>
         </CardHeader>
         <CardContent>
@@ -608,11 +733,39 @@ function InventoryPageContent() {
                   <div
                     key={product._id}
                     onClick={() => {
+                      // If in selection mode (search active), toggle checkbox instead of opening view
+                      if (search.trim() !== '') {
+                        setSelectedForMerge(prev => {
+                          const next = new Set(prev)
+                          next.has(product._id) ? next.delete(product._id) : next.add(product._id)
+                          return next
+                        })
+                        return
+                      }
                       setSelectedProduct(product)
                       setIsViewOpen(true)
                     }}
-                    className="flex flex-wrap items-center gap-3 p-3 border border-gray-200 rounded-lg hover:bg-muted/50 hover:border-gray-300 transition-all cursor-pointer"
+                    className={`flex flex-wrap items-center gap-3 p-3 border rounded-lg hover:bg-muted/50 hover:border-gray-300 transition-all cursor-pointer ${
+                      selectedForMerge.has(product._id)
+                        ? 'border-orange-400 bg-orange-50'
+                        : 'border-gray-200'
+                    }`}
                   >
+                    {/* Checkbox — only shown when search is active */}
+                    {search.trim() !== '' && (
+                      <div className="flex-shrink-0" onClick={e => e.stopPropagation()}>
+                        <Checkbox
+                          checked={selectedForMerge.has(product._id)}
+                          onCheckedChange={(checked) => {
+                            setSelectedForMerge(prev => {
+                              const next = new Set(prev)
+                              checked ? next.add(product._id) : next.delete(product._id)
+                              return next
+                            })
+                          }}
+                        />
+                      </div>
+                    )}
                     {/* Image */}
                     <div className="flex-shrink-0">
                       <ProductImage
@@ -763,6 +916,7 @@ function InventoryPageContent() {
           </DialogHeader>
           <BatchProductForm
             onDirtyChange={setCreateDirty}
+            onMergeDuplicate={handleMergeDuplicate}
             onSuccess={() => {
               setCreateDirty(false)
               setIsCreateOpen(false)
@@ -772,6 +926,25 @@ function InventoryPageContent() {
         </DialogContent>
       </Dialog>
       {createGuard.guardDialog}
+
+      {/* Merge & Count Dialog */}
+      <MergeAndCountDialog
+        open={isMergeOpen}
+        onOpenChange={setIsMergeOpen}
+        products={mergeProducts}
+        branches={branches}
+        proposedFields={mergeProposed}
+        onSuccess={() => {
+          setIsMergeOpen(false)
+          setMergeProducts([])
+          setMergeProposed(undefined)
+          setSelectedForMerge(new Set())
+          setSearch('')
+          fetchProducts()
+          fetchDuplicateCount()
+          emitInventoryEvent({ type: 'products-changed', hint: 'updated', source: 'main' })
+        }}
+      />
 
       {/* Edit Product Dialog - Single Form */}
       <Dialog open={isEditOpen} onOpenChange={editGuard.guardedOnOpenChange}>

@@ -28,6 +28,16 @@ export const productSchema = new mongoose.Schema(
     // There is no stock field on Product. Any code reading Product.stock
     // must be rewritten to query ProductInventory.
     lowStockThreshold: { type: Number, default: 10 },
+    // ── Merge tracking ────────────────────────────────────────────────────────
+    // When a duplicate product is resolved via Merge & Count, the loser is
+    // soft-archived by setting mergedInto to the winner's _id. It stays in the
+    // collection so historical sale populate references remain intact, but is
+    // excluded from every user-facing query via { mergedInto: null }.
+    mergedInto: { type: mongoose.Schema.Types.ObjectId, ref: 'Product', default: null },
+    // Client-supplied idempotency key — prevents duplicate catalog entries on
+    // network retries where the original POST succeeded but the response was
+    // lost. Sparse so legacy products without the field are excluded.
+    idempotencyKey: { type: String, default: null },
     restocking: {
       customLeadTime:      { type: Number },  // Override default lead time (days)
       safetyBuffer:        { type: Number },  // Override default safety buffer (days)
@@ -55,7 +65,44 @@ export const productSchema = new mongoose.Schema(
 )
 productSchema.index({ userId: 1, productName: 1 })
 productSchema.index({ userId: 1, category: 1 })
-productSchema.index({ userId: 1, barcode: 1 })
+
+// Barcode uniqueness — partial index excludes empty-string barcodes so products
+// without a barcode (barcode: '') are unaffected. Safe to build on all tenants
+// because the diagnostic confirmed no two products share a non-empty barcode.
+productSchema.index(
+  { userId: 1, barcode: 1 },
+  {
+    unique: true,
+    sparse: true,
+    partialFilterExpression: { barcode: { $gt: '' } },
+    name: 'product_barcode_unique',
+  }
+)
+
+// Idempotency — one catalog entry per client-submitted key per tenant. Sparse
+// unique so products created before this field existed (null) are unaffected.
+productSchema.index(
+  { userId: 1, idempotencyKey: 1 },
+  { unique: true, sparse: true, name: 'product_idempotency_unique' }
+)
+
+// ── DEFERRED: compound name uniqueness index ──────────────────────────────────
+// This index enforces the canonical dedup key at the DB level, eliminating the
+// TOCTOU race between the application-level findOne check and the insert.
+//
+// CANNOT BE BUILT YET — 3 tenants (Nyamakima ×13, Marikiti ×3, Naima ×1) have
+// existing duplicate name/brand/model/variant groups that MongoDB will reject.
+// Activate this after Phase 7 (Merge & Count) has resolved all duplicates.
+// MongoDB collation strength:2 makes the index case-insensitive on productName.
+//
+// productSchema.index(
+//   { userId: 1, productName: 1, brand: 1, model: 1, variant: 1 },
+//   {
+//     unique: true,
+//     collation: { locale: 'en', strength: 2 },
+//     name: 'product_dedup_key',
+//   }
+// )
 
 // ── ProductInventory ───────────────────────────────────────────────────────────
 // Branch-specific inventory for retail products (similar to pharmacy Inventory)

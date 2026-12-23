@@ -177,7 +177,9 @@ export async function GET(request: NextRequest) {
             as: 'prod',
           } },
         // Drop inventory rows where the product no longer exists in the catalog
+        // or has been soft-archived via a merge.
         { $unwind: { path: '$prod', preserveNullAndEmptyArrays: false } },
+        { $match: { 'prod.mergedInto': null } },
         { $project: {
             _id: 1,
             stock: 1,

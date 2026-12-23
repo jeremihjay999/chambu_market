@@ -67,6 +67,7 @@ import {
   Copy,
   PackageCheck,
   FileText,
+  Merge,
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { ProductImage } from '@/components/ui/product-image'
@@ -136,6 +137,10 @@ interface ProductCardState {
   trackLots: boolean
   lotUnit: string
   duplicate: boolean
+  /** Catalog _id of the existing product when creation was rejected as a duplicate (409). */
+  existingId?: string
+  /** Stable client key for idempotent POST retries — assigned on first submit. */
+  idempotencyKey?: string
   /** Whether this card is collapsed to its 1-line summary bar. */
   collapsed: boolean
 }
@@ -158,6 +163,13 @@ interface BatchProductFormProps {
   onSuccess: () => void
   onDirtyChange?: (dirty: boolean) => void
   draftScope?: string
+  /**
+   * Called when the user clicks "Merge & Count" on a duplicate-flagged card
+   * (the POST returned 409). Receives the existing catalog product's _id plus
+   * the card's entered data so the host page can open the merge dialog in
+   * single-record mode with the entered values offered as proposed fields.
+   */
+  onMergeDuplicate?: (existingId: string, card: ProductCardState) => void
 }
 
 // ── Helpers ──────────────────────────────────────────────────────────────────
@@ -216,7 +228,7 @@ function MarginBadge({ buy, sell }: { buy: number; sell: number }) {
 
 export const BatchProductForm = forwardRef<BatchProductFormHandle, BatchProductFormProps>(
   function BatchProductForm(
-    { branchId: branchIdProp, onSuccess, onDirtyChange, draftScope = 'batch-create' },
+    { branchId: branchIdProp, onSuccess, onDirtyChange, draftScope = 'batch-create', onMergeDuplicate },
     ref,
   ) {
     // ── Branch state ─────────────────────────────────────────────────────────
@@ -575,11 +587,23 @@ export const BatchProductForm = forwardRef<BatchProductFormHandle, BatchProductF
       setLoading(true)
       const results = { success: 0, failed: 0, duplicates: [] as string[], errors: [] as { productName: string; error: string }[] }
 
+      // ── Idempotency keys ────────────────────────────────────────────────────
+      // Assign a stable key per card on first submit and persist it so a network
+      // retry of the same card reuses the key (server replays the created product
+      // instead of duplicating it). Each variant derives its own request key.
+      const keyByCardId = new Map<string, string>()
+      for (const p of products) keyByCardId.set(p.id, p.idempotencyKey ?? `mk-${uid()}`)
+      setProducts(prev => prev.map(p => {
+        const k = keyByCardId.get(p.id)
+        return k && p.idempotencyKey !== k ? { ...p, idempotencyKey: k } : p
+      }))
+
       try {
         for (const product of products) {
           for (const variant of product.variants) {
             try {
-              const { id: _pi, errors: _pe, variants: _pv, collapsed: _pc, ...prodData } = product
+              // Strip transient card fields — idempotency is applied per variant below.
+              const { id: _pi, errors: _pe, variants: _pv, collapsed: _pc, duplicate: _pd, existingId: _px, idempotencyKey: _pk, ...prodData } = product
               const { id: _vi, errors: _ve, images: varImages, initialLots: varLots, ...varData } = variant
 
               const openingStock = product.trackLots
@@ -587,7 +611,10 @@ export const BatchProductForm = forwardRef<BatchProductFormHandle, BatchProductF
                 : variant.stock
               const effectiveStock = product.trackLots && varLots.length > 0 ? 0 : openingStock
 
-              const payload = { ...prodData, ...varData, stock: effectiveStock, images: varImages, branchId }
+              const payload = {
+                ...prodData, ...varData, stock: effectiveStock, images: varImages, branchId,
+                idempotencyKey: `${keyByCardId.get(product.id) ?? product.idempotencyKey ?? 'mk'}:${variant.id}`,
+              }
 
               const res = await fetch('/api/products', {
                 method: 'POST', headers: { 'Content-Type': 'application/json' },
@@ -597,7 +624,7 @@ export const BatchProductForm = forwardRef<BatchProductFormHandle, BatchProductF
               if (!res.ok) {
                 const data = await res.json()
                 if (data.duplicate) {
-                  setProducts(prev => prev.map(p => p.id === product.id ? { ...p, duplicate: true } : p))
+                  setProducts(prev => prev.map(p => p.id === product.id ? { ...p, duplicate: true, existingId: data.existingId || p.existingId } : p))
                   results.duplicates.push([variant.variant, variant.brand, product.productName].filter(Boolean).join(' '))
                 } else {
                   results.failed++
@@ -918,6 +945,22 @@ function ProductCard({
               <span className="flex items-center gap-1 text-xs font-medium text-orange-600">
                 <AlertCircle size={11} />Duplicate
               </span>
+            )}
+            {isDuplicate && product.existingId && onMergeDuplicate && (
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                className="h-6 px-2 text-xs text-orange-700 border-orange-300 hover:bg-orange-50"
+                disabled={loading}
+                onClick={e => {
+                  e.stopPropagation()
+                  onMergeDuplicate(product.existingId!, product)
+                }}
+              >
+                <Merge size={11} className="mr-1" />
+                Merge &amp; Count
+              </Button>
             )}
           </div>
           <div className="flex shrink-0 items-center gap-0.5" onClick={e => e.stopPropagation()}>

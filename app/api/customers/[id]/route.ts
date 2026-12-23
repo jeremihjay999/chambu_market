@@ -571,11 +571,24 @@ export async function PUT(request: NextRequest, { params }: { params: Promise<{ 
     if (!payload) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
 
     const { models } = await getTenantDB(request)
+    const ownerId = payload.type === 'staff' && payload.adminId ? payload.adminId : payload.userId
     const { id } = await params
     const data = await request.json()
 
-    const customer = await models.Customer.findByIdAndUpdate(id, { $set: data }, { new: true })
-    if (!customer) return NextResponse.json({ error: 'Not found' }, { status: 404 })
+    // Whitelist editable profile fields. Balances (creditBalance,
+    // depositBalance) and the ledger array must only change through the
+    // sales / payment / deposit flows so every change stays branch-attributed.
+    const editable: Record<string, any> = {}
+    for (const key of ['name', 'phone', 'email', 'idNumber', 'creditLimit']) {
+      if (data[key] !== undefined) editable[key] = data[key]
+    }
+
+    const customer = await models.Customer.findOneAndUpdate(
+      { _id: id, userId: ownerId },
+      { $set: editable },
+      { new: true }
+    )
+    if (!customer) return NextResponse.json({ error: 'Customer not found' }, { status: 404 })
     return NextResponse.json({ customer })
   } catch (error) {
     return NextResponse.json({ error: 'Failed to update customer' }, { status: 500 })
@@ -588,11 +601,22 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
     if (!payload) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
 
     const { models } = await getTenantDB(request)
+    const ownerId = payload.type === 'staff' && payload.adminId ? payload.adminId : payload.userId
     const { id } = await params
     const data = await request.json()
 
-    const customer = await models.Customer.findByIdAndUpdate(id, { $set: data }, { new: true })
-    if (!customer) return NextResponse.json({ error: 'Not found' }, { status: 404 })
+    // Same whitelist as PUT — balances and ledger are not client-editable.
+    const editable: Record<string, any> = {}
+    for (const key of ['name', 'phone', 'email', 'idNumber', 'creditLimit']) {
+      if (data[key] !== undefined) editable[key] = data[key]
+    }
+
+    const customer = await models.Customer.findOneAndUpdate(
+      { _id: id, userId: ownerId },
+      { $set: editable },
+      { new: true }
+    )
+    if (!customer) return NextResponse.json({ error: 'Customer not found' }, { status: 404 })
     return NextResponse.json({ customer })
   } catch (error) {
     return NextResponse.json({ error: 'Failed to update customer' }, { status: 500 })
@@ -605,8 +629,10 @@ export async function DELETE(request: NextRequest, { params }: { params: Promise
     if (!payload) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
 
     const { models } = await getTenantDB(request)
+    const ownerId = payload.type === 'staff' && payload.adminId ? payload.adminId : payload.userId
     const { id } = await params
-    await models.Customer.findByIdAndDelete(id)
+    const customer = await models.Customer.findOneAndDelete({ _id: id, userId: ownerId })
+    if (!customer) return NextResponse.json({ error: 'Customer not found' }, { status: 404 })
     return NextResponse.json({ ok: true })
   } catch (error) {
     return NextResponse.json({ error: 'Failed to delete customer' }, { status: 500 })

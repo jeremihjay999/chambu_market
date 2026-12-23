@@ -48,6 +48,7 @@ export async function GET(request: NextRequest) {
     if (namesOnly && search) {
       const nameQuery: any = {
         userId: ownerId,
+        mergedInto: null,
         ...buildSearchFilter(search),
       }
       const products = await models.Product
@@ -58,7 +59,7 @@ export async function GET(request: NextRequest) {
       return NextResponse.json({ products })
     }
 
-    let query: any = { userId: ownerId }
+    let query: any = { userId: ownerId, mergedInto: null }
     if (category && category !== 'all') query.category = category
     if (search) {
       Object.assign(query, buildSearchFilter(search))
@@ -106,7 +107,7 @@ export async function GET(request: NextRequest) {
     const usePagination = pageParam > 0 && limitParam2 > 0
 
     // Build the aggregation: match products, join summed inventory, apply filters
-    const matchStage: any = { userId: ownerId }
+    const matchStage: any = { userId: ownerId, mergedInto: null }
     if (category && category !== 'all') matchStage.category = category
     if (search) {
       Object.assign(matchStage, buildSearchFilter(search))
@@ -187,6 +188,31 @@ export async function POST(request: NextRequest) {
     if (cleanedData.buyingPrice  != null) cleanedData.buyingPrice  = r2(cleanedData.buyingPrice)
     if (cleanedData.wholeSale    != null) cleanedData.wholeSale    = r2(cleanedData.wholeSale)
 
+    // ── Idempotency replay check ─────────────────────────────────────────────
+    // If the client retried a POST whose original response was lost, the first
+    // attempt may have already created the product. Look it up by key and return
+    // it as 200 so the retry is a no-op instead of a duplicate or a 409.
+    const idempotencyKey = typeof cleanedData.idempotencyKey === 'string' && cleanedData.idempotencyKey !== ''
+      ? cleanedData.idempotencyKey
+      : null
+    if (!idempotencyKey) delete cleanedData.idempotencyKey
+    if (idempotencyKey) {
+      const replay = await models.Product.findOne({ userId: ownerId, idempotencyKey }).lean() as any
+      if (replay) {
+        return NextResponse.json(replay, { status: 200 })
+      }
+    }
+
+    // ── Buying-price floor ────────────────────────────────────────────────────
+    // A zero/null buying price is rejected at creation: every future sale of the
+    // item would compute COGS = 0 and silently inflate profit reports.
+    if (cleanedData.buyingPrice == null || Number(cleanedData.buyingPrice) <= 0) {
+      return NextResponse.json(
+        { error: 'Buying price must be greater than 0' },
+        { status: 400 }
+      )
+    }
+
     // ── Duplicate detection ───────────────────────────────────────────────────
     // A product is considered a duplicate when userId + productName + brand +
     // model + variant all match an existing record (case-insensitive on name,
@@ -195,6 +221,7 @@ export async function POST(request: NextRequest) {
     if (cleanedData.productName) {
       const dupQuery: any = {
         userId:      ownerId,
+        mergedInto:  null,
         productName: { $regex: `^${cleanedData.productName.trim()}$`, $options: 'i' },
         brand:       cleanedData.brand   || '',
         model:       cleanedData.model   || '',
@@ -214,41 +241,68 @@ export async function POST(request: NextRequest) {
       }
     }
 
-    // Capture the opening stock for branch seeding BEFORE stripping the legacy
-    // catalog field — Product documents no longer store stock.
+    // Capture the opening stock for branch seeding BEFORE stripping it —
+    // Product documents do not store stock; it lives in ProductInventory.
     const openingQty = Number(cleanedData.stock) || 0
     delete cleanedData.stock
 
-    // Create product catalog entry (branch inventory is the stock store)
-    const product = new models.Product({
-      ...cleanedData,
-      userId: ownerId,
-    })
-    await product.save()
+    // ── Atomic transaction ────────────────────────────────────────────────────
+    // All three writes (Product, ProductInventory, StockLedger) are wrapped in
+    // a single session so a failure at any step rolls back the whole operation.
+    // No more orphaned Product documents with no inventory record.
+    // Atlas M0 is a replica set so transactions are supported.
+    const session = await models.Product.db.startSession()
+    session.startTransaction()
 
-    // Create ProductInventory record for the specified branch
-    await models.ProductInventory.create({
-      userId: ownerId,
-      branchId,
-      productId: product._id,
-      stock: openingQty,
-      reserved: 0,
-      lastUpdated: new Date(),
-    })
+    let product: any
+    try {
+      product = new models.Product({ ...cleanedData, userId: ownerId })
+      await product.save({ session })
 
-    // Opening-balance ledger anchor so future reconciliation has a baseline
-    if (openingQty > 0) {
-      await (models as any).StockLedger.create({
-        userId:       ownerId,
-        branchId:     new Types.ObjectId(branchId),
-        productId:    product._id,
-        type:         'IMPORT',
-        quantity:     openingQty,
-        previousStock: 0,
-        newStock:     openingQty,
-        reason:       'Product creation opening balance',
-        timestamp:    new Date(),
-      })
+      await models.ProductInventory.create([{
+        userId:      ownerId,
+        branchId,
+        productId:   product._id,
+        stock:       openingQty,
+        reserved:    0,
+        lastUpdated: new Date(),
+      }], { session })
+
+      if (openingQty > 0) {
+        await (models as any).StockLedger.create([{
+          userId:        ownerId,
+          branchId:      new Types.ObjectId(branchId),
+          productId:     product._id,
+          type:          'IMPORT',
+          quantity:      openingQty,
+          previousStock: 0,
+          newStock:      openingQty,
+          reason:        'Product creation opening balance',
+          timestamp:     new Date(),
+        }], { session })
+      }
+
+      await session.commitTransaction()
+    } catch (txError: any) {
+      await session.abortTransaction()
+      // Idempotency race: two concurrent retries both passed the read-check but
+      // the sparse unique index let only one insert through. Return the winner.
+      if (txError?.code === 11000 && idempotencyKey) {
+        const winner = await models.Product.findOne({ userId: ownerId, idempotencyKey }).lean() as any
+        if (winner) return NextResponse.json(winner, { status: 200 })
+      }
+      // MongoDB duplicate-key (E11000) — concurrent inserts raced through the
+      // application-level check; surface it as a clean 409 so the client
+      // duplicate flag works.
+      if (txError?.code === 11000) {
+        return NextResponse.json(
+          { error: 'Duplicate item detected', duplicate: true },
+          { status: 409 }
+        )
+      }
+      throw txError
+    } finally {
+      await session.endSession()
     }
 
     return NextResponse.json(product, { status: 201 })

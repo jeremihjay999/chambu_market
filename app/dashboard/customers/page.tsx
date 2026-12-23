@@ -34,6 +34,11 @@ interface Customer {
   ledger?: LedgerEntry[]
   createdAt: string
   source?: 'pos' | 'online_store'
+  // Branch-attributed figures — present only when the list response is
+  // branch-scoped (branchScoped: true). Debt taken/collected at the selected
+  // branch, and deposits received/used/refunded there, summed from the ledger.
+  branchDebt?: number
+  branchDeposits?: number
 }
 
 export default function CustomersPage() {
@@ -51,6 +56,16 @@ function CustomersContent() {
   const [isOffline, setIsOffline] = useState(false)
   const [search, setSearch] = useState('')
   const [filter, setFilter] = useState<'all' | 'debt' | 'credit' | 'clear'>('all')
+  // Branch filter — '' means "All Permitted Branches". Options come from
+  // /api/auth/me, which the server restricts to the branches this user may
+  // access, so unauthorised branches never reach the client at all.
+  const [branchFilter, setBranchFilter] = useState('')
+  // Server-computed totals for the current query (accurate across pagination)
+  const [summary, setSummary] = useState<{
+    debtTotal: number
+    depositTotal: number
+    debtors: number
+  } | null>(null)
   const [expanded, setExpanded] = useState<string | null>(null)
   // Pagination
   const [page, setPage] = useState(1)
@@ -98,6 +113,24 @@ function CustomersContent() {
   const canTakeDeposits = isOwner || !!currentUser?.permissions?.['pos.deposits.take']
   const canRefundDeposits = isOwner || !!currentUser?.permissions?.['pos.deposits.refund']
 
+  // ── Branch scope (permission-scoped) ───────────────────────────────────────
+  // currentUser.branches is already restricted server-side: owners get every
+  // tenant branch, staff only their assigned / managed branches. A single-
+  // branch user gets a read-only label instead of a dropdown.
+  const permittedBranches: Array<{ _id: string; name: string }> =
+    currentUser?.branches || []
+  const branchScoped = branchFilter !== ''
+  const branchName = permittedBranches.find(b => b._id === branchFilter)?.name
+  // Branch-attributed figures when scoped; global figures otherwise.
+  // Scoped debt/deposit is clamped to the customer's global balance so a
+  // branch never shows more than the customer actually owes/holds.
+  const clampBranch = (v: number | undefined, global: number) =>
+    Math.min(Math.max(v ?? global, 0), Math.max(global, 0))
+  const debtOf = (c: Customer) =>
+    branchScoped ? clampBranch(c.branchDebt, c.creditBalance) : c.creditBalance
+  const depositOf = (c: Customer) =>
+    branchScoped ? clampBranch(c.branchDeposits, c.depositBalance ?? 0) : (c.depositBalance || 0)
+
   // Take deposit
   const [depositCustomer, setDepositCustomer] = useState<Customer | null>(null)
   const [showDeposit, setShowDeposit] = useState(false)
@@ -137,9 +170,15 @@ function CustomersContent() {
       limit: String(PAGE_SIZE),
     })
     if (filter === 'debt') params.set('withDebt', 'true')
+    if (branchFilter) params.set('branchId', branchFilter)
 
-    const result = await apiGet<{ customers: Customer[]; total: number; pages: number }>(`/api/customers?${params}`)
-    
+    const result = await apiGet<{
+      customers: Customer[]
+      total: number
+      pages: number
+      summary?: { debtTotal: number; depositTotal: number; debtors: number }
+    }>(`/api/customers?${params}`)
+
     if (result.success && result.data) {
       if (pageNum === 1) {
         setCustomers(result.data.customers || [])
@@ -149,6 +188,7 @@ function CustomersContent() {
       setTotalCount(result.data.total ?? 0)
       setTotalPages(result.data.pages ?? 1)
       setPage(pageNum)
+      setSummary(result.data.summary ?? null)
     } else if (result.error) {
       setIsOffline(result.error.isOffline)
       if (!result.error.isOffline) {
@@ -213,7 +253,7 @@ function CustomersContent() {
   useEffect(() => {
     const t = setTimeout(() => { setPage(1); load(1) }, 300)
     return () => clearTimeout(t)
-  }, [search, filter])
+  }, [search, filter, branchFilter])
 
   async function addCustomer() {
     if (!newName.trim()) { toast.error('Name is required'); return }
@@ -339,24 +379,24 @@ Thank you for choosing ${businessName}!`
     toast.success('Opening WhatsApp...')
   }
 
-  const totalDebt     = customers.reduce((s, c) => s + c.creditBalance, 0)
-  const totalDeposits = customers.reduce((s, c) => s + (c.depositBalance || 0), 0)
+  const totalDebt     = summary?.debtTotal    ?? customers.reduce((s, c) => s + debtOf(c), 0)
+  const totalDeposits = summary?.depositTotal ?? customers.reduce((s, c) => s + depositOf(c), 0)
 
   // ── Filter + sort ─────────────────────────────────────────────────────────
   const counts = {
     all:    customers.length,
-    debt:   customers.filter(c => c.creditBalance > 0).length,
-    credit: customers.filter(c => (c.depositBalance || 0) > 0).length,
-    clear:  customers.filter(c => c.creditBalance === 0 && (c.depositBalance || 0) === 0).length,
+    debt:   customers.filter(c => debtOf(c) > 0).length,
+    credit: customers.filter(c => depositOf(c) > 0).length,
+    clear:  customers.filter(c => debtOf(c) === 0 && depositOf(c) === 0).length,
   }
 
   const displayedCustomers = (() => {
     let list = customers
-    if (filter === 'debt')   list = list.filter(c => c.creditBalance > 0)
-    if (filter === 'credit') list = list.filter(c => (c.depositBalance || 0) > 0)
-    if (filter === 'clear')  list = list.filter(c => c.creditBalance === 0 && (c.depositBalance || 0) === 0)
+    if (filter === 'debt')   list = list.filter(c => debtOf(c) > 0)
+    if (filter === 'credit') list = list.filter(c => depositOf(c) > 0)
+    if (filter === 'clear')  list = list.filter(c => debtOf(c) === 0 && depositOf(c) === 0)
     // Sort debt view by highest debt first — most useful for collections
-    if (filter === 'debt') list = [...list].sort((a, b) => b.creditBalance - a.creditBalance)
+    if (filter === 'debt') list = [...list].sort((a, b) => debtOf(b) - debtOf(a))
     return list
   })()
 
@@ -367,7 +407,9 @@ Thank you for choosing ${businessName}!`
         <div>
           <h1 className="text-xl font-bold text-gray-900">Customers</h1>
           {totalDebt > 0 && (
-            <p className="text-sm text-red-500 mt-0.5">Total outstanding credit: KES {totalDebt.toLocaleString()}</p>
+            <p className="text-sm text-red-500 mt-0.5">
+              Total outstanding credit{branchScoped && branchName ? ` — ${branchName}` : ''}: KES {totalDebt.toLocaleString()}
+            </p>
           )}
           {totalDeposits > 0 && (
             <p className="text-sm text-teal-600 mt-0.5">Total customer deposits held: KES {totalDeposits.toLocaleString()}</p>
@@ -417,6 +459,25 @@ Thank you for choosing ${businessName}!`
             </button>
           )
         })}
+
+        {/* Branch filter — permission-scoped options only */}
+        {permittedBranches.length > 1 ? (
+          <select
+            value={branchFilter}
+            onChange={e => setBranchFilter(e.target.value)}
+            className="px-3 py-1.5 rounded-lg border border-gray-200 bg-white text-xs font-semibold text-gray-600 hover:border-gray-400 focus:outline-none focus:ring-1 focus:ring-gray-300"
+            title="Filter customers by branch"
+          >
+            <option value="">All Permitted Branches</option>
+            {permittedBranches.map(b => (
+              <option key={b._id} value={b._id}>{b.name}</option>
+            ))}
+          </select>
+        ) : permittedBranches.length === 1 ? (
+          <span className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg border border-gray-200 bg-gray-50 text-xs font-semibold text-gray-500">
+            Branch: {permittedBranches[0].name}
+          </span>
+        ) : null}
       </div>
 
       {/* Customer Cards Grid */}
@@ -429,13 +490,21 @@ Thank you for choosing ${businessName}!`
       >
         {displayedCustomers.length === 0 ? (
           <div className="py-16 text-center text-gray-400 text-sm">
-            {search ? 'No customers match your search.' : filter !== 'all' ? `No customers in this category.` : 'No customers yet. Add your first one.'}
+            {filter === 'debt' && branchScoped && branchName
+              ? `No customers with debt in ${branchName}.`
+              : branchScoped && branchName
+                ? `No customers found in ${branchName}.`
+                : search
+                  ? 'No customers match your search.'
+                  : filter !== 'all'
+                    ? `No customers in this category.`
+                    : 'No customers yet. Add your first one.'}
           </div>
         ) : (
           <div className="space-y-2">
             {displayedCustomers.map(c => {
-              const hasCredit   = c.creditBalance > 0
-              const hasDeposit  = (c.depositBalance || 0) > 0
+              const hasCredit   = debtOf(c) > 0
+              const hasDeposit = depositOf(c) > 0
               const isClear     = !hasCredit && !hasDeposit
               return (
                 <div
@@ -501,7 +570,7 @@ Thank you for choosing ${businessName}!`
                         <>
                           {hasCredit && (
                             <span className="text-xs font-semibold text-red-600 bg-red-50 border border-red-200 rounded px-2 py-0.5 whitespace-nowrap">
-                              Owes KES {c.creditBalance.toLocaleString()}
+                              Owes KES {debtOf(c).toLocaleString()}
                             </span>
                           )}
                           {hasDeposit && (
@@ -509,7 +578,7 @@ Thank you for choosing ${businessName}!`
                               onClick={(e) => { e.stopPropagation(); setDepositsCustomer(c); setShowDepositsDialog(true) }}
                               className="text-xs font-semibold text-teal-700 bg-teal-50 border border-teal-200 rounded px-2 py-0.5 whitespace-nowrap hover:bg-teal-100 transition-colors"
                             >
-                              +KES {c.depositBalance.toLocaleString()}
+                              +KES {depositOf(c).toLocaleString()}
                             </button>
                           )}
                         </>
@@ -564,11 +633,11 @@ Thank you for choosing ${businessName}!`
                   {expanded === c._id && (
                     <div className="px-4 pb-3 pt-2 bg-gray-50 border-t border-gray-100">
                       <p className="text-xs font-medium text-gray-600 mb-1.5">Transaction history</p>
-                      {c.ledger.length === 0 ? (
+                      {(ledgerCache[c._id] ?? c.ledger ?? []).length === 0 ? (
                         <p className="text-xs text-gray-400 py-1">No transactions</p>
                       ) : (
                         <div className="space-y-0.5 max-h-40 overflow-y-auto">
-                          {[...c.ledger].reverse().map((entry, i) => {
+                          {[...(ledgerCache[c._id] ?? c.ledger ?? [])].reverse().map((entry, i) => {
                             let label = 'Adj'
                             let labelClass = 'text-gray-600'
                             let amountClass = entry.amount < 0 ? 'text-green-600' : 'text-red-500'

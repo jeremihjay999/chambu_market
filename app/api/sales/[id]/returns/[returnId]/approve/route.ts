@@ -210,6 +210,7 @@ export async function PATCH(
                 note: `Return ${sale.orderNumber} — deposit credited back (deposit-funded portion)`,
                 collectedBy: new Types.ObjectId(ownerId),
                 collectedByType: payload.type === 'staff' ? 'staff' : 'user',
+                branchId: sale.branchId || undefined,
               } as any)
               await customer.save()
 

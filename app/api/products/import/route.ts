@@ -83,10 +83,28 @@ export async function POST(request: NextRequest) {
       if (!existing) { await models.Category.create({ userId: ownerId, name, description: 'Auto-created from import', productCount: 0 }); createdCategories.push(name) }
     }
 
-    const dupeCheck = await models.Product.find({ userId: ownerId, $or: valid.map(p => ({ productName: p.productName, category: p.category })) })
-    const dupeKeys = new Set(dupeCheck.map((p: any) => `${p.productName}|${p.category}`))
-    const newProducts = valid.filter(p => !dupeKeys.has(`${p.productName}|${p.category}`))
-    const duplicates = valid.filter(p => dupeKeys.has(`${p.productName}|${p.category}`))
+    // ── Duplicate detection ───────────────────────────────────────────────────
+    // Canonical dedup key: userId + productName (case-insensitive) + brand +
+    // model + variant — matches the POST /api/products handler and the planned
+    // DB-level unique index. Empty/undefined fields treated as empty string.
+    // Previously used name+category which diverged from the single-create path.
+    const dupeCheckOrs = valid.map((p: any) => ({
+      userId: ownerId,
+      mergedInto: null,
+      productName: { $regex: `^${(p.productName || '').trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`, $options: 'i' },
+      brand:   p.brand   || '',
+      model:   p.model   || '',
+      variant: p.variant || '',
+    }))
+    const dupeCheck = await models.Product.find({ $or: dupeCheckOrs }).select('productName brand model variant').lean() as any[]
+
+    // Build a lookup key from the DB results using the same normalisation
+    function dedupKey(p: any) {
+      return `${(p.productName || '').trim().toLowerCase()}|${p.brand || ''}|${p.model || ''}|${p.variant || ''}`
+    }
+    const dupeKeys = new Set(dupeCheck.map(dedupKey))
+    const newProducts = valid.filter((p: any) => !dupeKeys.has(dedupKey(p)))
+    const duplicates  = valid.filter((p: any) =>  dupeKeys.has(dedupKey(p)))
 
     let inserted: any[] = []
     // Strip the legacy stock field from catalog documents — branch inventory is
@@ -158,7 +176,13 @@ export async function POST(request: NextRequest) {
     if (branchId && duplicates.length) {
       const existingProducts = await models.Product.find({
         userId: ownerId,
-        $or: duplicates.map(p => ({ productName: p.productName, category: p.category })),
+        mergedInto: null,
+        $or: duplicates.map((p: any) => ({
+          productName: { $regex: `^${(p.productName || '').trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`, $options: 'i' },
+          brand:   p.brand   || '',
+          model:   p.model   || '',
+          variant: p.variant || '',
+        })),
       }).lean() as any[]
 
       if (existingProducts.length) {
@@ -233,8 +257,16 @@ export async function POST(request: NextRequest) {
       importAnchorsWritten: importLedgerRows.length,
       stats: { total: valid.length, imported: inserted.length, duplicates: duplicates.length, categoriesCreated: createdCategories.length },
     }, { status: 201 })
-  } catch (error) {
+  } catch (error: any) {
     console.error('[import] POST error:', error)
+    // MongoDB duplicate-key error — happens when a concurrent insert races through
+    // the application-level dedup check. Return a clear message rather than 500.
+    if (error?.code === 11000) {
+      return NextResponse.json(
+        { error: 'One or more products already exist (duplicate detected during import)', duplicate: true },
+        { status: 409 }
+      )
+    }
     return NextResponse.json({ error: 'Import failed' }, { status: 500 })
   }
 }
