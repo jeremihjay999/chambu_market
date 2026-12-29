@@ -5,7 +5,7 @@ import { useParams, useRouter, useSearchParams } from 'next/navigation'
 import {
   ArrowLeft, User, Phone, Mail, CreditCard, ChevronDown, ChevronUp,
   MessageCircle, ShoppingBag, Edit2, Store, Banknote, Wallet, AlertCircle,
-  Link2, PiggyBank, Clock,
+  Link2, PiggyBank, Clock, SlidersHorizontal,
 } from 'lucide-react'
 import { Input } from '@/components/ui/input'
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
@@ -349,6 +349,15 @@ function CustomerDetailContent() {
   const [showDeposit, setShowDeposit]               = useState(false)
   const [showDepositsDialog, setShowDepositsDialog] = useState(false)
 
+  // ── Ledger adjustment (owner-only) ────────────────────────────────────────
+  const [showAdjust, setShowAdjust]       = useState(false)
+  const [adjustTrack, setAdjustTrack]     = useState<'credit' | 'deposit'>('credit')
+  const [adjustSign, setAdjustSign]       = useState<'add' | 'subtract'>('subtract')
+  const [adjustAmount, setAdjustAmount]   = useState('')
+  const [adjustReason, setAdjustReason]   = useState('')
+  const [adjustDepositId, setAdjustDepositId] = useState('')
+  const [adjusting, setAdjusting]         = useState(false)
+
   // ── Attach-to-order dialog (unallocated payments) ─────────────────────────
   const [attachEntry, setAttachEntry]       = useState<LedgerEntry | null>(null)
   const [attachAllocRows, setAttachAllocRows] = useState<AllocRow[]>([])
@@ -682,6 +691,53 @@ function CustomerDetailContent() {
     setEditing(false)
   }
 
+  // ── Ledger adjustment ─────────────────────────────────────────────────────
+  function openAdjust() {
+    setAdjustTrack('credit')
+    setAdjustSign(customer && customer.creditBalance > 0 ? 'subtract' : 'add')
+    setAdjustAmount('')
+    setAdjustReason('')
+    setAdjustDepositId('')
+    setShowAdjust(true)
+  }
+
+  async function submitAdjust() {
+    const amt = parseFloat(adjustAmount)
+    if (!amt || amt <= 0) { toast.error('Enter a valid positive amount'); return }
+    if (!adjustReason.trim()) { toast.error('Reason is required'); return }
+
+    const signedAmount = adjustSign === 'subtract' ? -amt : amt
+
+    const body: any = {
+      track:  adjustTrack,
+      amount: signedAmount,
+      reason: adjustReason.trim(),
+    }
+    if (adjustTrack === 'deposit' && adjustDepositId) {
+      body.depositId = adjustDepositId
+    }
+
+    setAdjusting(true)
+    try {
+      const res = await fetch(`/api/customers/${id}/adjust`, {
+        method:  'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body:    JSON.stringify(body),
+      })
+      const data = await res.json()
+      if (res.ok) {
+        const trackLabel  = adjustTrack === 'credit' ? 'debt' : 'deposit'
+        const signLabel   = adjustSign === 'subtract' ? 'reduced' : 'increased'
+        toast.success(`${customer?.name}'s ${trackLabel} balance ${signLabel} by KES ${amt.toLocaleString()}`)
+        setShowAdjust(false)
+        load()
+      } else {
+        toast.error(data.error || 'Adjustment failed')
+      }
+    } catch { toast.error('Adjustment failed') }
+    setAdjusting(false)
+  }
+
   // ── WhatsApp ──────────────────────────────────────────────────────────────
   function sendAccountWhatsApp() {
     if (!customer?.phone) { toast.error('No phone number for this customer'); return }
@@ -801,6 +857,13 @@ function CustomerDetailContent() {
                   <button onClick={sendAccountWhatsApp}
                     className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-lg border border-gray-200 bg-white hover:bg-gray-50 text-gray-600 transition-colors">
                     <MessageCircle size={13} /> WhatsApp
+                  </button>
+                )}
+                {isOwner && (
+                  <button onClick={openAdjust}
+                    className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-lg border border-orange-200 bg-orange-50 hover:bg-orange-100 text-orange-700 transition-colors"
+                    title="Post a manual balance correction">
+                    <SlidersHorizontal size={13} /> Adjust Balance
                   </button>
                 )}
                 {customer.creditLimit > 0 && (
@@ -1719,6 +1782,260 @@ function CustomerDetailContent() {
         onCustomerChanged={load}
         canRefund={canRefundDeposits}
       />
+
+      {/* ── Ledger Adjustment Dialog (owner-only) ─────────────────────────── */}
+      {isOwner && customer && (
+        <AdjustmentDialog
+          open={showAdjust}
+          onOpenChange={setShowAdjust}
+          customer={customer}
+          activeDeposits={activeDeposits}
+          track={adjustTrack}
+          onTrackChange={t => { setAdjustTrack(t); setAdjustDepositId('') }}
+          sign={adjustSign}
+          onSignChange={setAdjustSign}
+          amount={adjustAmount}
+          onAmountChange={setAdjustAmount}
+          reason={adjustReason}
+          onReasonChange={setAdjustReason}
+          depositId={adjustDepositId}
+          onDepositIdChange={setAdjustDepositId}
+          adjusting={adjusting}
+          onSubmit={submitAdjust}
+        />
+      )}
     </div>
+  )
+}
+
+// ─── Ledger Adjustment Dialog ─────────────────────────────────────────────────
+
+function AdjustmentDialog({
+  open, onOpenChange, customer, activeDeposits,
+  track, onTrackChange,
+  sign, onSignChange,
+  amount, onAmountChange,
+  reason, onReasonChange,
+  depositId, onDepositIdChange,
+  adjusting, onSubmit,
+}: {
+  open: boolean
+  onOpenChange: (v: boolean) => void
+  customer: Customer
+  activeDeposits: ActiveDeposit[]
+  track: 'credit' | 'deposit'
+  onTrackChange: (t: 'credit' | 'deposit') => void
+  sign: 'add' | 'subtract'
+  onSignChange: (s: 'add' | 'subtract') => void
+  amount: string
+  onAmountChange: (v: string) => void
+  reason: string
+  onReasonChange: (v: string) => void
+  depositId: string
+  onDepositIdChange: (v: string) => void
+  adjusting: boolean
+  onSubmit: () => void
+}) {
+  const amt = parseFloat(amount) || 0
+  const signedDelta = sign === 'subtract' ? -amt : amt
+
+  const currentBalance = track === 'credit'
+    ? (customer.creditBalance ?? 0)
+    : (customer.depositBalance ?? 0)
+
+  const previewBalance = Math.max(0, Math.round((currentBalance + signedDelta) * 100) / 100)
+
+  const balanceLabel   = track === 'credit' ? 'Debt balance' : 'Deposit balance'
+  const trackColour    = track === 'credit' ? 'text-red-600' : 'text-teal-600'
+  const previewColour  = track === 'credit'
+    ? (previewBalance > 0 ? 'text-red-600' : 'text-green-600')
+    : 'text-teal-600'
+
+  const depositOptions = activeDeposits.filter(d => d.status === 'active' || d.status === 'partial')
+
+  const canSubmit = amt > 0 && reason.trim().length > 0
+
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="max-w-sm">
+        <DialogTitle className="flex items-center gap-2">
+          <SlidersHorizontal size={15} className="text-orange-500" />
+          Adjust Balance — {customer.name}
+        </DialogTitle>
+
+        <p className="text-xs text-gray-500 -mt-1">
+          Owner correction. Does not affect cash reports.
+        </p>
+
+        <div className="space-y-4 mt-1">
+
+          {/* Track selector */}
+          <div>
+            <label className="text-xs font-semibold text-gray-700 uppercase tracking-wide">
+              Which balance
+            </label>
+            <div className="grid grid-cols-2 gap-2 mt-1.5">
+              {(['credit', 'deposit'] as const).map(t => (
+                <button
+                  key={t}
+                  onClick={() => onTrackChange(t)}
+                  className={`py-2 rounded-lg border text-xs font-semibold transition-colors ${
+                    track === t
+                      ? t === 'credit'
+                        ? 'border-red-400 bg-red-50 text-red-700'
+                        : 'border-teal-400 bg-teal-50 text-teal-700'
+                      : 'border-gray-200 bg-white text-gray-500 hover:border-gray-300'
+                  }`}
+                >
+                  {t === 'credit' ? 'Debt / Credit' : 'Deposit / Prepayment'}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {/* Direction */}
+          <div>
+            <label className="text-xs font-semibold text-gray-700 uppercase tracking-wide">
+              Direction
+            </label>
+            <div className="grid grid-cols-2 gap-2 mt-1.5">
+              <button
+                onClick={() => onSignChange('subtract')}
+                className={`py-2 rounded-lg border text-xs font-semibold transition-colors ${
+                  sign === 'subtract'
+                    ? 'border-green-400 bg-green-50 text-green-700'
+                    : 'border-gray-200 bg-white text-gray-500 hover:border-gray-300'
+                }`}
+              >
+                ↓ Reduce balance
+              </button>
+              <button
+                onClick={() => onSignChange('add')}
+                className={`py-2 rounded-lg border text-xs font-semibold transition-colors ${
+                  sign === 'add'
+                    ? 'border-orange-400 bg-orange-50 text-orange-700'
+                    : 'border-gray-200 bg-white text-gray-500 hover:border-gray-300'
+                }`}
+              >
+                ↑ Increase balance
+              </button>
+            </div>
+          </div>
+
+          {/* Deposit document picker (deposit track only) */}
+          {track === 'deposit' && depositOptions.length > 0 && (
+            <div>
+              <label className="text-xs font-semibold text-gray-700 uppercase tracking-wide">
+                Specific deposit (optional)
+              </label>
+              <select
+                value={depositId}
+                onChange={e => onDepositIdChange(e.target.value)}
+                className="mt-1.5 w-full rounded-lg border border-gray-200 px-3 py-2 text-sm text-gray-700 focus:outline-none focus:ring-1 focus:ring-teal-400"
+              >
+                <option value="">— Customer balance only (no deposit doc) —</option>
+                {depositOptions.map(d => (
+                  <option key={d._id} value={d._id}>
+                    {d.receiptNo} — KES {d.balance.toLocaleString()} remaining
+                  </option>
+                ))}
+              </select>
+              {!depositId && (
+                <p className="text-[11px] text-amber-600 mt-1">
+                  Without selecting a deposit, only the customer's total balance changes.
+                </p>
+              )}
+            </div>
+          )}
+
+          {/* Amount */}
+          <div>
+            <label className="text-xs font-semibold text-gray-700 uppercase tracking-wide">
+              Amount (KES)
+            </label>
+            <Input
+              type="number"
+              min="0"
+              step="0.01"
+              className="mt-1.5"
+              placeholder="e.g. 500"
+              value={amount}
+              onChange={e => onAmountChange(e.target.value)}
+              autoFocus
+            />
+          </div>
+
+          {/* Reason (mandatory) */}
+          <div>
+            <label className="text-xs font-semibold text-gray-700 uppercase tracking-wide">
+              Reason <span className="text-red-500">*</span>
+            </label>
+            <textarea
+              className="mt-1.5 w-full rounded-lg border border-gray-200 px-3 py-2 text-sm text-gray-700 focus:outline-none focus:ring-1 focus:ring-orange-400 resize-none"
+              rows={2}
+              placeholder="e.g. Deposit entered at wrong amount on 28 Dec, correcting from KES 5000 to KES 500"
+              value={reason}
+              onChange={e => onReasonChange(e.target.value)}
+            />
+          </div>
+
+          {/* Balance preview */}
+          {amt > 0 && (
+            <div className="rounded-lg bg-gray-50 border border-gray-200 px-4 py-3 space-y-1">
+              <p className="text-xs font-semibold text-gray-600 uppercase tracking-wide mb-1.5">
+                Preview
+              </p>
+              <div className="flex justify-between text-sm">
+                <span className="text-gray-500">Current {balanceLabel}</span>
+                <span className={`font-semibold ${trackColour}`}>
+                  KES {currentBalance.toLocaleString()}
+                </span>
+              </div>
+              <div className="flex justify-between text-sm">
+                <span className="text-gray-500">Adjustment</span>
+                <span className={`font-semibold ${signedDelta < 0 ? 'text-green-600' : 'text-orange-600'}`}>
+                  {signedDelta < 0 ? '−' : '+'}KES {amt.toLocaleString()}
+                </span>
+              </div>
+              <div className="flex justify-between text-sm border-t border-gray-200 pt-1 mt-1">
+                <span className="text-gray-700 font-medium">New {balanceLabel}</span>
+                <span className={`font-bold ${previewColour}`}>
+                  KES {previewBalance.toLocaleString()}
+                </span>
+              </div>
+            </div>
+          )}
+
+          {/* Actions */}
+          <div className="flex gap-2 pt-1">
+            <button
+              onClick={() => onOpenChange(false)}
+              disabled={adjusting}
+              className="px-4 py-2 rounded-lg border border-gray-200 text-sm text-gray-600 hover:bg-gray-50 disabled:opacity-50"
+            >
+              Cancel
+            </button>
+            <button
+              onClick={onSubmit}
+              disabled={!canSubmit || adjusting}
+              className="flex-1 py-2 rounded-lg bg-orange-600 hover:bg-orange-700 text-white text-sm font-semibold disabled:opacity-40 transition-colors flex items-center justify-center gap-2"
+            >
+              {adjusting ? (
+                <>
+                  <span className="w-3.5 h-3.5 border-2 border-white border-t-transparent rounded-full animate-spin" />
+                  Saving…
+                </>
+              ) : (
+                <>
+                  <SlidersHorizontal size={13} />
+                  Post Adjustment
+                </>
+              )}
+            </button>
+          </div>
+
+        </div>
+      </DialogContent>
+    </Dialog>
   )
 }

@@ -2,23 +2,50 @@
 // Determines the current branch context for multi-branch operations
 // - Staff: returns their assigned branchId from JWT
 // - Owners: returns selected branch from header/cookie with fallback to default branch
+//
+// ── Request-scoped memoisation ──────────────────────────────────────────────
+// getBranchContext performs up to three Branch.findOne validations for owners
+// (header → cookie → default). Several API routes call it on the same request
+// object (e.g. getTenantDB then getBranchContext in the route handler). The
+// WeakMap below caches the resolved branch ID for the lifetime of a single
+// NextRequest object so the DB lookups only happen once per request regardless
+// of how many times getBranchContext is called.
 
 import { getAuthPayload } from '@/lib/jwt'
 import { getTenantDB } from '@/lib/tenant/get-db'
 import { NextRequest } from 'next/server'
 import { cookies } from 'next/headers'
 
+// WeakMap is keyed on the request object itself — entries are automatically
+// GC'd when the request is no longer referenced, so there is no memory leak
+// and no cross-request contamination.
+const _cache = new WeakMap<NextRequest, string | null>()
+
 /**
  * Get branch context with intelligent fallback
  * 1. For staff: returns assigned branchId from JWT
  * 2. For owners: tries header → cookie → default branch (validates each is still active)
  * Returns null only if user has no branches at all
+ *
+ * Result is memoised per NextRequest object — repeated calls on the same
+ * request return immediately from the WeakMap without hitting the DB again.
  */
 export async function getBranchContext(request: NextRequest): Promise<string | null> {
+  // ── Cache hit ────────────────────────────────────────────────────────────
+  if (_cache.has(request)) {
+    return _cache.get(request) ?? null
+  }
+
+  const result = await _resolveBranchContext(request)
+  _cache.set(request, result)
+  return result
+}
+
+async function _resolveBranchContext(request: NextRequest): Promise<string | null> {
   const payload = await getAuthPayload()
   if (!payload) return null
 
-  // Staff users: use their assigned branch from JWT
+  // Staff users: use their assigned branch from JWT — no DB call needed
   if (payload.type === 'staff' && payload.branchId) {
     return payload.branchId
   }
@@ -33,7 +60,7 @@ export async function getBranchContext(request: NextRequest): Promise<string | n
       const branch = await models.Branch.findOne({
         _id: headerBranch,
         userId: payload.userId,
-        status: 'active', // Only use active branches
+        status: 'active',
       })
       if (branch) return headerBranch
       // Header branch is deleted or inactive - fall through
@@ -68,7 +95,6 @@ export async function getBranchContext(request: NextRequest): Promise<string | n
       status: 'active',
     })
     if (defaultBranch) {
-      // Update cookie to default for next request
       setBranchCookie(defaultBranch._id.toString())
       return defaultBranch._id.toString()
     }

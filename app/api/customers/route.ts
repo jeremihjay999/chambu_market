@@ -117,9 +117,39 @@ export async function GET(request: NextRequest) {
     ]
 
     if (branchScope) {
-      // Customers with any ledger activity at the scoped branch(es)
-      query['ledger.branchId'] =
-        branchScope.length === 1 ? branchScope[0] : { $in: branchScope }
+      // A customer is in scope for a branch if ANY of these is true:
+      //   1. homeBranchId matches — customer was registered at this branch
+      //      (covers newly created customers with no ledger activity yet)
+      //   2. homeBranchId is null — customer was created by the owner and is
+      //      visible to all branches
+      //   3. ledger.branchId matches — customer has had a transaction here
+      //
+      // Conditions 1 and 3 use $in so the same expression covers both
+      // single-branch staff and multi-branch managers without branching logic.
+      const branchFilter =
+        branchScope.length === 1
+          ? {
+              $or: [
+                { homeBranchId: branchScope[0] },
+                { homeBranchId: null },
+                { 'ledger.branchId': branchScope[0] },
+              ],
+            }
+          : {
+              $or: [
+                { homeBranchId: { $in: branchScope } },
+                { homeBranchId: null },
+                { 'ledger.branchId': { $in: branchScope } },
+              ],
+            }
+
+      // Merge with an existing search $or via $and so neither gets clobbered.
+      if (query.$or) {
+        query.$and = [{ $or: query.$or }, branchFilter]
+        delete query.$or
+      } else {
+        Object.assign(query, branchFilter)
+      }
     }
 
     // ── Branch-scoped path: aggregation with per-customer branch figures ─────
@@ -286,13 +316,22 @@ export async function POST(request: NextRequest) {
 
     if (!name) return NextResponse.json({ error: 'Name is required' }, { status: 400 })
 
+    // Staff-created customers are stamped with the staff member's branch so they
+    // remain visible to that branch even before any ledger activity exists.
+    // Owner-created customers get null, which means visible to ALL branches.
+    const homeBranchId =
+      payload.type === 'staff' && payload.branchId
+        ? new Types.ObjectId(payload.branchId)
+        : null
+
     const customer = new models.Customer({ 
       userId: ownerId, 
       name, 
       phone, 
       email, 
       idNumber: idNumber || '',
-      creditLimit: creditLimit || 0 
+      creditLimit: creditLimit || 0,
+      homeBranchId,
     })
     await customer.save()
     return NextResponse.json({ customer }, { status: 201 })

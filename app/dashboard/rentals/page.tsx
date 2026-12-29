@@ -10,7 +10,7 @@ import { Separator } from '@/components/ui/separator'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog'
-import { Search, Plus, Minus, X, CalendarClock, User, CheckCircle2, Printer } from 'lucide-react'
+import { Search, Plus, Minus, X, CalendarClock, User, CheckCircle2, Printer, TrendingUp } from 'lucide-react'
 import { toast } from 'sonner'
 import { PermissionGuard } from '@/components/auth/permission-guard'
 import { ModuleGuard } from '@/components/auth/module-guard'
@@ -104,6 +104,22 @@ function RentalsPageContent() {
   // Rental slip dialog
   const [showSlipDialog, setShowSlipDialog] = useState(false)
   const [createdRental, setCreatedRental] = useState<Rental | null>(null)
+
+  // Stats strip — fetched once on mount from the new /api/rentals/stats endpoint
+  const [rentalStats, setRentalStats] = useState<{
+    totalBookings: number
+    activeRentals: number
+    completedRentals: number
+    rentalRevenue: number
+    openRentals: number
+  } | null>(null)
+
+  useEffect(() => {
+    fetch('/api/rentals/stats')
+      .then(r => r.ok ? r.json() : null)
+      .then(d => { if (d?.stats) setRentalStats(d.stats) })
+      .catch(() => {})
+  }, [])
 
   const cartRef = useRef<HTMLDivElement>(null)
   const productsRef = useRef<HTMLDivElement>(null)
@@ -326,8 +342,26 @@ function RentalsPageContent() {
       <Tabs value={activeTab} onValueChange={setActiveTab}>
         <div className="flex items-center justify-between mb-4">
           <h1 className="text-3xl font-bold">Rentals</h1>
-          <TabsList>
-            <TabsTrigger value="new">New Rental</TabsTrigger>
+
+          {/* Stats strip — mirrors the data the dashboard used to show */}
+          {rentalStats && (
+            <div className="hidden md:flex items-center gap-3 text-sm">
+              <div className="flex items-center gap-1.5 bg-purple-50 border border-purple-200 rounded-lg px-3 py-1.5">
+                <TrendingUp size={13} className="text-purple-600" />
+                <span className="text-purple-700 font-medium">Revenue</span>
+                <span className="font-bold text-purple-900">KES {rentalStats.rentalRevenue.toLocaleString()}</span>
+              </div>
+              <div className={`flex items-center gap-1.5 border rounded-lg px-3 py-1.5 ${rentalStats.openRentals > 0 ? 'bg-green-50 border-green-200' : 'bg-gray-50 border-gray-200'}`}>
+                <span className={`font-medium ${rentalStats.openRentals > 0 ? 'text-green-700' : 'text-gray-500'}`}>Active</span>
+                <span className={`font-bold ${rentalStats.openRentals > 0 ? 'text-green-900' : 'text-gray-700'}`}>{rentalStats.openRentals}</span>
+              </div>
+              <div className="flex items-center gap-1.5 bg-gray-50 border border-gray-200 rounded-lg px-3 py-1.5">
+                <span className="text-gray-500 font-medium">Completed</span>
+                <span className="font-bold text-gray-700">{rentalStats.completedRentals}</span>
+              </div>
+            </div>
+          )}
+          <TabsList>            <TabsTrigger value="new">New Rental</TabsTrigger>
             <TabsTrigger value="list">
             <span className="relative">
               All Rentals

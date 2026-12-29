@@ -17,9 +17,11 @@ export type PandaState = 'idle' | 'email' | 'password' | 'peek' | 'loading' | 'e
 
 interface Props {
   state: PandaState
+  /** Show a Santa hat — set to true during the Christmas/NYE 2027 season */
+  partyHat?: boolean
 }
 
-export function LoginPanda({ state }: Props) {
+export function LoginPanda({ state, partyHat = false }: Props) {
   const isPassword = state === 'password'
   const isPeek     = state === 'peek'
   const isLoading  = state === 'loading'
@@ -90,10 +92,19 @@ export function LoginPanda({ state }: Props) {
           0%,100% { transform: translateY(0) scale(1); }
           40%     { transform: translateY(-8px) scale(1.05); }
         }
+        @keyframes hatWobble {
+          0%,100% { transform: rotate(-8deg) translateY(0); }
+          40%     { transform: rotate(-4deg)  translateY(-2px); }
+          70%     { transform: rotate(-11deg) translateY(1px); }
+        }
+        @keyframes pomBob {
+          0%,100% { opacity: 1;    transform: scale(1); }
+          50%     { opacity: 0.70; transform: scale(0.82); }
+        }
       `}</style>
 
       <svg
-        viewBox="0 0 110 90"
+        viewBox="-5 -42 120 132"
         xmlns="http://www.w3.org/2000/svg"
         style={{
           width: '100%',
@@ -171,6 +182,64 @@ export function LoginPanda({ state }: Props) {
           {/* Tiny teeth on success */}
           {isSuccess && (
             <rect x="51" y="62" width="8" height="4" rx="1" fill="white" />
+          )}
+
+          {/* ── Santa hat — Christmas/NYE 2027 season only ─────────────
+               Perched naturally on the panda's head, tilted slightly.
+               Pure SVG: crimson cone with curved droop, white plush
+               trim band, and round white pompom at the tip.
+               Attaches inside the head group so it tilts with the head. */}
+          {partyHat && (
+            <g
+              style={{
+                transformOrigin: '55px 22px',
+                animation: 'hatWobble 3.0s ease-in-out infinite',
+              }}
+            >
+              {/* ── cone body ── spans the full head width, tip at -28 ── */}
+              {/* Main cone fill — rich crimson */}
+              <path
+                d="M 57 -28 C 60 -18, 72 0, 86 22 L 24 22 C 36 2, 50 -18, 57 -28 Z"
+                fill="#DC2626"
+              />
+              {/* Left-face darker shadow for depth */}
+              <path
+                d="M 57 -28 C 52 -16, 36 2, 24 22 L 36 22 C 42 4, 52 -14, 57 -28 Z"
+                fill="#B91C1C"
+                opacity="0.45"
+              />
+              {/* Right-face highlight */}
+              <path
+                d="M 57 -28 C 62 -16, 76 4, 86 22 L 72 22 C 68 6, 60 -14, 57 -28 Z"
+                fill="#EF4444"
+                opacity="0.25"
+              />
+
+              {/* ── white plush trim band — hugs the base of the cone ── */}
+              <path
+                d="M 22 20 Q 55 28 88 20 L 88 27 Q 55 35 22 27 Z"
+                fill="white"
+              />
+              {/* Subtle top-edge shadow on trim */}
+              <path
+                d="M 22 20 Q 55 26 88 20"
+                stroke="#e5e7eb"
+                strokeWidth="1"
+                fill="none"
+              />
+
+              {/* ── pompom at tip ── */}
+              <circle
+                cx="57"
+                cy="-30"
+                r="7"
+                fill="white"
+                style={{ animation: 'pomBob 2.6s ease-in-out infinite' }}
+              />
+              {/* pompom depth shading */}
+              <circle cx="57" cy="-30" r="5.0" fill="#f9fafb" />
+              <circle cx="55" cy="-32" r="2.2" fill="rgba(255,255,255,0.75)" />
+            </g>
           )}
         </g>
 

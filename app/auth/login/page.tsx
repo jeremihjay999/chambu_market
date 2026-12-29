@@ -7,6 +7,7 @@ import { Eye, EyeOff, ArrowRight, Loader2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { clearCachedProducts } from '@/lib/indexeddb'
 import { LoginPanda, type PandaState } from '@/components/auth/login-panda'
+import { NewYear2027, NYE_SEASON } from '@/components/auth/new-year-2027'
 
 export default function LoginPage() {
   const router = useRouter()
@@ -120,13 +121,73 @@ export default function LoginPage() {
       <div className="relative w-full max-w-sm">
 
         {/* Panda — absolutely placed above the card */}
-        <LoginPanda state={pandaState} />
+        <LoginPanda state={pandaState} partyHat={NYE_SEASON} />
 
-        {/* Card */}
+        {/* Card — wrapped in a 1.5px festive gradient hairline border during NYE season */}
+        <div
+          className="rounded-2xl"
+          style={NYE_SEASON ? {
+            padding: '1.5px',
+            background: 'linear-gradient(130deg, #DC2626 0%, #F59E0B 30%, #FCD34D 50%, #10B981 72%, #DC2626 100%)',
+            backgroundSize: '300% 100%',
+            animation: 'festiveCardBorder 6s ease-in-out infinite',
+          } : undefined}
+        >
         <div
           className="relative bg-white rounded-2xl px-8 pt-10 pb-8 shadow-xl"
-          style={{ border: '1px solid #e5e7eb' }}
+          style={{ border: NYE_SEASON ? 'none' : '1px solid #e5e7eb' }}
         >
+          {/* Festive season: sparse corner confetti, pointer-events:none, outside form */}
+          {NYE_SEASON && (
+            <div aria-hidden="true" style={{ position: 'absolute', inset: 0, borderRadius: 16, pointerEvents: 'none', overflow: 'hidden' }}>
+              <style>{`
+                @keyframes festiveCardBorder {
+                  0%   { background-position: 0% center; }
+                  100% { background-position: 300% center; }
+                }
+                @keyframes confettiFall {
+                  0%   { opacity: 0.9; transform: var(--cf-start); }
+                  100% { opacity: 0;   transform: var(--cf-end); }
+                }
+              `}</style>
+              {/* Top-left cluster */}
+              <svg viewBox="0 0 80 70" style={{ position:'absolute', top:-2, left:-2, width:80, height:70 }} fill="none">
+                {/* crimson tilted rect */}
+                <rect x="8" y="6"  width="8" height="4" rx="1" fill="#DC2626" opacity="0.75" transform="rotate(-28,12,8)" />
+                {/* gold diamond */}
+                <rect x="22" y="3" width="5" height="5" rx="0.5" fill="#F59E0B" opacity="0.70" transform="rotate(15,24.5,5.5)" />
+                {/* emerald dot */}
+                <circle cx="12" cy="22" r="2.5" fill="#10B981" opacity="0.65" />
+                {/* tiny gold rect */}
+                <rect x="34" y="8"  width="6" height="3" rx="1" fill="#FCD34D" opacity="0.60" transform="rotate(10,37,9.5)" />
+                {/* crimson dot */}
+                <circle cx="28" cy="18" r="1.8" fill="#DC2626" opacity="0.55" />
+              </svg>
+              {/* Top-right cluster */}
+              <svg viewBox="0 0 80 70" style={{ position:'absolute', top:-2, right:-2, width:80, height:70 }} fill="none">
+                <rect x="44" y="6"  width="8" height="4" rx="1" fill="#10B981" opacity="0.70" transform="rotate(22,48,8)" />
+                <rect x="30" y="3"  width="5" height="5" rx="0.5" fill="#DC2626" opacity="0.65" transform="rotate(-18,32.5,5.5)" />
+                <circle cx="62" cy="20" r="2.5" fill="#F59E0B" opacity="0.65" />
+                <rect x="18" y="10" width="6" height="3" rx="1" fill="#FCD34D" opacity="0.55" transform="rotate(-12,21,11.5)" />
+                <circle cx="48" cy="16" r="1.8" fill="#10B981" opacity="0.50" />
+              </svg>
+              {/* Bottom-left cluster */}
+              <svg viewBox="0 0 80 60" style={{ position:'absolute', bottom:-2, left:-2, width:80, height:60 }} fill="none">
+                <rect x="6"  y="38" width="8" height="4" rx="1" fill="#F59E0B" opacity="0.70" transform="rotate(32,10,40)" />
+                <circle cx="20" cy="50" r="2.5" fill="#DC2626" opacity="0.65" />
+                <rect x="28" y="44" width="5" height="5" rx="0.5" fill="#10B981" opacity="0.60" transform="rotate(-20,30.5,46.5)" />
+                <circle cx="10" cy="34" r="1.8" fill="#FCD34D" opacity="0.55" />
+              </svg>
+              {/* Bottom-right cluster */}
+              <svg viewBox="0 0 80 60" style={{ position:'absolute', bottom:-2, right:-2, width:80, height:60 }} fill="none">
+                <rect x="46" y="38" width="8" height="4" rx="1" fill="#DC2626" opacity="0.68" transform="rotate(-25,50,40)" />
+                <circle cx="62" cy="52" r="2.5" fill="#10B981" opacity="0.65" />
+                <rect x="32" y="44" width="5" height="5" rx="0.5" fill="#FCD34D" opacity="0.58" transform="rotate(14,34.5,46.5)" />
+                <circle cx="70" cy="36" r="1.8" fill="#F59E0B" opacity="0.55" />
+                <rect x="52" y="48" width="6" height="3" rx="1" fill="#DC2626" opacity="0.45" transform="rotate(8,55,49.5)" />
+              </svg>
+            </div>
+          )}
           {/* Logo + title */}
           <div className="flex flex-col items-center mb-7">
             <div
@@ -261,6 +322,11 @@ export default function LoginPage() {
             </a>
           </p>
         </div>
+        {/* /inner card div — closes festive border wrapper when NYE_SEASON */}
+        </div>
+
+        {/* New Year 2027 — countdown pill (pre-midnight) or celebration overlay (Jan 1–4) */}
+        <NewYear2027 />
       </div>
     </div>
   )

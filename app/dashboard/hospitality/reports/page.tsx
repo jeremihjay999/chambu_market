@@ -1,7 +1,7 @@
 'use client'
 
 import { useState, useEffect } from 'react'
-import { Calendar, Download, TrendingUp, DollarSign, ShoppingCart, Package, AlertTriangle } from 'lucide-react'
+import { Calendar, Download, TrendingUp, DollarSign, ShoppingCart, Package, AlertTriangle, UtensilsCrossed, Clock } from 'lucide-react'
 import { Input } from '@/components/ui/input'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
@@ -30,6 +30,22 @@ interface SalesReport {
   }>
 }
 
+interface KdsTodaySummary {
+  todayTotal: number
+  todayCompleted: number
+  todayActive: number
+  tablesServed: number
+  avgPrepMins: number
+  recentKitchenOrders: Array<{
+    id: string
+    orderNumber: string
+    tableNumber: string | number
+    waiterName: string
+    status: string
+    createdAt: string
+  }>
+}
+
 export default function HospitalityReportsPage() {
   return (
     <PermissionGuard requiredPermission="hospitality.reports">
@@ -50,8 +66,18 @@ function ReportsContent() {
     return new Date().toISOString().split('T')[0]
   })
 
+  // KDS today-summary — fetched once on mount, independent of the sales report
+  const [kds, setKds] = useState<KdsTodaySummary | null>(null)
+  const [kdsLoading, setKdsLoading] = useState(true)
+
   useEffect(() => {
     loadReport()
+    // Fetch KDS today summary from the new dedicated endpoint
+    fetch('/api/kds/today-summary')
+      .then(r => r.ok ? r.json() : null)
+      .then(d => { if (d?.kds) setKds(d.kds) })
+      .catch(() => {})
+      .finally(() => setKdsLoading(false))
   }, [])
 
   async function loadReport() {
@@ -135,6 +161,72 @@ function ReportsContent() {
           Export CSV
         </Button>
       </div>
+
+      {/* ── KDS Today Summary ───────────────────────────────────────────────── */}
+      {!kdsLoading && kds && kds.todayTotal > 0 && (
+        <div className="space-y-3">
+          <div className="flex items-center gap-2">
+            <UtensilsCrossed size={18} className="text-green-600" />
+            <h2 className="text-lg font-bold">Kitchen Display — Today</h2>
+          </div>
+
+          {/* Summary chips */}
+          <div className="grid grid-cols-2 md:grid-cols-5 gap-3">
+            {[
+              { label: 'Total Orders',   value: kds.todayTotal,     color: 'text-blue-600' },
+              { label: 'Completed',      value: kds.todayCompleted, color: 'text-green-600' },
+              { label: 'Active Now',     value: kds.todayActive,    color: 'text-amber-600' },
+              { label: 'Tables Served',  value: kds.tablesServed,   color: 'text-purple-600' },
+              { label: 'Avg Prep (min)', value: kds.avgPrepMins || '—', color: 'text-gray-700' },
+            ].map(s => (
+              <Card key={s.label}>
+                <CardContent className="pt-5">
+                  <p className={`text-2xl font-bold ${s.color}`}>{s.value}</p>
+                  <p className="text-sm text-muted-foreground mt-1">{s.label}</p>
+                </CardContent>
+              </Card>
+            ))}
+          </div>
+
+          {/* Recent kitchen orders */}
+          {kds.recentKitchenOrders.length > 0 && (
+            <Card>
+              <CardHeader>
+                <CardTitle className="text-lg flex items-center gap-2">
+                  <Clock size={16} className="text-muted-foreground" />
+                  Recent Kitchen Orders
+                </CardTitle>
+              </CardHeader>
+              <CardContent>
+                <div className="space-y-2">
+                  {kds.recentKitchenOrders.map(o => (
+                    <div key={o.id} className="flex items-center justify-between text-sm border rounded-lg px-4 py-3">
+                      <div className="flex items-center gap-3">
+                        <span className="font-mono font-bold text-green-700">{o.orderNumber}</span>
+                        <span className="text-muted-foreground">Table {o.tableNumber}</span>
+                        <span className="text-muted-foreground">·</span>
+                        <span className="text-muted-foreground">{o.waiterName}</span>
+                      </div>
+                      <div className="flex items-center gap-3">
+                        <span className={`text-xs px-2 py-0.5 rounded font-semibold border ${
+                          o.status === 'collected' ? 'bg-gray-100 text-gray-600 border-gray-200' :
+                          o.status === 'ready'     ? 'bg-green-100 text-green-700 border-green-200' :
+                          o.status === 'preparing' ? 'bg-orange-100 text-orange-700 border-orange-200' :
+                          'bg-blue-100 text-blue-700 border-blue-200'
+                        }`}>{o.status.toUpperCase()}</span>
+                        <span className="text-muted-foreground text-xs flex items-center gap-1">
+                          <Clock size={11} />
+                          {new Date(o.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                        </span>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </CardContent>
+            </Card>
+          )}
+        </div>
+      )}
 
       {/* Date Range Selector */}
       <Card>

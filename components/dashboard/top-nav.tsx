@@ -1,6 +1,5 @@
 'use client'
 
-import { useEffect, useState } from 'react'
 import { User } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import {
@@ -12,38 +11,13 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
 import { NotificationBell } from '@/components/notifications/notification-bell'
-
-interface UserData {
-  id: string
-  email: string
-  name: string
-  shopName: string
-  role: string
-}
+import { useAuth } from '@/hooks/use-auth'
 
 export function TopNav() {
-  const [user, setUser] = useState<UserData | null>(null)
-  const [loading, setLoading] = useState(true)
+  // Reuses the React Query cache populated by the sidebar — no extra /api/auth/me fetch
+  const { user, isLoading, logout } = useAuth()
 
-  useEffect(() => {
-    fetchUser()
-  }, [])
-
-  async function fetchUser() {
-    try {
-      const response = await fetch('/api/auth/me')
-      if (response.ok) {
-        const data = await response.json()
-        setUser(data.user)
-      }
-    } catch (error) {
-      console.error('Failed to fetch user:', error)
-    } finally {
-      setLoading(false)
-    }
-  }
-
-  if (loading) {
+  if (isLoading) {
     return (
       <header className="border-b border-border bg-background">
         <div className="flex items-center justify-between h-16 px-6">
@@ -73,33 +47,20 @@ export function TopNav() {
 
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
-              <Button
-                variant="ghost"
-                size="icon"
-                className="rounded-full"
-              >
+              <Button variant="ghost" size="icon" className="rounded-full">
                 <User size={20} />
               </Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end" className="w-56">
               <DropdownMenuLabel className="flex flex-col gap-1">
                 <p>{user?.name}</p>
-                <p className="text-sm font-normal text-muted-foreground">
-                  {user?.email}
-                </p>
+                <p className="text-sm font-normal text-muted-foreground">{user?.email}</p>
               </DropdownMenuLabel>
               <DropdownMenuSeparator />
               <DropdownMenuItem asChild>
                 <a href="/dashboard/settings">Settings</a>
               </DropdownMenuItem>
-              <DropdownMenuItem
-                onClick={() => {
-                  fetch('/api/auth/logout', { method: 'POST' }).then(() => {
-                    window.location.href = '/auth/login'
-                  })
-                }}
-                className="text-red-600"
-              >
+              <DropdownMenuItem onClick={logout} className="text-red-600">
                 Logout
               </DropdownMenuItem>
             </DropdownMenuContent>

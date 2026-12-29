@@ -214,7 +214,7 @@ function ReportsPageContent() {
       .filter(([key]) => {
         // Filter out module-specific revenue if module not enabled
         if (key === 'barRevenue' && !enabledFeatures['bar.tabs']) return false
-        if (key === 'kdsRevenue' && !enabledFeatures['kds.chef']) return false
+        if (key === 'kdsRevenue' && !enabledFeatures['kds.orders']) return false
         if (key === 'rentalRevenue' && !enabledFeatures['rentals.bookings']) return false
         return true
       })
@@ -237,7 +237,7 @@ function ReportsPageContent() {
       const sources: [string, any, string][] = [
         ['POS', sb.pos, 'pos.sales'],
         ['Bar', sb.bar, 'bar.tabs'],
-        ['KDS', sb.kds, 'kds.chef'],
+        ['KDS', sb.kds, 'kds.orders'],
         ['Rentals', sb.rental, 'rentals.bookings'],
       ]
       
@@ -421,7 +421,7 @@ function ReportsPageContent() {
                     .filter(([key]) => {
                       // Filter out module-specific revenue if module not enabled
                       if (key === 'barRevenue' && !enabledFeatures['bar.tabs']) return false
-                      if (key === 'kdsRevenue' && !enabledFeatures['kds.chef']) return false
+                      if (key === 'kdsRevenue' && !enabledFeatures['kds.orders']) return false
                       if (key === 'rentalRevenue' && !enabledFeatures['rentals.bookings']) return false
                       return true
                     })
@@ -501,7 +501,7 @@ function ReportsPageContent() {
                       {[
                         { key: 'pos',    label: 'POS',     color: 'text-gray-800',   feature: 'pos.sales' },
                         { key: 'bar',    label: 'Bar',     color: 'text-green-700',  feature: 'bar.tabs' },
-                        { key: 'kds',    label: 'Kitchen', color: 'text-blue-700',   feature: 'kds.chef' },
+                        { key: 'kds',    label: 'Kitchen', color: 'text-blue-700',   feature: 'kds.orders' },
                         { key: 'rental', label: 'Rentals', color: 'text-purple-700', feature: 'rentals.bookings' },
                       ]
                         .filter(({ feature }) => enabledFeatures[feature])

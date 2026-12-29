@@ -487,7 +487,17 @@ export default function StaffPage() {
 
       {/* Header */}
       <div className="flex items-center justify-between">
-        <h1 className="text-xl font-bold text-gray-900">Staff Management</h1>
+        <div className="flex items-center gap-3">
+          <h1 className="text-xl font-bold text-gray-900">Staff Management</h1>
+          {/* Active-staff count chip — derived from already-loaded staff list,
+              zero extra API calls */}
+          {!loading && staff.length > 0 && (
+            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-green-100 text-green-800 border border-green-200">
+              <span className="w-1.5 h-1.5 rounded-full bg-green-500 inline-block" />
+              {staff.filter(s => s.active).length} active
+            </span>
+          )}
+        </div>
         <button onClick={openCreate}
           className="flex items-center gap-1.5 px-4 py-2 rounded-lg bg-green-600 hover:bg-green-700 text-white text-sm font-semibold transition-colors">
           Create Employee <Plus size={15} />

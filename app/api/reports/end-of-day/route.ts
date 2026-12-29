@@ -75,6 +75,7 @@ export async function GET(request: NextRequest) {
       branchId: branchContext,
       createdAt: { $gte: startOfDay, $lte: endOfDay },
       status: { $ne: 'held' },
+      voidedAt: null,
       ...(staffScopeId ? { staffId: new Types.ObjectId(staffScopeId) } : {}),
     })
       .select('orderNumber staffId customerName total subtotal discount debt amountPaid paymentStatus payments paymentMethod costOfGoodsSold returns createdAt')

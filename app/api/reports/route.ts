@@ -2,12 +2,25 @@ import { NextRequest, NextResponse } from 'next/server'
 import { getAuthPayload } from '@/lib/jwt'
 import { getTenantDB } from '@/lib/tenant/get-db'
 import { canSeeBuyingPrice } from '@/lib/buying-price'
+import { normalisePermissions } from '@/lib/modules'
+import { getBranchContext } from '@/lib/branch-context'
 import { getHistoricalInventorySnapshot, getStockMovements, getHistoricalCost } from '@/lib/historical-stock-service'
+
+// Staff may only read/generate reports with the pos.reports permission —
+// owners always pass. Mirrors the gating used by the period/EOD report routes.
+function reportAccessDenied(payload: any): boolean {
+  if (payload.type !== 'staff') return false
+  const perms = normalisePermissions(payload.permissions || {})
+  return perms['pos.reports'] !== true
+}
 
 export async function GET(request: NextRequest) {
   try {
     const payload = await getAuthPayload()
     if (!payload) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+    if (reportAccessDenied(payload)) {
+      return NextResponse.json({ error: 'Access denied' }, { status: 403 })
+    }
 
     const { models } = await getTenantDB(request)
     const ownerId = payload.type === 'staff' && payload.adminId ? payload.adminId : payload.userId
@@ -28,9 +41,16 @@ export async function POST(request: NextRequest) {
   try {
     const payload = await getAuthPayload()
     if (!payload) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+    if (reportAccessDenied(payload)) {
+      return NextResponse.json({ error: 'Access denied' }, { status: 403 })
+    }
 
     const { models } = await getTenantDB(request)
     const ownerId = payload.type === 'staff' && payload.adminId ? payload.adminId : payload.userId
+    // Branch scoping — resolve once here (owner header/cookie/default chain,
+    // staff JWT branch) so generated reports match the caller's selected
+    // branch exactly like the dashboard stats route does.
+    const branchContext = await getBranchContext(request)
     const body = await request.json()
     const { reportType, startDate, endDate } = body
 
@@ -39,12 +59,12 @@ export async function POST(request: NextRequest) {
     }
 
     let reportData: any = {}
-    if (reportType === 'sales')     reportData = await generateSalesReport(models, ownerId, new Date(startDate), new Date(endDate))
-    else if (reportType === 'inventory') reportData = await generateInventoryReport(models, ownerId, new Date(startDate), new Date(endDate), canSeeBuyingPrice(payload))
-    else if (reportType === 'profit')    reportData = await generateProfitReport(models, ownerId, new Date(startDate), new Date(endDate))
-    else if (reportType === 'kitchen')   reportData = await generateKitchenReport(models, ownerId, new Date(startDate), new Date(endDate))
-    else if (reportType === 'bar')       reportData = await generateBarReport(models, ownerId, new Date(startDate), new Date(endDate))
-    else if (reportType === 'rental')    reportData = await generateRentalReport(models, ownerId, new Date(startDate), new Date(endDate))
+    if (reportType === 'sales')     reportData = await generateSalesReport(models, ownerId, new Date(startDate), new Date(endDate), branchContext)
+    else if (reportType === 'inventory') reportData = await generateInventoryReport(models, ownerId, new Date(startDate), new Date(endDate), canSeeBuyingPrice(payload), branchContext)
+    else if (reportType === 'profit')    reportData = await generateProfitReport(models, ownerId, new Date(startDate), new Date(endDate), branchContext)
+    else if (reportType === 'kitchen')   reportData = await generateKitchenReport(models, ownerId, new Date(startDate), new Date(endDate), branchContext)
+    else if (reportType === 'bar')       reportData = await generateBarReport(models, ownerId, new Date(startDate), new Date(endDate), branchContext)
+    else if (reportType === 'rental')    reportData = await generateRentalReport(models, ownerId, new Date(startDate), new Date(endDate), branchContext)
     else if (reportType === 'stock-movements') reportData = await generateStockMovementReport(models, ownerId, new Date(startDate), new Date(endDate))
 
     const report = await models.Report.create({
@@ -60,57 +80,48 @@ export async function POST(request: NextRequest) {
   }
 }
 
-async function generateSalesReport(models: any, userId: string, startDate: Date, endDate: Date) {
+async function generateSalesReport(models: any, userId: string, startDate: Date, endDate: Date, branchId?: string | null) {
   // Set start date to beginning of day
   const adjustedStartDate = new Date(startDate)
   adjustedStartDate.setHours(0, 0, 0, 0)
-  
+
   // Set end date to end of day to include all sales on that day
   const adjustedEndDate = new Date(endDate)
   adjustedEndDate.setHours(23, 59, 59, 999)
 
-  console.log('[Sales Report] Query params:', {
-    userId,
-    startDate: adjustedStartDate.toISOString(),
-    endDate: adjustedEndDate.toISOString(),
-  })
-
+  // Same sale filters as the dashboard stats / period report routes:
+  // exclude held and voided sales, and scope to the caller's branch when one
+  // is selected. Projected to only the fields the export CSV rows consume —
+  // full sale documents (items, returns, lot breakdowns) are never fetched.
   const sales = await models.Sale.find({
     userId,
     createdAt: { $gte: adjustedStartDate, $lte: adjustedEndDate },
-  }).lean()
+    status: { $ne: 'held' },
+    voidedAt: null,
+    ...(branchId ? { branchId } : {}),
+  })
+    .select('_id orderNumber createdAt source payments paymentMethod total discount debt status paymentStatus customerName')
+    .lean() as any[]
 
-  console.log('[Sales Report] Found sales:', sales.length)
+  // NOTE: no all-time fallback. A range with zero sales reports zero totals —
+  // silently substituting the tenant's entire sales history used to make
+  // exports misleading and was a latent CPU bomb on large tenants.
 
-  // If no sales found in date range, get all sales for this user
-  let allSales = sales
-  if (sales.length === 0) {
-    console.log('[Sales Report] No sales in date range, fetching all sales')
-    allSales = await models.Sale.find({ userId }).lean()
-    console.log('[Sales Report] Total sales for user:', allSales.length)
-  }
-
-  const totalSales = allSales.length
-  const totalRevenue = allSales.reduce((sum, sale) => sum + sale.total, 0)
-  const totalDiscount = allSales.reduce((sum, sale) => sum + (sale.discount || 0), 0)
+  const totalSales = sales.length
+  const totalRevenue = sales.reduce((sum, sale) => sum + sale.total, 0)
+  const totalDiscount = sales.reduce((sum, sale) => sum + (sale.discount || 0), 0)
   const averageSaleValue = totalSales > 0 ? totalRevenue / totalSales : 0
 
   // Source breakdown
-  const bySource = {
-    pos: allSales.filter((s: any) => !s.source || s.source === 'pos'),
-    bar: allSales.filter((s: any) => s.source === 'bar'),
-    kds: allSales.filter((s: any) => s.source === 'kds'),
-    rental: allSales.filter((s: any) => s.source === 'rental'),
-  }
   const sourceBreakdown = {
-    pos:    { count: bySource.pos.length,    revenue: bySource.pos.reduce((s, x) => s + x.total, 0) },
-    bar:    { count: bySource.bar.length,    revenue: bySource.bar.reduce((s, x) => s + x.total, 0) },
-    kds:    { count: bySource.kds.length,    revenue: bySource.kds.reduce((s, x) => s + x.total, 0) },
-    rental: { count: bySource.rental.length, revenue: bySource.rental.reduce((s, x) => s + x.total, 0) },
+    pos:    { count: sales.filter((s: any) => !s.source || s.source === 'pos').length, revenue: sales.filter((s: any) => !s.source || s.source === 'pos').reduce((s: number, x: any) => s + x.total, 0) },
+    bar:    { count: sales.filter((s: any) => s.source === 'bar').length,    revenue: sales.filter((s: any) => s.source === 'bar').reduce((s: number, x: any) => s + x.total, 0) },
+    kds:    { count: sales.filter((s: any) => s.source === 'kds').length,    revenue: sales.filter((s: any) => s.source === 'kds').reduce((s: number, x: any) => s + x.total, 0) },
+    rental: { count: sales.filter((s: any) => s.source === 'rental').length, revenue: sales.filter((s: any) => s.source === 'rental').reduce((s: number, x: any) => s + x.total, 0) },
   }
 
   // Group by day
-  const salesByDay = allSales.reduce((acc: any, sale) => {
+  const salesByDay = sales.reduce((acc: any, sale) => {
     const date = new Date(sale.createdAt).toISOString().split('T')[0]
     if (!acc[date]) {
       acc[date] = { date, sales: 0, revenue: 0 }
@@ -120,13 +131,9 @@ async function generateSalesReport(models: any, userId: string, startDate: Date,
     return acc
   }, {})
 
-  const dateRangeNote = sales.length === 0 
-    ? ` (No sales found in selected range, showing all ${allSales.length} sales)`
-    : ''
-
   return {
     title: 'Sales Report',
-    description: `Sales report from ${adjustedStartDate.toLocaleDateString()} to ${adjustedEndDate.toLocaleDateString()}${dateRangeNote}`,
+    description: `Sales report from ${adjustedStartDate.toLocaleDateString()} to ${adjustedEndDate.toLocaleDateString()}`,
     data: {
       summary: {
         totalSales,
@@ -139,7 +146,7 @@ async function generateSalesReport(models: any, userId: string, startDate: Date,
         rentalRevenue: sourceBreakdown.rental.revenue,
       },
       sourceBreakdown,
-      details: allSales,
+      details: sales,
       charts: {
         salesByDay: Object.values(salesByDay),
       },
@@ -147,7 +154,7 @@ async function generateSalesReport(models: any, userId: string, startDate: Date,
   }
 }
 
-async function generateInventoryReport(models: any, userId: string, startDate?: Date, endDate?: Date, showCost = true) {
+async function generateInventoryReport(models: any, userId: string, startDate?: Date, endDate?: Date, showCost = true, branchId?: string | null) {
   // If date provided, use historical calculation
   if (endDate) {
     return await generateHistoricalInventoryReport(models, userId, endDate, showCost)
@@ -157,7 +164,7 @@ async function generateInventoryReport(models: any, userId: string, startDate?: 
   // Join ProductInventory (summed per product across all branches) to the
   // product catalog so we have both stock figures and catalog fields.
   const rows = await models.ProductInventory.aggregate([
-    { $match: { userId } },
+    { $match: { userId, ...(branchId ? { branchId } : {}) } },
     { $group: { _id: '$productId', stock: { $sum: '$stock' } } },
     { $lookup: { from: 'products', localField: '_id', foreignField: '_id', as: 'prod' } },
     { $unwind: { path: '$prod', preserveNullAndEmptyArrays: false } },
@@ -265,7 +272,7 @@ async function generateHistoricalInventoryReport(models: any, userId: string, as
   }
 }
 
-async function generateProfitReport(models: any, userId: string, startDate: Date, endDate: Date) {
+async function generateProfitReport(models: any, userId: string, startDate: Date, endDate: Date, branchId?: string | null) {
   const adjustedStartDate = new Date(startDate)
   adjustedStartDate.setHours(0, 0, 0, 0)
   
@@ -275,7 +282,12 @@ async function generateProfitReport(models: any, userId: string, startDate: Date
   const sales = await models.Sale.find({
     userId,
     createdAt: { $gte: adjustedStartDate, $lte: adjustedEndDate },
-  }).lean() as any[]
+    status: { $ne: 'held' },
+    voidedAt: null,
+    ...(branchId ? { branchId } : {}),
+  })
+    .select('_id orderNumber createdAt source total discount costOfGoodsSold payments paymentMethod status debt customerName')
+    .lean() as any[]
 
   // COGS comes from sale.costOfGoodsSold — recorded at sale time from the
   // product's buying price. Single source of truth; no secondary lookups needed.
@@ -314,13 +326,14 @@ async function generateProfitReport(models: any, userId: string, startDate: Date
 }
 
 
-async function generateKitchenReport(models: any, userId: string, startDate: Date, endDate: Date) {
+async function generateKitchenReport(models: any, userId: string, startDate: Date, endDate: Date, branchId?: string | null) {
   const start = new Date(startDate); start.setHours(0, 0, 0, 0)
   const end   = new Date(endDate);   end.setHours(23, 59, 59, 999)
 
   const orders = await models.KitchenOrder.find({
     userId,
     createdAt: { $gte: start, $lte: end },
+    ...(branchId ? { branchId } : {}),
   }).lean() as any[]
 
   const total     = orders.length
@@ -369,7 +382,7 @@ async function generateKitchenReport(models: any, userId: string, startDate: Dat
   }
 }
 
-async function generateBarReport(models: any, userId: string, startDate: Date, endDate: Date) {
+async function generateBarReport(models: any, userId: string, startDate: Date, endDate: Date, branchId?: string | null) {
   const start = new Date(startDate); start.setHours(0, 0, 0, 0)
   const end   = new Date(endDate);   end.setHours(23, 59, 59, 999)
 
@@ -377,6 +390,9 @@ async function generateBarReport(models: any, userId: string, startDate: Date, e
     userId,
     source: 'bar',
     createdAt: { $gte: start, $lte: end },
+    status: { $ne: 'held' },
+    voidedAt: null,
+    ...(branchId ? { branchId } : {}),
   }).lean() as any[]
 
   const totalOrders  = sales.length
@@ -424,13 +440,14 @@ async function generateBarReport(models: any, userId: string, startDate: Date, e
   }
 }
 
-async function generateRentalReport(models: any, userId: string, startDate: Date, endDate: Date) {
+async function generateRentalReport(models: any, userId: string, startDate: Date, endDate: Date, branchId?: string | null) {
   const start = new Date(startDate); start.setHours(0, 0, 0, 0)
   const end   = new Date(endDate);   end.setHours(23, 59, 59, 999)
 
   const bookings = await models.RentalBooking.find({
     userId,
     createdAt: { $gte: start, $lte: end },
+    ...(branchId ? { branchId } : {}),
   }).lean() as any[]
 
   const total     = bookings.length

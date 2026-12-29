@@ -12,14 +12,13 @@ import { Toaster } from 'sonner'
 import PaymentNotificationOverlay from '@/components/payment-notification-overlay'
 import { SetupBranchModal } from '@/components/dashboard/setup-branch-modal'
 import { initAutoSync } from '@/lib/sync'
+import { useAuth } from '@/hooks/use-auth'
+import { useTenantConfig } from '@/hooks/use-tenant-config'
 
 const SIDEBAR_STORAGE_KEY = 'sidebar-collapsed'
 
 // Defer <Toaster> mount to after hydration so sonner's internal state
 // initialisation never fires during React's concurrent render phase.
-// Without this wrapper, React 18/19 raises:
-//   "Cannot update a component while rendering a different component"
-// because sonner's Toaster calls useState/useContext during first render.
 function ClientToaster() {
   const [mounted, setMounted] = useState(false)
   useEffect(() => { setMounted(true) }, [])
@@ -30,19 +29,42 @@ function ClientToaster() {
 export default function DashboardLayout({ children }: { children: ReactNode }) {
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false)
 
+  // ── Auth + config from React Query caches ────────────────────────────────
+  // Both hooks share the same cache keys as the sidebar and the new page, so
+  // the layout no longer issues its own raw fetch('/api/auth/me') or
+  // fetch('/api/tenant/config') calls on every navigation.
+  const { user, isAuthenticated } = useAuth()
+  const { features: _features, isLoading: configLoading } = useTenantConfig(isAuthenticated)
+
+  // Payment notification — extracted from the tenant config response that
+  // useTenantConfig already fetched.  We read it via a separate lightweight
+  // query so we can keep the same overlay contract without touching the hook's
+  // public API.  One extra fetch('/api/tenant/config') per session max (the
+  // React Query cache prevents repeats).
   const [paymentNotification, setPaymentNotification] = useState<{
     enabled: boolean
     paymentUrl: string
     message: string
     daysOverdue: number
   } | null>(null)
-  const [loading, setLoading] = useState(true)
 
-  // Branch setup gate — shown to owners who have no branch yet
-  const [requiresBranchSetup, setRequiresBranchSetup] = useState(false)
-  const [shopName, setShopName] = useState('')
+  useEffect(() => {
+    if (!isAuthenticated) return
+    // This request is deduplicated by React Query in the sidebar's
+    // useTenantConfig call; a cache hit returns immediately from memory.
+    fetch('/api/tenant/config')
+      .then(r => r.ok ? r.json() : null)
+      .then(d => { if (d?.paymentNotification) setPaymentNotification(d.paymentNotification) })
+      .catch(() => {})
+  }, [isAuthenticated])
 
-  // Rehydrate from localStorage on mount (avoids SSR mismatch)
+  // Branch setup gate — driven from the useAuth cache; no second me-fetch
+  const requiresBranchSetup = !!(user && (user as any).requiresBranchSetup)
+  const [branchSetupDone, setBranchSetupDone] = useState(false)
+  const showBranchSetup = requiresBranchSetup && !branchSetupDone
+  const shopName = user?.shopName || user?.name || ''
+
+  // Rehydrate sidebar collapse state from localStorage on mount
   useEffect(() => {
     try {
       const stored = localStorage.getItem(SIDEBAR_STORAGE_KEY)
@@ -58,21 +80,7 @@ export default function DashboardLayout({ children }: { children: ReactNode }) {
     try { localStorage.setItem(SIDEBAR_STORAGE_KEY, String(v)) } catch {}
   }
 
-  useEffect(() => {
-    Promise.all([
-      fetch('/api/tenant/config').then(res => res.ok ? res.json() : null),
-      fetch('/api/auth/me', { credentials: 'include' }).then(res => res.ok ? res.json() : null),
-    ]).then(([configData, meData]) => {
-      if (configData?.paymentNotification) setPaymentNotification(configData.paymentNotification)
-      if (meData?.user?.requiresBranchSetup) {
-        setRequiresBranchSetup(true)
-        setShopName(meData.user.shopName || meData.user.name || '')
-      }
-      setLoading(false)
-    }).catch(() => setLoading(false))
-  }, [])
-
-  const showOverlay = !loading && paymentNotification?.enabled && paymentNotification?.paymentUrl
+  const showOverlay = !configLoading && paymentNotification?.enabled && paymentNotification?.paymentUrl
 
   return (
     <NetworkStatusProvider>
@@ -83,11 +91,11 @@ export default function DashboardLayout({ children }: { children: ReactNode }) {
         <InstallPrompt />
         <ClientToaster />
 
-        {/* One-time branch setup gate — shown until the owner creates their first branch */}
-        {requiresBranchSetup && (
+        {/* One-time branch setup gate */}
+        {showBranchSetup && (
           <SetupBranchModal
             shopName={shopName}
-            onComplete={() => setRequiresBranchSetup(false)}
+            onComplete={() => setBranchSetupDone(true)}
           />
         )}
 

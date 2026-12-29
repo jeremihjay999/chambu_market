@@ -16,6 +16,7 @@ import type { LucideIcon } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { resolveMediaUrl } from '@/lib/media-url'
 import { MODULES, type ModuleFeature } from '@/lib/modules'
+import { canSeeFeature as sharedCanSeeFeature, type NavContext } from '@/lib/visible-nav'
 import { BranchSelector } from '@/components/branch-selector'
 import { useAuth } from '@/hooks/use-auth'
 import { useTenantConfig } from '@/hooks/use-tenant-config'
@@ -138,15 +139,18 @@ export function Sidebar({ collapsed, onCollapsedChange }: SidebarProps) {
   useEffect(() => { setMounted(true) }, [])
 
   // ── Visibility helpers ────────────────────────────────────────────────────
+  // Build a NavContext from the current auth state so both the sidebar and the
+  // launcher /dashboard page use the same predicate from lib/visible-nav.ts.
+  const navCtx: NavContext = {
+    userType,
+    features,
+    permissions,
+    isCashierMode,
+    allowedRoutes,
+  }
 
   function canSeeFeature(f: ModuleFeature): boolean {
-    if (userType === null) return false
-    if (userType === 'user') return true
-    if (isCashierMode) {
-      return allowedRoutes.some(r => f.href === r || f.href.startsWith(r + '/'))
-    }
-    if (f.adminOnly) return false
-    return permissions[f.key] === true
+    return sharedCanSeeFeature(f, navCtx)
   }
 
   function canSeeStatic(item: StaticItem): boolean {

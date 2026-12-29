@@ -90,8 +90,14 @@ export async function GET(request: NextRequest) {
       branchId: branchContext,
       createdAt: { $gte: periodStart, $lte: periodEnd },
       status: { $ne: 'held' },
+      voidedAt: null,
       ...(staffScopeId ? { staffId: new Types.ObjectId(staffScopeId) } : {}),
-    }).lean()
+    })
+      .select(
+        'orderNumber staffId customerName total discount debt amountPaid paymentStatus payments paymentMethod costOfGoodsSold source '
+      + 'items.productName items.quantity items.price createdAt'
+      )
+      .lean()
 
     // ── 1b. COGS ─────────────────────────────────────────────────────────────
     // Single source of truth: sale.costOfGoodsSold, written at sale time.
@@ -113,8 +119,12 @@ export async function GET(request: NextRequest) {
     const allPaymentMethods = new Set<string>()
     const staffIds = new Set<string>()
     const depositsUsedTotal: number[] = []
+    // Per-method transaction counts (one per sale that used the method) —
+    // parity with the dashboard's Payment Methods card, which shows counts.
+    const countsByMethod = new Map<string, number>()
 
     for (const sale of sales) {
+      const saleMethodNames = new Set<string>()
       const saleStaffId = sale.staffId ? sale.staffId.toString() : 'owner'
       staffIds.add(saleStaffId)
       if (!paymentsByEmployee.has(saleStaffId)) {
@@ -132,6 +142,7 @@ export async function GET(request: NextRequest) {
           const methodName = resolveMethodName(payment)
           const capped = cappedPaymentAmount(payment, sale.payments, sale.total)
           allPaymentMethods.add(methodName)
+          saleMethodNames.add(methodName)
           empMap.set(methodName, (empMap.get(methodName) || 0) + capped)
         }
       } else if (sale.paymentMethod) {
@@ -142,6 +153,12 @@ export async function GET(request: NextRequest) {
         else methodName = sale.paymentMethod
         allPaymentMethods.add(methodName)
         empMap.set(methodName, (empMap.get(methodName) || 0) + (sale.total || 0))
+        saleMethodNames.add(methodName)
+      }
+
+      // Count each method once per sale (matches the dashboard card semantics)
+      for (const methodName of saleMethodNames) {
+        countsByMethod.set(methodName, (countsByMethod.get(methodName) || 0) + 1)
       }
     }
 
@@ -338,13 +355,20 @@ export async function GET(request: NextRequest) {
       stockOutByMethod.set(method, (stockOutByMethod.get(method) || 0) + (r.totalCost || 0))
     }
 
-    // Outstanding payables snapshot (current state, not period-scoped)
-    const allUnpaid = await (models as any).StockReceipt.find({
+    // Outstanding payables and advances — single query, split in JS (mirrors the
+    // end-of-day route's snapshot). Also feeds the supplier-position summary so
+    // the period report fully replaces the dashboard's Stock Financial Position.
+    const outstandingReceipts = await (models as any).StockReceipt.find({
       userId: ownerId,
       ...(branchContext ? { branchId: branchContext } : {}),
-      paymentStatus: 'unpaid',
-    }).select('totalCost').lean()
-    const totalOutstandingPayables = allUnpaid.reduce((s: number, r: any) => s + r.totalCost, 0)
+      paymentStatus: { $in: ['unpaid', 'prepaid'] },
+    }).select('totalCost paymentStatus').lean()
+    const totalOutstandingPayables = outstandingReceipts
+      .filter((r: any) => r.paymentStatus === 'unpaid')
+      .reduce((s: number, r: any) => s + r.totalCost, 0)
+    const totalOutstandingAdvances = outstandingReceipts
+      .filter((r: any) => r.paymentStatus === 'prepaid')
+      .reduce((s: number, r: any) => s + r.totalCost, 0)
 
     // ── 9. Net by method ──────────────────────────────────────────────────────
     const allOutflowMethods = new Set([
@@ -369,6 +393,81 @@ export async function GET(request: NextRequest) {
       if (!salesByDay[d]) salesByDay[d] = { date: d, count: 0, revenue: 0 }
       salesByDay[d].count += 1
       salesByDay[d].revenue += sale.total || 0
+    }
+
+    // ── 10b. Revenue by source and top products ──────────────────────────────
+    // Server-side parity with the dashboard's per-source revenue cards and
+    // Top Products widget. Computed from the same projected sales cursor —
+    // no extra queries.
+    const sourceBreakdown: Record<string, { count: number; revenue: number }> = {
+      pos:    { count: 0, revenue: 0 },
+      bar:    { count: 0, revenue: 0 },
+      kds:    { count: 0, revenue: 0 },
+      rental: { count: 0, revenue: 0 },
+    }
+    const productSales: Record<string, { name: string; quantity: number; revenue: number }> = {}
+    for (const sale of sales) {
+      const src = sale.source || 'pos'
+      if (sourceBreakdown[src]) {
+        sourceBreakdown[src].count += 1
+        sourceBreakdown[src].revenue += sale.total || 0
+      }
+      for (const item of (sale.items || [])) {
+        const name = item.productName || 'Unknown'
+        if (!productSales[name]) productSales[name] = { name, quantity: 0, revenue: 0 }
+        productSales[name].quantity += item.quantity || 0
+        productSales[name].revenue += (item.price || 0) * (item.quantity || 0)
+      }
+    }
+    const topProducts = Object.values(productSales)
+      .sort((a, b) => b.revenue - a.revenue)
+      .slice(0, 10)
+
+    // ── 10c. Inventory snapshot (full-report viewers only) ───────────────────
+    // Branch-scoped ProductInventory aggregation joined to the catalog — the
+    // same pipeline the dashboard stats route used, so stock value / low stock
+    // numbers are identical. Cost fields are stripped for callers without the
+    // pos.buying-price permission.
+    let inventory: any = null
+    if (!staffScopeId) {
+      const invRows = await models.ProductInventory.aggregate([
+        { $match: {
+          userId: new Types.ObjectId(ownerId),
+          ...(branchContext ? { branchId: new Types.ObjectId(branchContext) } : {}),
+        } },
+        { $group: { _id: '$productId', stock: { $sum: '$stock' } } },
+        { $lookup: { from: 'products', localField: '_id', foreignField: '_id', as: 'prod' } },
+        { $unwind: { path: '$prod', preserveNullAndEmptyArrays: false } },
+        { $match: { 'prod.mergedInto': null } },
+        { $project: {
+          _id: 1, stock: 1,
+          sellingPrice: '$prod.sellingPrice',
+          buyingPrice:  '$prod.buyingPrice',
+          lowStockThreshold: '$prod.lowStockThreshold',
+        } },
+      ]) as any[]
+
+      let totalStock = 0, stockValue = 0, stockValueAtCost = 0
+      let lowStockCount = 0, outOfStockCount = 0
+      for (const row of invRows) {
+        const stock = row.stock || 0
+        totalStock       += stock
+        stockValue       += stock * (row.sellingPrice || 0)
+        stockValueAtCost += stock * (row.buyingPrice || 0)
+        if (stock < (row.lowStockThreshold || 10)) lowStockCount++
+        if (stock === 0) outOfStockCount++
+      }
+      inventory = {
+        total: invRows.length,
+        totalStock,
+        stockValue,
+        lowStockItems: lowStockCount,
+        outOfStockItems: outOfStockCount,
+      }
+      if (showCost) {
+        inventory.stockValueAtCost = stockValueAtCost
+        inventory.estimatedProfit  = stockValue - stockValueAtCost
+      }
     }
 
     // Outstanding deposits liability
@@ -410,6 +509,9 @@ export async function GET(request: NextRequest) {
         totalDepositsReceived,
         netCash,
         totalOutstandingPayables,
+        totalOutstandingAdvances,
+        netSupplierPosition: totalOutstandingPayables - totalOutstandingAdvances,
+        totalDiscount: sales.reduce((s: number, sale: any) => s + (sale.discount || 0), 0),
         totalOutstandingDeposits,
         // Profitability (null when caller lacks pos.buying-price permission)
         showCost,
@@ -423,6 +525,7 @@ export async function GET(request: NextRequest) {
         methods: paymentMethodsArray,
         employeeBreakdown,
         totalsByMethod: Object.fromEntries(totalsByMethod),
+        countsByMethod: Object.fromEntries(countsByMethod),
         grandTotal,
         expensesByMethod: Object.fromEntries(expensesByMethod),
         stockOutByMethod: Object.fromEntries(stockOutByMethod),
@@ -433,6 +536,9 @@ export async function GET(request: NextRequest) {
       expensesFormatted,
       expensesByCategory,
       salesByDay: Object.values(salesByDay).sort((a, b) => a.date.localeCompare(b.date)),
+      sourceBreakdown,
+      topProducts,
+      inventory,
     }
 
     return NextResponse.json({ report })

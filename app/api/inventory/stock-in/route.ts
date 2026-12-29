@@ -40,15 +40,28 @@ function generateReceiptNumber(lastNumber: string | null): string {
 }
 
 export async function POST(request: NextRequest) {
-  try {
-    const payload = await getAuthPayload()
-    if (!payload) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+  const payload = await getAuthPayload()
+  if (!payload) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
 
+  // Read the body once here — the stream can only be consumed once.
+  // The inner handler receives the parsed object so a heal-and-retry
+  // path never needs to call request.json() a second time.
+  let body: any
+  try {
+    body = await request.json()
+  } catch {
+    return NextResponse.json({ error: 'Invalid request body' }, { status: 400 })
+  }
+
+  return handleStockIn(request, payload, body)
+}
+
+async function handleStockIn(request: NextRequest, payload: any, body: any): Promise<NextResponse> {
+  try {
     const { models } = await getTenantDB(request)
     const ownerId = payload.type === 'staff' && payload.adminId ? payload.adminId : payload.userId
     const staffId = payload.type === 'staff' ? payload.userId : null
 
-    const body = await request.json()
     const {
       branchId,
       supplierId,
@@ -343,6 +356,52 @@ export async function POST(request: NextRequest) {
     }, { status: 201 })
 
   } catch (error) {
+    // ── Idempotency index collision on null ───────────────────────────────────
+    // Legacy documents in the collection have idempotencyKey: null stored
+    // explicitly (from an old schema default). The sparse unique index treats
+    // stored null as a real key value, so a second receipt from the same user
+    // hits a duplicate key error even though no idempotency key was supplied.
+    // We detect this specific case and self-heal: drop + recreate the index as
+    // a true partial index that skips nulls, then retry the insert once.
+    if (
+      (error as any)?.code === 11000 &&
+      (error as any)?.keyPattern?.idempotencyKey !== undefined
+    ) {
+      try {
+        const { models: healModels } = await getTenantDB(request)
+        const collection = (healModels as any).StockReceipt.collection
+
+        // 1. Remove stored null values from existing documents so the
+        //    recreated index finds no duplicates to object to.
+        await collection.updateMany(
+          { idempotencyKey: null },
+          { $unset: { idempotencyKey: '' } }
+        )
+
+        // 2. Drop the broken index.
+        await collection.dropIndex('userId_1_idempotencyKey_1').catch(() => {})
+
+        // 3. Recreate it as a partial index that only covers documents where
+        //    idempotencyKey actually exists and is not null — identical
+        //    semantics to what "sparse" was supposed to provide.
+        await collection.createIndex(
+          { userId: 1, idempotencyKey: 1 },
+          {
+            unique: true,
+            partialFilterExpression: { idempotencyKey: { $type: 'string' } },
+            name: 'userId_1_idempotencyKey_1',
+          }
+        )
+
+        console.info('[inventory/stock-in] Healed idempotency index — retrying insert')
+      } catch (healError) {
+        console.error('[inventory/stock-in] Index heal failed:', healError)
+      }
+
+      // Retry with the already-parsed body — does not re-read the stream.
+      return handleStockIn(request, payload, body)
+    }
+
     console.error('[inventory/stock-in] POST error:', error)
     return NextResponse.json(
       { error: error instanceof Error ? error.message : 'Failed to process stock in' },

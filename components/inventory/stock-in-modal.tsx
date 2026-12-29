@@ -27,7 +27,7 @@ import {
   PopoverTrigger,
 } from '@/components/ui/popover'
 import { Badge } from '@/components/ui/badge'
-import { Plus, Trash2, Package, Check, ChevronsUpDown, Layers, ChevronDown, ChevronUp, AlertCircle, ArrowDownToLine, ExternalLink } from 'lucide-react'
+import { Plus, Trash2, Package, Check, ChevronsUpDown, Layers, ChevronDown, ChevronUp, AlertCircle, ArrowDownToLine, ExternalLink, PackagePlus, Loader2, RefreshCw, ChevronRight, StickyNote } from 'lucide-react'
 import { toast } from 'sonner'
 import { cn } from '@/lib/utils'
 import { useUnsavedGuard } from '@/hooks/use-unsaved-guard'
@@ -51,6 +51,9 @@ interface ProductMeta {
   lotContainerName?: string
   lotSize?: number
   lotPrice?: number
+  // Extended for auto-fill and stock preview
+  buyingPrice?: number
+  stock?: number
 }
 
 interface LotEntry {
@@ -68,6 +71,8 @@ interface StockInItem {
   lots: LotEntry[]
   // container mode — when product has lotContainerName + lotSize configured
   containerCount: number  // how many containers the user says they're receiving
+  // UI: briefly highlight this row when quantity was bumped due to duplicate pick
+  highlighted?: boolean
 }
 
 interface Branch {
@@ -87,6 +92,26 @@ interface StockInModalProps {
   inline?: boolean
 }
 
+// ── Helpers ───────────────────────────────────────────────────────────────────
+
+/** Generate a fresh SI-YYYYMMDD-XXXX reference number. */
+function generateAutoRef(): string {
+  const now = new Date()
+  const y = now.getFullYear()
+  const m = String(now.getMonth() + 1).padStart(2, '0')
+  const d = String(now.getDate()).padStart(2, '0')
+  const rand = Math.random().toString(36).substring(2, 6).toUpperCase()
+  return `SI-${y}${m}${d}-${rand}`
+}
+
+/** Format a number as KSh with thousands separators. */
+function fmtKsh(n: number): string {
+  if (n === 0) return 'KSh 0'
+  return `KSh ${n.toLocaleString('en-KE', { minimumFractionDigits: 0, maximumFractionDigits: 2 })}`
+}
+
+const LAST_SUPPLIER_KEY = 'stock-in-last-supplier'
+
 export function StockInModal({ open, onOpenChange, onSuccess, initialProducts, inline }: StockInModalProps) {
   const [suppliers, setSuppliers]           = useState<Supplier[]>([])
   const [products, setProducts]             = useState<ProductMeta[]>([])
@@ -105,6 +130,7 @@ export function StockInModal({ open, onOpenChange, onSuccess, initialProducts, i
   const [varPayRef,      setVarPayRef]        = useState('')
   const [reference, setReference]           = useState('')
   const [notes, setNotes]                   = useState('')
+  const [notesOpen, setNotesOpen]           = useState(false)
   const [paymentStatus, setPaymentStatus]   = useState<'paid' | 'unpaid'>('paid')
   const [paymentMethod, setPaymentMethod]   = useState('cash')
   const [selectedBankId, setSelectedBankId]   = useState('')
@@ -113,11 +139,13 @@ export function StockInModal({ open, onOpenChange, onSuccess, initialProducts, i
   const [bankProviders, setBankProviders]   = useState<Array<{ _id: string; name: string }>>([])
   const [customMethods, setCustomMethods]   = useState<Array<{ _id: string; name: string }>>([])
   const [items, setItems]                   = useState<StockInItem[]>([
-    { productId: '', productName: '', quantity: 0, unitCost: 0, lotsExpanded: false, lots: [], containerCount: 0 },
+    { productId: '', productName: '', quantity: 1, unitCost: 0, lotsExpanded: false, lots: [], containerCount: 0 },
   ])
   const [productOpenStates, setProductOpenStates] = useState<Record<number, boolean>>({})
   const [submitting, setSubmitting]         = useState(false)
   const [loadingData, setLoadingData]       = useState(true)
+  // Row highlight (flashes briefly when duplicate product is detected)
+  const [highlightedRow, setHighlightedRow] = useState<number | null>(null)
 
   // Branch selection — explicit, never inferred from cookie
   const [branches, setBranches]             = useState<Branch[]>([])
@@ -166,15 +194,17 @@ export function StockInModal({ open, onOpenChange, onSuccess, initialProducts, i
       setVarPayMethod('cash')
       setVarBankId('')
       setVarPayRef('')
-      setReference('')
+      setReference(generateAutoRef())
       setNotes('')
+      setNotesOpen(false)
       setPaymentStatus('paid')
       setPaymentMethod('cash')
       setSelectedBankId('')
       setSelectedCustomMethodId('')
       setPaymentReference('')
-      setItems([{ productId: '', productName: '', quantity: 0, unitCost: 0, lotsExpanded: false, lots: [], containerCount: 0 }])
+      setItems([{ productId: '', productName: '', quantity: 1, unitCost: 0, lotsExpanded: false, lots: [], containerCount: 0 }])
       setProductOpenStates({})
+      setHighlightedRow(null)
       setSelectedBranchId('')
     }
   }, [open])
@@ -193,7 +223,16 @@ export function StockInModal({ open, onOpenChange, onSuccess, initialProducts, i
       ])
       if (suppliersRes.ok) {
         const d = await suppliersRes.json()
-        setSuppliers(d.suppliers || [])
+        const loadedSuppliers: Supplier[] = d.suppliers || []
+        setSuppliers(loadedSuppliers)
+        // Restore last-used supplier (if still in list)
+        try {
+          const lastId = localStorage.getItem(LAST_SUPPLIER_KEY)
+          if (lastId && loadedSuppliers.find(s => s._id === lastId)) {
+            setSupplierId(lastId)
+            fetchAdvancesForSupplier(lastId)
+          }
+        } catch {}
       }
       if (productsRes && productsRes.ok) {
         const d = await productsRes.json()
@@ -329,7 +368,7 @@ export function StockInModal({ open, onOpenChange, onSuccess, initialProducts, i
   function addItem() {
     setItems(prev => [
       ...prev,
-      { productId: '', productName: '', quantity: 0, unitCost: 0, lotsExpanded: false, lots: [], containerCount: 0 },
+      { productId: '', productName: '', quantity: 1, unitCost: 0, lotsExpanded: false, lots: [], containerCount: 0 },
     ])
   }
 
@@ -339,26 +378,47 @@ export function StockInModal({ open, onOpenChange, onSuccess, initialProducts, i
   }
 
   function updateItem(index: number, field: keyof StockInItem, value: any) {
-    setItems(prev => prev.map((item, i) => {
-      if (i !== index) return item
-      if (field === 'productId') {
-        const product = products.find(p => p._id === value)
-        if (!product) return item
+    if (field === 'productId') {
+      const product = products.find(p => p._id === value)
+      if (!product) return
+
+      // Duplicate detection: if this product is already in another row,
+      // bump that row's quantity and highlight it instead of creating a dupe.
+      const existingIdx = items.findIndex((it, ei) => ei !== index && it.productId === value)
+      if (existingIdx !== -1) {
+        const isEmptyRow = items[index].productId === ''
+        setItems(prev => {
+          const bumped = prev.map((it, bi) =>
+            bi === existingIdx ? { ...it, quantity: it.quantity + 1 } : it
+          )
+          return isEmptyRow ? bumped.filter((_, ci) => ci !== index) : bumped
+        })
+        const targetIdx = existingIdx > index && isEmptyRow ? existingIdx - 1 : existingIdx
+        setHighlightedRow(targetIdx)
+        setTimeout(() => setHighlightedRow(null), 1200)
+        setProductOpenStates(ps => ({ ...ps, [index]: false }))
+        return
+      }
+
+      setItems(prev => prev.map((item, i) => {
+        if (i !== index) return item
         return {
           ...item,
-          productId:   value,
-          productName: formatProductName(product),
-          // reset lots whenever product changes
+          productId:    value,
+          productName:  formatProductName(product),
+          unitCost:     product.buyingPrice && product.buyingPrice > 0 ? product.buyingPrice : item.unitCost,
+          quantity:     item.quantity > 0 ? item.quantity : 1,
           lots:         [],
           containerCount: 0,
-          // Auto-expand the lot section for lot-tracked products so it
-          // can't be missed — staff don't have to know to click a toggle
           lotsExpanded: product.trackLots === true,
         }
-      }
+      }))
+      return
+    }
+
+    setItems(prev => prev.map((item, i) => {
+      if (i !== index) return item
       if (field === 'quantity') {
-        // When quantity changes and lots are already defined, sync the first
-        // lot's quantity to the new total if there's only one lot
         const updated = { ...item, quantity: value }
         if (updated.lots.length === 1) {
           updated.lots = [{ ...updated.lots[0], quantity: value }]
@@ -373,6 +433,7 @@ export function StockInModal({ open, onOpenChange, onSuccess, initialProducts, i
     setSuppliers(prev => [...prev, newSupplier])
     setSupplierId(newSupplier._id)
     fetchAdvancesForSupplier(newSupplier._id)
+    try { localStorage.setItem(LAST_SUPPLIER_KEY, newSupplier._id) } catch {}
   }
 
   async function fetchAdvancesForSupplier(id: string) {
@@ -533,8 +594,11 @@ export function StockInModal({ open, onOpenChange, onSuccess, initialProducts, i
             : ''
           const receiptMsg = data.receiptNumber ? ` · ${data.receiptNumber}` : ''
           const payMsg = data.paymentStatus === 'unpaid' ? ' · on credit' : ''
-          toast.success(`Stock received: ${data.itemCount} item${data.itemCount !== 1 ? 's' : ''} from ${data.supplier}${batchMsg}${receiptMsg}${payMsg}`)
+          const totalStr = fmtKsh(data.totalCost || calculateTotal())
+          toast.success(`Received ${data.itemCount} item${data.itemCount !== 1 ? 's' : ''} — ${totalStr} from ${data.supplier}${batchMsg}${receiptMsg}${payMsg}`)
         }
+        // Persist last-used supplier for next session
+        try { if (supplierId) localStorage.setItem(LAST_SUPPLIER_KEY, supplierId) } catch {}
         emitInventoryEvent({ type: 'products-changed', hint: 'stock', source: 'main' })
         onOpenChange(false)
         onSuccess()
@@ -549,6 +613,27 @@ export function StockInModal({ open, onOpenChange, onSuccess, initialProducts, i
       setSubmitting(false)
     }
   }
+
+  // ── Validation hint ─────────────────────────────────────────────────────────
+  const validItems = items.filter(i => i.productId && i.quantity > 0 && i.unitCost > 0)
+  const canSubmit  = !submitting && supplierId !== '' && selectedBranchId !== '' && validItems.length > 0
+  const validationHint =
+    !supplierId        ? 'Select a supplier to continue' :
+    !selectedBranchId  ? 'Select a branch to continue' :
+    validItems.length === 0 ? 'Add at least one product with quantity and unit cost' :
+    null
+
+  // ── Reference placeholder helper ─────────────────────────────────────────
+  function paymentReferencePlaceholder(): string {
+    if (paymentMethod === 'mobile_money') return 'e.g. QJH7X2P3A (M-Pesa code)'
+    if (paymentMethod === 'bank')         return 'Receipt / cheque no.'
+    if (paymentMethod === 'card')         return 'Card receipt no. (optional)'
+    return 'Reference (optional)'
+  }
+
+  // ── Total ─────────────────────────────────────────────────────────────────
+  const grandTotal   = calculateTotal()
+  const totalUnits   = validItems.reduce((s, i) => s + i.quantity, 0)
 
   // ── Render ──────────────────────────────────────────────────────────────────
 
@@ -584,72 +669,122 @@ export function StockInModal({ open, onOpenChange, onSuccess, initialProducts, i
 
   const content = (
     <>
-        {loadingData ? (
-          <div className="text-center py-8">Loading...</div>
-        ) : (
-          <div className="space-y-6">
+      {loadingData ? (
+        <div className="flex flex-col items-center justify-center py-20 gap-3 text-muted-foreground">
+          <Loader2 size={28} className="animate-spin text-emerald-500" />
+          <span className="text-sm">Loading…</span>
+        </div>
+      ) : (
 
-            {/* Branch */}
-            <div>
-              <Label>Branch *</Label>
-              {branches.length <= 1 ? (
-                <div className="mt-1 flex items-center h-10 px-3 border rounded-md bg-muted text-sm font-medium text-muted-foreground">
-                  {branches[0]?.name || 'No branch available'}
+        // ── 2-column layout ───────────────────────────────────────────────────
+        <div className="flex flex-col lg:flex-row gap-0 lg:gap-6 min-h-0">
+
+          {/* ── LEFT: Main content (Branch + Products) ──────────────────────── */}
+          <div className="flex-1 min-w-0 space-y-5 pb-24 lg:pb-6">
+
+            {/* ── Receipt Details header row ─────────────────────────────────── */}
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+
+              {/* Branch */}
+              <div>
+                <Label className="text-xs font-medium text-muted-foreground uppercase tracking-wide">Branch</Label>
+                {branches.length <= 1 ? (
+                  <div className="mt-1 flex items-center h-9 px-3 border rounded-md bg-muted text-sm font-medium text-foreground">
+                    {branches[0]?.name || 'No branch'}
+                  </div>
+                ) : (
+                  <select
+                    value={selectedBranchId}
+                    onChange={e => setSelectedBranchId(e.target.value)}
+                    className="mt-1 w-full h-9 px-3 border rounded-md text-sm bg-background"
+                  >
+                    <option value="">Select branch…</option>
+                    {branches.map(b => (
+                      <option key={b._id} value={b._id}>{b.name}</option>
+                    ))}
+                  </select>
+                )}
+              </div>
+
+              {/* Supplier */}
+              <div>
+                <Label className="text-xs font-medium text-muted-foreground uppercase tracking-wide">Supplier *</Label>
+                <div className="flex gap-1.5 mt-1">
+                  <Popover open={supplierOpen} onOpenChange={setSupplierOpen}>
+                    <PopoverTrigger asChild>
+                      <Button variant="outline" role="combobox" aria-expanded={supplierOpen}
+                        className="flex-1 justify-between h-9 text-sm" type="button">
+                        <span className="truncate">
+                          {supplierId
+                            ? suppliers.find(s => s._id === supplierId)?.name || 'Select…'
+                            : 'Select supplier…'}
+                        </span>
+                        <ChevronsUpDown className="ml-1.5 h-3.5 w-3.5 shrink-0 opacity-50" />
+                      </Button>
+                    </PopoverTrigger>
+                    <PopoverContent className="w-[320px] p-0" align="start">
+                      <Command>
+                        <CommandInput placeholder="Search suppliers…" />
+                        <CommandList>
+                          <CommandEmpty>No supplier found.</CommandEmpty>
+                          <CommandGroup>
+                            {suppliers.map(s => (
+                              <CommandItem key={s._id} value={s.name}
+                                onSelect={() => {
+                                  setSupplierId(s._id)
+                                  setSupplierOpen(false)
+                                  fetchAdvancesForSupplier(s._id)
+                                  setLinkedAdvanceId('')
+                                  try { localStorage.setItem(LAST_SUPPLIER_KEY, s._id) } catch {}
+                                }}>
+                                <Check className={cn('mr-2 h-4 w-4', supplierId === s._id ? 'opacity-100' : 'opacity-0')} />
+                                {s.name}
+                              </CommandItem>
+                            ))}
+                          </CommandGroup>
+                        </CommandList>
+                      </Command>
+                    </PopoverContent>
+                  </Popover>
+                  <Button
+                    type="button"
+                    size="sm"
+                    title="Add new supplier"
+                    onClick={() => setQuickAddSupplierOpen(true)}
+                    className="h-9 px-2.5 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 shrink-0"
+                    variant="ghost"
+                  >
+                    <Plus size={15} />
+                  </Button>
                 </div>
-              ) : (
-                <select
-                  value={selectedBranchId}
-                  onChange={e => setSelectedBranchId(e.target.value)}
-                  className="mt-1 w-full h-10 px-3 border rounded-md text-sm bg-background"
-                >
-                  <option value="">Select branch…</option>
-                  {branches.map(b => (
-                    <option key={b._id} value={b._id}>{b.name}</option>
-                  ))}
-                </select>
-              )}
-            </div>
+              </div>
 
-            {/* Supplier */}
-            <div>
-              <Label>Supplier *</Label>
-              <div className="flex gap-2 mt-1">
-                <Popover open={supplierOpen} onOpenChange={setSupplierOpen}>
-                  <PopoverTrigger asChild>
-                    <Button variant="outline" role="combobox" aria-expanded={supplierOpen}
-                      className="flex-1 justify-between" type="button">
-                      {supplierId
-                        ? suppliers.find(s => s._id === supplierId)?.name || 'Select supplier...'
-                        : 'Select supplier...'}
-                      <ChevronsUpDown className="ml-2 h-4 w-4 shrink-0 opacity-50" />
-                    </Button>
-                  </PopoverTrigger>
-                  <PopoverContent className="w-[400px] p-0" align="start">
-                    <Command>
-                      <CommandInput placeholder="Search suppliers..." />
-                      <CommandList>
-                        <CommandEmpty>No supplier found.</CommandEmpty>
-                        <CommandGroup>
-                          {suppliers.map(s => (
-                            <CommandItem key={s._id} value={s.name}
-                              onSelect={() => { setSupplierId(s._id); setSupplierOpen(false); fetchAdvancesForSupplier(s._id); setLinkedAdvanceId('') }}>
-                              <Check className={cn('mr-2 h-4 w-4', supplierId === s._id ? 'opacity-100' : 'opacity-0')} />
-                              {s.name}
-                            </CommandItem>
-                          ))}
-                        </CommandGroup>
-                      </CommandList>
-                    </Command>
-                  </PopoverContent>
-                </Popover>
-                <Button type="button" variant="outline" size="icon"
-                  onClick={() => setQuickAddSupplierOpen(true)} title="Add new supplier">
-                  <Plus size={16} />
-                </Button>
+              {/* Reference */}
+              <div>
+                <Label className="text-xs font-medium text-muted-foreground uppercase tracking-wide">Invoice / Ref No.</Label>
+                <div className="flex gap-1.5 mt-1">
+                  <Input
+                    id="reference"
+                    value={reference}
+                    onChange={e => setReference(e.target.value)}
+                    placeholder="SI-20261223-XXXX"
+                    className="h-9 text-sm flex-1 font-mono"
+                  />
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    title="Generate a new reference number"
+                    onClick={() => setReference(generateAutoRef())}
+                    className="h-9 px-2 text-muted-foreground hover:text-foreground shrink-0"
+                  >
+                    <RefreshCw size={13} />
+                  </Button>
+                </div>
               </div>
             </div>
 
-            {/* Advance linking — only shown when supplier has outstanding advances */}
+            {/* ── Advance linking ────────────────────────────────────────────── */}
             {advanceReceipts.length > 0 && (
               <div className="bg-purple-50 border border-purple-200 rounded-lg p-3 space-y-2">
                 <p className="text-xs font-medium text-purple-800 flex items-center gap-1.5">
@@ -669,129 +804,32 @@ export function StockInModal({ open, onOpenChange, onSuccess, initialProducts, i
                   ))}
                 </select>
                 {linkedAdvanceId && (
-                  <p className="text-xs text-purple-600">
-                    Goods received will be linked to this advance and marked as settled.
-                  </p>
+                  <p className="text-xs text-purple-600">Goods received will be linked to this advance and marked as settled.</p>
                 )}
               </div>
             )}
 
-            {/* Reference */}
-            <div>
-              <Label htmlFor="reference">Reference / Invoice No.</Label>
-              <Input id="reference" value={reference}
-                onChange={e => setReference(e.target.value)}
-                placeholder="INV-2024-001" className="mt-1" />
-            </div>
-
-            {/* Payment — hidden when an advance is linked (money already went out) */}
-            {!linkedAdvanceId && (
-            <div className="space-y-3">
-              <div>
-                <Label>Payment</Label>
-                <div className="flex gap-2 mt-1">
-                  <Button
-                    type="button"
-                    variant={paymentStatus === 'paid' ? 'default' : 'outline'}
-                    size="sm"
-                    onClick={() => setPaymentStatus('paid')}
-                  >
-                    Paid
-                  </Button>
-                  <Button
-                    type="button"
-                    variant={paymentStatus === 'unpaid' ? 'default' : 'outline'}
-                    size="sm"
-                    onClick={() => setPaymentStatus('unpaid')}
-                  >
-                    On Credit
-                  </Button>
-                </div>
-              </div>
-              {paymentStatus === 'paid' && (
-                <div className="space-y-3">
-                  <div>
-                    <Label className="text-xs text-muted-foreground">Method</Label>
-                    <select
-                      value={paymentMethod}
-                      onChange={e => {
-                        setPaymentMethod(e.target.value)
-                        setSelectedBankId('')
-                        if (!e.target.value.startsWith('custom:')) setSelectedCustomMethodId('')
-                      }}
-                      className="w-full h-9 px-3 border rounded-md text-sm mt-1 bg-background"
-                    >
-                      <optgroup label="Standard Methods">
-                        <option value="cash">Cash</option>
-                        <option value="mobile_money">M-Pesa / Mobile Money</option>
-                        <option value="card">Card</option>
-                        {bankProviders.length > 0 && <option value="bank">Bank Transfer</option>}
-                      </optgroup>
-                      {customMethods.length > 0 && (
-                        <optgroup label="Custom Methods">
-                          {customMethods.map(m => (
-                            <option key={m._id} value={`custom:${m._id}`}>{m.name}</option>
-                          ))}
-                        </optgroup>
-                      )}
-                    </select>
-                  </div>
-                  {paymentMethod === 'bank' && (
-                    <div>
-                      <Label className="text-xs text-muted-foreground">Bank</Label>
-                      <select
-                        value={selectedBankId}
-                        onChange={e => setSelectedBankId(e.target.value)}
-                        className="w-full h-9 px-3 border rounded-md text-sm mt-1 bg-background"
-                      >
-                        <option value="">Select bank…</option>
-                        {bankProviders.map(b => (
-                          <option key={b._id} value={b._id}>{b.name}</option>
-                        ))}
-                      </select>
-                    </div>
-                  )}
-                  <div>
-                    <Label className="text-xs text-muted-foreground">Reference (optional)</Label>
-                    <Input
-                      value={paymentReference}
-                      onChange={e => setPaymentReference(e.target.value)}
-                      placeholder="MPESA code, receipt no."
-                      className="mt-1"
-                    />
-                  </div>
-                </div>
-              )}
-              {paymentStatus === 'unpaid' && (
-                <p className="text-xs text-muted-foreground">
-                  Payment will be recorded later. You can settle this from the Payables section in Suppliers.
-                </p>
-              )}
-            </div>
-            )}
-
-            {/* Advance settled — show payment info + variance decision when needed */}
+            {/* ── Advance variance decision ──────────────────────────────────── */}
             {linkedAdvanceId && (() => {
               const adv = advanceReceipts.find(a => a._id === linkedAdvanceId)
               if (!adv) return null
               const goodsTotal = calculateTotal()
-              const variance   = goodsTotal - adv.totalCost // positive=shortfall, negative=surplus
+              const variance   = goodsTotal - adv.totalCost
               const hasVariance = Math.abs(variance) > 0.01 && goodsTotal > 0
 
-              function fmtAmt(n: number) {
+              function fmtAdv(n: number) {
                 return `KES ${Math.round(Math.abs(n)).toLocaleString()}`
               }
 
               return (
                 <div className="space-y-3">
-                  {/* Settled info */}
                   <div className="bg-purple-50 border border-purple-200 rounded-lg p-3 text-sm space-y-1">
                     <p className="font-medium text-purple-800 flex items-center gap-1.5">
                       <ArrowDownToLine size={14} />
                       No new payment — settled against advance {adv.receiptNumber}
                     </p>
                     <p className="text-xs text-purple-600">
-                      Advance paid: {fmtAmt(adv.totalCost)}
+                      Advance paid: {fmtAdv(adv.totalCost)}
                       {adv.paymentMethod === 'cash' ? ' · Cash'
                         : adv.paymentMethod === 'mobile_money' ? ' · M-Pesa'
                         : adv.bankProviderName ? ` · ${adv.bankProviderName}`
@@ -799,119 +837,77 @@ export function StockInModal({ open, onOpenChange, onSuccess, initialProducts, i
                         : ''}
                     </p>
                   </div>
-
-                  {/* Variance decision — only appears once goods are entered */}
                   {hasVariance && (
-                    <div className={`border rounded-lg p-3 space-y-3 ${
-                      variance > 0
-                        ? 'bg-amber-50 border-amber-300'
-                        : 'bg-green-50 border-green-300'
-                    }`}>
+                    <div className={`border rounded-lg p-3 space-y-3 ${variance > 0 ? 'bg-amber-50 border-amber-300' : 'bg-green-50 border-green-300'}`}>
                       {variance > 0 ? (
                         <>
-                          <p className="text-sm font-semibold text-amber-800">
-                            Shortfall: {fmtAmt(variance)} more than the advance
-                          </p>
-                          <p className="text-xs text-amber-700">How do you want to handle the extra {fmtAmt(variance)}?</p>
+                          <p className="text-sm font-semibold text-amber-800">Shortfall: {fmtAdv(variance)} more than the advance</p>
+                          <p className="text-xs text-amber-700">How do you want to handle the extra {fmtAdv(variance)}?</p>
                           <div className="flex flex-col gap-2">
                             <label className="flex items-center gap-2 text-sm cursor-pointer">
-                              <input type="radio" name="varAction" value="payable"
-                                checked={varianceAction === 'payable'}
-                                onChange={() => setVarianceAction('payable')} />
-                              Record as payable — settle with {adv.receiptNumber?.split('-')[0] ? 'the supplier' : 'supplier'} later
+                              <input type="radio" name="varAction" value="payable" checked={varianceAction === 'payable'} onChange={() => setVarianceAction('payable')} />
+                              Record as payable — settle with supplier later
                             </label>
                             <label className="flex items-center gap-2 text-sm cursor-pointer">
-                              <input type="radio" name="varAction" value="pay_now"
-                                checked={varianceAction === 'pay_now'}
-                                onChange={() => setVarianceAction('pay_now')} />
+                              <input type="radio" name="varAction" value="pay_now" checked={varianceAction === 'pay_now'} onChange={() => setVarianceAction('pay_now')} />
                               Pay now
                             </label>
                           </div>
                           {varianceAction === 'pay_now' && (
                             <div className="space-y-2 pt-1">
-                              <div>
-                                <label className="text-xs text-muted-foreground">Payment Method</label>
-                                <select value={varPayMethod}
-                                  onChange={e => { setVarPayMethod(e.target.value); setVarBankId('') }}
-                                  className="w-full h-9 px-3 border rounded-md text-sm mt-1 bg-background">
-                                  <option value="cash">Cash</option>
-                                  <option value="mobile_money">M-Pesa / Mobile Money</option>
-                                  <option value="card">Card</option>
-                                  {bankProviders.length > 0 && <option value="bank">Bank Transfer</option>}
-                                  {customMethods.map(m => (
-                                    <option key={m._id} value={`custom:${m._id}`}>{m.name}</option>
-                                  ))}
-                                </select>
-                              </div>
+                              <select value={varPayMethod} onChange={e => { setVarPayMethod(e.target.value); setVarBankId('') }}
+                                className="w-full h-9 px-3 border rounded-md text-sm bg-background">
+                                <option value="cash">Cash</option>
+                                <option value="mobile_money">M-Pesa / Mobile Money</option>
+                                <option value="card">Card</option>
+                                {bankProviders.length > 0 && <option value="bank">Bank Transfer</option>}
+                                {customMethods.map(m => <option key={m._id} value={`custom:${m._id}`}>{m.name}</option>)}
+                              </select>
                               {varPayMethod === 'bank' && (
-                                <div>
-                                  <label className="text-xs text-muted-foreground">Bank</label>
-                                  <select value={varBankId} onChange={e => setVarBankId(e.target.value)}
-                                    className="w-full h-9 px-3 border rounded-md text-sm mt-1 bg-background">
-                                    <option value="">Select bank…</option>
-                                    {bankProviders.map(b => <option key={b._id} value={b._id}>{b.name}</option>)}
-                                  </select>
-                                </div>
+                                <select value={varBankId} onChange={e => setVarBankId(e.target.value)}
+                                  className="w-full h-9 px-3 border rounded-md text-sm bg-background">
+                                  <option value="">Select bank…</option>
+                                  {bankProviders.map(b => <option key={b._id} value={b._id}>{b.name}</option>)}
+                                </select>
                               )}
-                              <div>
-                                <label className="text-xs text-muted-foreground">Reference (optional)</label>
-                                <Input value={varPayRef} onChange={e => setVarPayRef(e.target.value)}
-                                  placeholder="M-Pesa code, receipt no." className="mt-1 h-9 text-sm" />
-                              </div>
+                              <Input value={varPayRef} onChange={e => setVarPayRef(e.target.value)}
+                                placeholder="M-Pesa code, receipt no." className="h-9 text-sm" />
                             </div>
                           )}
                         </>
                       ) : (
                         <>
-                          <p className="text-sm font-semibold text-green-800">
-                            Surplus: {fmtAmt(variance)} less than the advance
-                          </p>
-                          <p className="text-xs text-green-700">The supplier has {fmtAmt(variance)} of yours. What should happen to it?</p>
+                          <p className="text-sm font-semibold text-green-800">Surplus: {fmtAdv(variance)} less than the advance</p>
+                          <p className="text-xs text-green-700">The supplier has {fmtAdv(variance)} of yours. What should happen to it?</p>
                           <div className="flex flex-col gap-2">
                             <label className="flex items-center gap-2 text-sm cursor-pointer">
-                              <input type="radio" name="varAction" value="credit"
-                                checked={varianceAction === 'credit'}
-                                onChange={() => setVarianceAction('credit')} />
+                              <input type="radio" name="varAction" value="credit" checked={varianceAction === 'credit'} onChange={() => setVarianceAction('credit')} />
                               Leave as supplier credit — apply to next order
                             </label>
                             <label className="flex items-center gap-2 text-sm cursor-pointer">
-                              <input type="radio" name="varAction" value="refund"
-                                checked={varianceAction === 'refund'}
-                                onChange={() => setVarianceAction('refund')} />
+                              <input type="radio" name="varAction" value="refund" checked={varianceAction === 'refund'} onChange={() => setVarianceAction('refund')} />
                               Supplier refunded the difference
                             </label>
                           </div>
                           {varianceAction === 'refund' && (
                             <div className="space-y-2 pt-1">
-                              <div>
-                                <label className="text-xs text-muted-foreground">Refund Method</label>
-                                <select value={varPayMethod}
-                                  onChange={e => { setVarPayMethod(e.target.value); setVarBankId('') }}
-                                  className="w-full h-9 px-3 border rounded-md text-sm mt-1 bg-background">
-                                  <option value="cash">Cash</option>
-                                  <option value="mobile_money">M-Pesa / Mobile Money</option>
-                                  <option value="card">Card</option>
-                                  {bankProviders.length > 0 && <option value="bank">Bank Transfer</option>}
-                                  {customMethods.map(m => (
-                                    <option key={m._id} value={`custom:${m._id}`}>{m.name}</option>
-                                  ))}
-                                </select>
-                              </div>
+                              <select value={varPayMethod} onChange={e => { setVarPayMethod(e.target.value); setVarBankId('') }}
+                                className="w-full h-9 px-3 border rounded-md text-sm bg-background">
+                                <option value="cash">Cash</option>
+                                <option value="mobile_money">M-Pesa / Mobile Money</option>
+                                <option value="card">Card</option>
+                                {bankProviders.length > 0 && <option value="bank">Bank Transfer</option>}
+                                {customMethods.map(m => <option key={m._id} value={`custom:${m._id}`}>{m.name}</option>)}
+                              </select>
                               {varPayMethod === 'bank' && (
-                                <div>
-                                  <label className="text-xs text-muted-foreground">Bank</label>
-                                  <select value={varBankId} onChange={e => setVarBankId(e.target.value)}
-                                    className="w-full h-9 px-3 border rounded-md text-sm mt-1 bg-background">
-                                    <option value="">Select bank…</option>
-                                    {bankProviders.map(b => <option key={b._id} value={b._id}>{b.name}</option>)}
-                                  </select>
-                                </div>
+                                <select value={varBankId} onChange={e => setVarBankId(e.target.value)}
+                                  className="w-full h-9 px-3 border rounded-md text-sm bg-background">
+                                  <option value="">Select bank…</option>
+                                  {bankProviders.map(b => <option key={b._id} value={b._id}>{b.name}</option>)}
+                                </select>
                               )}
-                              <div>
-                                <label className="text-xs text-muted-foreground">Reference (optional)</label>
-                                <Input value={varPayRef} onChange={e => setVarPayRef(e.target.value)}
-                                  placeholder="M-Pesa code, receipt no." className="mt-1 h-9 text-sm" />
-                              </div>
+                              <Input value={varPayRef} onChange={e => setVarPayRef(e.target.value)}
+                                placeholder="M-Pesa code, receipt no." className="h-9 text-sm" />
                             </div>
                           )}
                         </>
@@ -922,318 +918,671 @@ export function StockInModal({ open, onOpenChange, onSuccess, initialProducts, i
               )
             })()}
 
-            {/* Grand total + payment summary */}
-            <div className="flex items-center justify-between border-t pt-3">
-              <span className="text-sm font-medium">Total Cost</span>
-              <div className="text-right">
-                <span className="text-lg font-bold">{calculateTotal().toLocaleString()}</span>
-                <span className="text-xs text-muted-foreground ml-2">
-                  {linkedAdvanceId ? '(settled via advance)' : paymentStatus === 'paid' ? '(paid)' : '(on credit)'}
-                </span>
-              </div>
-            </div>
-
-            {/* Products */}
+            {/* ── Products section ───────────────────────────────────────────── */}
             <div className="space-y-3">
               <div className="flex items-center justify-between">
-                <Label>Products *</Label>
-                <Button type="button" variant="outline" size="sm" onClick={addItem}>
-                  <Plus size={16} className="mr-2" />Add Product
+                <h3 className="text-sm font-semibold text-foreground">Products</h3>
+                <Button
+                  type="button"
+                  onClick={addItem}
+                  size="sm"
+                  className="h-8 gap-1.5 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 font-medium"
+                  variant="ghost"
+                >
+                  <Plus size={14} />
+                  Add Product
                 </Button>
               </div>
 
-              <div className="space-y-3">
-                {items.map((item, index) => {
-                  const product      = getProduct(item.productId)
-                  const isLotProduct = product?.trackLots === true
-                  const lotError     = validateLots(item)
-                  const sumLots      = lotsTotal(item.lots)
+              {/* Column headers */}
+              <div className="hidden sm:grid grid-cols-12 gap-2 px-1">
+                <span className="col-span-5 text-xs font-medium text-muted-foreground uppercase tracking-wide">Product</span>
+                <span className="col-span-2 text-xs font-medium text-muted-foreground uppercase tracking-wide">Qty</span>
+                <span className="col-span-2 text-xs font-medium text-muted-foreground uppercase tracking-wide">Unit Cost</span>
+                <span className="col-span-2 text-xs font-medium text-muted-foreground uppercase tracking-wide">Total</span>
+                <span className="col-span-1" />
+              </div>
 
-                  return (
-                    <div key={index} className="border rounded-lg p-4 space-y-3">
-                      {/* Row: product / qty / cost / total / delete */}
-                      <div className="grid grid-cols-12 gap-3 items-end">
-                        <div className="col-span-5">
-                          {index === 0 && <Label className="text-xs text-muted-foreground mb-1 block">Product</Label>}
-                          <Popover
-                            open={productOpenStates[index] || false}
-                            onOpenChange={o => setProductOpenStates(prev => ({ ...prev, [index]: o }))}>
-                            <PopoverTrigger asChild>
-                              <Button variant="outline" role="combobox"
-                                aria-expanded={productOpenStates[index] || false}
-                                className="w-full justify-between" type="button">
-                                <span className="truncate">
-                                  {item.productId
-                                    ? formatProductName(products.find(p => p._id === item.productId)!)
-                                    : 'Select product...'}
-                                </span>
-                                <ChevronsUpDown className="ml-2 h-4 w-4 shrink-0 opacity-50" />
-                              </Button>
-                            </PopoverTrigger>
-                            <PopoverContent className="w-[350px] p-0" align="start">
-                              <Command>
-                                <CommandInput placeholder="Search products..." />
-                                <CommandList>
-                                  <CommandEmpty>No product found.</CommandEmpty>
-                                  <CommandGroup>
-                                    {products.map(p => (
-                                      <CommandItem key={p._id} value={formatProductName(p)}
+              {items.map((item, index) => {
+                const product      = getProduct(item.productId)
+                const isLotProduct = product?.trackLots === true
+                const lotError     = validateLots(item)
+                const sumLots      = lotsTotal(item.lots)
+                const isHighlighted = highlightedRow === index
+                // Stock preview: current → after receive
+                const currentStock = product?.stock ?? null
+                const afterStock   = currentStock !== null ? currentStock + item.quantity : null
+
+                return (
+                  <div
+                    key={index}
+                    className={cn(
+                      'border rounded-lg p-3 space-y-3 transition-all duration-300',
+                      isHighlighted
+                        ? 'border-emerald-400 bg-emerald-50 shadow-sm'
+                        : 'border-border bg-background hover:border-muted-foreground/30'
+                    )}
+                  >
+                    {/* Row: product / qty / cost / total / delete */}
+                    <div className="grid grid-cols-12 gap-2 items-start">
+                      <div className="col-span-12 sm:col-span-5">
+                        <Popover
+                          open={productOpenStates[index] || false}
+                          onOpenChange={o => setProductOpenStates(prev => ({ ...prev, [index]: o }))}>
+                          <PopoverTrigger asChild>
+                            <Button
+                              variant="outline"
+                              role="combobox"
+                              aria-expanded={productOpenStates[index] || false}
+                              className={cn(
+                                'w-full justify-between h-9 text-sm font-normal',
+                                !item.productId && 'text-muted-foreground'
+                              )}
+                              type="button"
+                            >
+                              {item.productId ? (() => {
+                                const sel = products.find(p => p._id === item.productId)
+                                if (!sel) return <span className="truncate">Select product…</span>
+                                const sub = [sel.brand, sel.model, sel.variant].filter(Boolean).join(' · ')
+                                return (
+                                  <span className="flex flex-col items-start min-w-0 leading-tight text-left">
+                                    <span className="truncate font-medium text-foreground w-full">{sel.productName}</span>
+                                    {sub && <span className="truncate text-[11px] text-muted-foreground w-full">{sub}</span>}
+                                  </span>
+                                )
+                              })() : <span className="truncate">Select product…</span>}
+                              <ChevronsUpDown className="ml-2 h-3.5 w-3.5 shrink-0 opacity-50" />
+                            </Button>
+                          </PopoverTrigger>
+                          <PopoverContent className="w-[min(400px,90vw)] p-0" align="start">
+                            <Command>
+                              <CommandInput placeholder="Search by name, brand, barcode…" />
+                              <CommandList className="max-h-[min(300px,50vh)] overflow-y-auto">
+                                <CommandEmpty>No product found.</CommandEmpty>
+                                <CommandGroup>
+                                  {products.map(p => {
+                                    const sub = [p.brand, p.model, p.variant].filter(Boolean).join(' · ')
+                                    const isSelected = item.productId === p._id
+                                    return (
+                                      <CommandItem
+                                        key={p._id}
+                                        value={formatProductName(p)}
                                         onSelect={() => {
                                           updateItem(index, 'productId', p._id)
                                           setProductOpenStates(prev => ({ ...prev, [index]: false }))
-                                        }}>
-                                        <Check className={cn('mr-2 h-4 w-4', item.productId === p._id ? 'opacity-100' : 'opacity-0')} />
-                                        <span className="flex-1 truncate">{formatProductName(p)}</span>
-                                        {p.trackLots && (
-                                          <Layers size={12} className="ml-2 text-blue-500 shrink-0" />
-                                        )}
+                                        }}
+                                        className="items-start gap-2 py-2"
+                                      >
+                                        <Check className={cn('mt-0.5 h-4 w-4 shrink-0', isSelected ? 'opacity-100 text-emerald-600' : 'opacity-0')} />
+                                        <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+                                          <div className="flex items-center gap-1.5 min-w-0">
+                                            <span className="truncate font-medium text-sm">{p.productName}</span>
+                                            {p.trackLots && <Layers size={11} className="shrink-0 text-blue-500" />}
+                                          </div>
+                                          {sub && (
+                                            <span className="truncate text-[11px] font-medium text-foreground/60">{sub}</span>
+                                          )}
+                                          <span className="truncate text-[11px] text-muted-foreground">
+                                            {p.stock !== undefined ? `Stock: ${p.stock.toLocaleString()}` : ''}
+                                            {p.buyingPrice ? `  ·  Cost: ${p.buyingPrice.toLocaleString()}` : ''}
+                                          </span>
+                                        </div>
                                       </CommandItem>
-                                    ))}
-                                  </CommandGroup>
-                                </CommandList>
-                              </Command>
-                            </PopoverContent>
-                          </Popover>
-                        </div>
+                                    )
+                                  })}
+                                </CommandGroup>
+                              </CommandList>
+                            </Command>
+                          </PopoverContent>
+                        </Popover>
 
-                        <div className="col-span-2">
-                          {index === 0 && <Label className="text-xs text-muted-foreground mb-1 block">Quantity</Label>}
-                          <Input type="number" min="1"
-                            value={item.quantity || ''}
-                            onChange={e => updateItem(index, 'quantity', parseInt(e.target.value) || 0)}
-                            onFocus={e => e.target.select()}
-                            placeholder="0" />
-                        </div>
-
-                        <div className="col-span-2">
-                          {index === 0 && <Label className="text-xs text-muted-foreground mb-1 block">Unit Cost</Label>}
-                          <Input type="number" min="0" step="0.01"
-                            value={item.unitCost || ''}
-                            onChange={e => updateItem(index, 'unitCost', parseFloat(e.target.value) || 0)}
-                            onFocus={e => e.target.select()}
-                            placeholder="0.00" />
-                        </div>
-
-                        <div className="col-span-2">
-                          {index === 0 && <Label className="text-xs text-muted-foreground mb-1 block">Total</Label>}
-                          <div className="h-10 flex items-center px-3 border rounded-md bg-muted text-sm font-semibold">
-                            {(item.quantity * item.unitCost).toLocaleString()}
+                        {/* Stock preview badge */}
+                        {item.productId && afterStock !== null && (
+                          <div className="mt-1.5 flex items-center gap-1 text-[11px] text-muted-foreground">
+                            <span className="font-medium">Stock:</span>
+                            <span>{currentStock?.toLocaleString() ?? 0}</span>
+                            <ChevronRight size={10} />
+                            <span className="text-emerald-600 font-semibold">{afterStock.toLocaleString()}</span>
                           </div>
-                        </div>
+                        )}
+                      </div>
 
-                        <div className="col-span-1">
-                          {index === 0 && <div className="h-5" />}
-                          <Button type="button" variant="ghost" size="sm"
-                            onClick={() => removeItem(index)} disabled={items.length === 1}>
-                            <Trash2 size={16} className="text-red-500" />
-                          </Button>
+                      <div className="col-span-4 sm:col-span-2">
+                        <span className="sm:hidden text-xs text-muted-foreground mb-1 block">Qty</span>
+                        <Input
+                          type="number"
+                          min="1"
+                          value={item.quantity || ''}
+                          onChange={e => updateItem(index, 'quantity', parseInt(e.target.value) || 0)}
+                          onFocus={e => e.target.select()}
+                          placeholder="1"
+                          className="h-9 text-sm text-center"
+                        />
+                      </div>
+
+                      <div className="col-span-4 sm:col-span-2">
+                        <span className="sm:hidden text-xs text-muted-foreground mb-1 block">Unit Cost</span>
+                        <Input
+                          type="number"
+                          min="0"
+                          step="0.01"
+                          value={item.unitCost || ''}
+                          onChange={e => updateItem(index, 'unitCost', parseFloat(e.target.value) || 0)}
+                          onFocus={e => e.target.select()}
+                          placeholder="0.00"
+                          className="h-9 text-sm"
+                        />
+                      </div>
+
+                      <div className="col-span-3 sm:col-span-2">
+                        <span className="sm:hidden text-xs text-muted-foreground mb-1 block">Total</span>
+                        <div className="h-9 flex items-center px-3 border rounded-md bg-muted text-sm font-semibold tabular-nums">
+                          {(item.quantity * item.unitCost).toLocaleString('en-KE', { minimumFractionDigits: 0, maximumFractionDigits: 0 })}
                         </div>
                       </div>
 
-                      {/* Lot tracking section — only for trackLots products */}
-                      {isLotProduct && item.productId && (
-                        <div className="pt-2 border-t">
-                          {/* Container config prompt — when trackLots is on but no container config set */}
-                          {(!product?.lotContainerName || !product?.lotSize || product.lotSize <= 1) && (
-                            <div className="flex items-center gap-2 py-2">
-                              <span className="text-xs text-muted-foreground shrink-0">Container:</span>
-                              <Input
-                                key={`cn-${item.productId}`}
-                                type="text"
-                                placeholder="e.g. roll, box"
-                                className="w-24 h-7 text-xs"
-                                onBlur={async (e) => {
-                                  const val = e.target.value.trim()
-                                  if (!val) return
-                                  await fetch(`/api/products/${item.productId}`, {
-                                    method: 'PUT',
-                                    headers: { 'Content-Type': 'application/json' },
-                                    body: JSON.stringify({ lotContainerName: val }),
-                                  })
-                                  fetchInitialData()
-                                }}
-                              />
-                              <span className="text-xs text-muted-foreground shrink-0">Units/container:</span>
-                              <Input
-                                key={`ls-${item.productId}`}
-                                type="number"
-                                min="1"
-                                placeholder="e.g. 90"
-                                className="w-16 h-7 text-xs"
-                                onBlur={async (e) => {
-                                  const val = parseInt(e.target.value) || 0
-                                  if (val <= 1) return
-                                  await fetch(`/api/products/${item.productId}`, {
-                                    method: 'PUT',
-                                    headers: { 'Content-Type': 'application/json' },
-                                    body: JSON.stringify({ lotSize: val }),
-                                  })
-                                  fetchInitialData()
-                                }}
-                              />
-                              <span className="text-[10px] text-muted-foreground ml-auto">
-                                Set once to enable container quick-fill
-                              </span>
-                            </div>
-                          )}
-
-                          {/* Container quick-fill — only when product has lotContainerName + lotSize */}
-                          {product?.lotContainerName && product?.lotSize && product.lotSize > 1 && (
-                            <div className="flex items-center gap-2 py-2">
-                              <span className="text-xs text-muted-foreground shrink-0">
-                                Receiving
-                              </span>
-                              <Input
-                                type="number"
-                                min="0"
-                                value={item.containerCount || ''}
-                                onChange={e => {
-                                  const count = parseInt(e.target.value) || 0
-                                  if (count > 0) {
-                                    generateContainerLots(index, count)
-                                  } else {
-                                    setItems(prev => prev.map((it, i) =>
-                                      i === index ? { ...it, containerCount: 0, lots: [], quantity: 0 } : it
-                                    ))
-                                  }
-                                }}
-                                onFocus={e => e.target.select()}
-                                placeholder="0"
-                                className="w-16 h-8 text-sm text-center"
-                              />
-                              <span className="text-xs text-muted-foreground">
-                                {product.lotContainerName}{item.containerCount !== 1 ? 's' : ''}
-                              </span>
-                              {item.containerCount > 0 && (
-                                <span className="text-xs text-muted-foreground">
-                                  = {item.containerCount * product.lotSize} {product.lotUnit || 'units'}
-                                </span>
-                              )}
-                              <span className="text-[10px] text-muted-foreground ml-auto">
-                                {product.lotSize} {product.lotUnit} per {product.lotContainerName}
-                              </span>
-                            </div>
-                          )}
-
-                          {/* Toggle button */}
-                          <button
-                            type="button"
-                            onClick={() => toggleLotsExpanded(index)}
-                            className="flex items-center gap-2 text-xs text-blue-600 hover:text-blue-800 transition-colors"
-                          >
-                            <Layers size={13} />
-                            <span className="font-medium">Define individual lots</span>
-                            <Badge variant="secondary" className="text-[10px] px-1.5 py-0">
-                              {item.lots.length === 0
-                                ? item.quantity > 0
-                                  ? `1 auto-lot of ${item.quantity} ${product?.lotUnit || 'units'}`
-                                  : `lot tracking enabled — enter quantity`
-                                : `${item.lots.length} lot${item.lots.length !== 1 ? 's' : ''} — ${sumLots} / ${item.quantity || '?'} ${product?.lotUnit || 'units'}`}
-                            </Badge>
-                            {item.lotsExpanded
-                              ? <ChevronUp size={13} />
-                              : <ChevronDown size={13} />}
-                          </button>
-
-                          {/* Lot rows */}
-                          {item.lotsExpanded && (
-                            <div className="mt-3 space-y-2">
-                              <div className="grid grid-cols-12 gap-2 text-xs text-muted-foreground px-1">
-                                <span className="col-span-6">Lot label</span>
-                                <span className="col-span-4">Quantity ({product?.lotUnit || 'units'})</span>
-                                <span className="col-span-2" />
-                              </div>
-
-                              {item.lots.map((lot, li) => (
-                                <div key={li} className="grid grid-cols-12 gap-2 items-center">
-                                  <div className="col-span-6">
-                                    <Input
-                                      value={lot.label}
-                                      onChange={e => updateLot(index, li, 'label', e.target.value)}
-                                      placeholder={`e.g. Roll ${li + 1}`}
-                                      className="h-8 text-sm"
-                                    />
-                                  </div>
-                                  <div className="col-span-4">
-                                    <Input
-                                      type="number"
-                                      min="0"
-                                      value={lot.quantity || ''}
-                                      onChange={e => updateLot(index, li, 'quantity', parseFloat(e.target.value) || 0)}
-                                      onFocus={e => e.target.select()}
-                                      placeholder="0"
-                                      className="h-8 text-sm"
-                                    />
-                                  </div>
-                                  <div className="col-span-2 flex justify-end">
-                                    <Button type="button" variant="ghost" size="sm"
-                                      className="h-8 w-8 p-0"
-                                      onClick={() => removeLotRow(index, li)}
-                                      disabled={item.lots.length === 1}>
-                                      <Trash2 size={13} className="text-red-400" />
-                                    </Button>
-                                  </div>
-                                </div>
-                              ))}
-
-                              <Button type="button" variant="outline" size="sm"
-                                className="w-full h-8 text-xs border-dashed"
-                                onClick={() => addLotRow(index)}>
-                                <Plus size={13} className="mr-1" /> Add another lot
-                              </Button>
-
-                              {/* Validation feedback */}
-                              {lotError ? (
-                                <div className="flex items-center gap-1.5 text-xs text-red-600 bg-red-50 border border-red-200 rounded px-2 py-1.5">
-                                  <AlertCircle size={12} />
-                                  {lotError}
-                                </div>
-                              ) : sumLots === item.quantity && item.lots.length > 0 ? (
-                                <div className="flex items-center gap-1.5 text-xs text-green-600 bg-green-50 border border-green-200 rounded px-2 py-1.5">
-                                  <Check size={12} />
-                                  All {item.quantity} {product?.lotUnit || 'units'} accounted for across {item.lots.length} lot{item.lots.length !== 1 ? 's' : ''}
-                                </div>
-                              ) : null}
-                            </div>
-                          )}
-                        </div>
-                      )}
+                      <div className="col-span-1">
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="sm"
+                          onClick={() => removeItem(index)}
+                          disabled={items.length === 1}
+                          className="h-9 w-9 p-0 text-muted-foreground/50 hover:text-red-600 hover:bg-red-50 rounded-md disabled:opacity-20"
+                        >
+                          <Trash2 size={15} />
+                        </Button>
+                      </div>
                     </div>
-                  )
-                })}
+
+                    {/* Lot tracking section */}
+                    {isLotProduct && item.productId && (
+                      <div className="pt-2 border-t border-dashed">
+                        {(!product?.lotContainerName || !product?.lotSize || product.lotSize <= 1) && (
+                          <div className="flex items-center gap-2 py-1.5">
+                            <span className="text-xs text-muted-foreground shrink-0">Container:</span>
+                            <Input
+                              key={`cn-${item.productId}`}
+                              type="text"
+                              placeholder="e.g. roll, box"
+                              className="w-24 h-7 text-xs"
+                              onBlur={async (e) => {
+                                const val = e.target.value.trim()
+                                if (!val) return
+                                await fetch(`/api/products/${item.productId}`, {
+                                  method: 'PUT',
+                                  headers: { 'Content-Type': 'application/json' },
+                                  body: JSON.stringify({ lotContainerName: val }),
+                                })
+                                fetchInitialData()
+                              }}
+                            />
+                            <span className="text-xs text-muted-foreground shrink-0">Units/container:</span>
+                            <Input
+                              key={`ls-${item.productId}`}
+                              type="number"
+                              min="1"
+                              placeholder="e.g. 90"
+                              className="w-16 h-7 text-xs"
+                              onBlur={async (e) => {
+                                const val = parseInt(e.target.value) || 0
+                                if (val <= 1) return
+                                await fetch(`/api/products/${item.productId}`, {
+                                  method: 'PUT',
+                                  headers: { 'Content-Type': 'application/json' },
+                                  body: JSON.stringify({ lotSize: val }),
+                                })
+                                fetchInitialData()
+                              }}
+                            />
+                            <span className="text-[10px] text-muted-foreground ml-auto">Set once to enable container quick-fill</span>
+                          </div>
+                        )}
+
+                        {product?.lotContainerName && product?.lotSize && product.lotSize > 1 && (
+                          <div className="flex items-center gap-2 py-1.5">
+                            <span className="text-xs text-muted-foreground shrink-0">Receiving</span>
+                            <Input
+                              type="number"
+                              min="0"
+                              value={item.containerCount || ''}
+                              onChange={e => {
+                                const count = parseInt(e.target.value) || 0
+                                if (count > 0) {
+                                  generateContainerLots(index, count)
+                                } else {
+                                  setItems(prev => prev.map((it, i) =>
+                                    i === index ? { ...it, containerCount: 0, lots: [], quantity: 0 } : it
+                                  ))
+                                }
+                              }}
+                              onFocus={e => e.target.select()}
+                              placeholder="0"
+                              className="w-16 h-8 text-sm text-center"
+                            />
+                            <span className="text-xs text-muted-foreground">
+                              {product.lotContainerName}{item.containerCount !== 1 ? 's' : ''}
+                            </span>
+                            {item.containerCount > 0 && (
+                              <span className="text-xs text-muted-foreground">
+                                = {item.containerCount * product.lotSize} {product.lotUnit || 'units'}
+                              </span>
+                            )}
+                            <span className="text-[10px] text-muted-foreground ml-auto">
+                              {product.lotSize} {product.lotUnit} per {product.lotContainerName}
+                            </span>
+                          </div>
+                        )}
+
+                        <button
+                          type="button"
+                          onClick={() => toggleLotsExpanded(index)}
+                          className="flex items-center gap-2 text-xs text-blue-600 hover:text-blue-800 transition-colors mt-1"
+                        >
+                          <Layers size={13} />
+                          <span className="font-medium">Define individual lots</span>
+                          <Badge variant="secondary" className="text-[10px] px-1.5 py-0">
+                            {item.lots.length === 0
+                              ? item.quantity > 0
+                                ? `1 auto-lot of ${item.quantity} ${product?.lotUnit || 'units'}`
+                                : `lot tracking enabled — enter quantity`
+                              : `${item.lots.length} lot${item.lots.length !== 1 ? 's' : ''} — ${sumLots} / ${item.quantity || '?'} ${product?.lotUnit || 'units'}`}
+                          </Badge>
+                          {item.lotsExpanded ? <ChevronUp size={13} /> : <ChevronDown size={13} />}
+                        </button>
+
+                        {item.lotsExpanded && (
+                          <div className="mt-3 space-y-2">
+                            <div className="grid grid-cols-12 gap-2 text-xs text-muted-foreground px-1">
+                              <span className="col-span-6">Lot label</span>
+                              <span className="col-span-4">Quantity ({product?.lotUnit || 'units'})</span>
+                              <span className="col-span-2" />
+                            </div>
+                            {item.lots.map((lot, li) => (
+                              <div key={li} className="grid grid-cols-12 gap-2 items-center">
+                                <div className="col-span-6">
+                                  <Input
+                                    value={lot.label}
+                                    onChange={e => updateLot(index, li, 'label', e.target.value)}
+                                    placeholder={`e.g. Roll ${li + 1}`}
+                                    className="h-8 text-sm"
+                                  />
+                                </div>
+                                <div className="col-span-4">
+                                  <Input
+                                    type="number"
+                                    min="0"
+                                    value={lot.quantity || ''}
+                                    onChange={e => updateLot(index, li, 'quantity', parseFloat(e.target.value) || 0)}
+                                    onFocus={e => e.target.select()}
+                                    placeholder="0"
+                                    className="h-8 text-sm"
+                                  />
+                                </div>
+                                <div className="col-span-2 flex justify-end">
+                                  <Button type="button" variant="ghost" size="sm"
+                                    className="h-8 w-8 p-0 text-muted-foreground/50 hover:text-red-600 hover:bg-red-50"
+                                    onClick={() => removeLotRow(index, li)}
+                                    disabled={item.lots.length === 1}>
+                                    <Trash2 size={13} />
+                                  </Button>
+                                </div>
+                              </div>
+                            ))}
+                            <Button type="button" variant="outline" size="sm"
+                              className="w-full h-8 text-xs border-dashed"
+                              onClick={() => addLotRow(index)}>
+                              <Plus size={13} className="mr-1" /> Add another lot
+                            </Button>
+                            {lotError ? (
+                              <div className="flex items-center gap-1.5 text-xs text-red-600 bg-red-50 border border-red-200 rounded px-2 py-1.5">
+                                <AlertCircle size={12} /> {lotError}
+                              </div>
+                            ) : sumLots === item.quantity && item.lots.length > 0 ? (
+                              <div className="flex items-center gap-1.5 text-xs text-green-600 bg-green-50 border border-green-200 rounded px-2 py-1.5">
+                                <Check size={12} /> All {item.quantity} {product?.lotUnit || 'units'} accounted for across {item.lots.length} lot{item.lots.length !== 1 ? 's' : ''}
+                              </div>
+                            ) : null}
+                          </div>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                )
+              })}
+
+              {/* Products subtotal */}
+              {validItems.length > 0 && (
+                <div className="flex justify-end items-center gap-2 pt-1 pr-1 text-sm text-muted-foreground">
+                  <span>{validItems.length} product{validItems.length !== 1 ? 's' : ''} · {totalUnits} units</span>
+                </div>
+              )}
+            </div>
+
+          </div>
+
+          {/* ── RIGHT: Sticky Summary + Payment + Actions ────────────────────── */}
+          <div className="hidden lg:flex flex-col w-80 xl:w-96 shrink-0 self-start sticky top-0 gap-4">
+
+            {/* Payment card */}
+            {!linkedAdvanceId && (
+              <div className="border rounded-xl p-4 bg-card space-y-3 shadow-sm">
+                <h3 className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">Payment</h3>
+
+                {/* Paid / On Credit toggle */}
+                <div className="flex gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setPaymentStatus('paid')}
+                    className={cn(
+                      'flex-1 h-9 rounded-lg text-sm font-semibold transition-colors',
+                      paymentStatus === 'paid'
+                        ? 'bg-emerald-600 text-white shadow-sm'
+                        : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+                    )}
+                  >
+                    Paid
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setPaymentStatus('unpaid')}
+                    className={cn(
+                      'flex-1 h-9 rounded-lg text-sm font-semibold transition-colors',
+                      paymentStatus === 'unpaid'
+                        ? 'bg-amber-500 text-white shadow-sm'
+                        : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+                    )}
+                  >
+                    On Credit
+                  </button>
+                </div>
+
+                {/* Payment method — only when Paid */}
+                {paymentStatus === 'paid' && (
+                  <div className="space-y-2.5">
+                    <div>
+                      <Label className="text-xs text-muted-foreground">Method</Label>
+                      <select
+                        value={paymentMethod}
+                        onChange={e => {
+                          setPaymentMethod(e.target.value)
+                          setSelectedBankId('')
+                          if (!e.target.value.startsWith('custom:')) setSelectedCustomMethodId('')
+                        }}
+                        className="w-full h-9 px-3 border rounded-md text-sm mt-1 bg-background"
+                      >
+                        <optgroup label="Standard Methods">
+                          <option value="cash">Cash</option>
+                          <option value="mobile_money">M-Pesa / Mobile Money</option>
+                          <option value="card">Card</option>
+                          {bankProviders.length > 0 && <option value="bank">Bank Transfer</option>}
+                        </optgroup>
+                        {customMethods.length > 0 && (
+                          <optgroup label="Custom Methods">
+                            {customMethods.map(m => (
+                              <option key={m._id} value={`custom:${m._id}`}>{m.name}</option>
+                            ))}
+                          </optgroup>
+                        )}
+                      </select>
+                    </div>
+
+                    {paymentMethod === 'bank' && (
+                      <div>
+                        <Label className="text-xs text-muted-foreground">Bank</Label>
+                        <select
+                          value={selectedBankId}
+                          onChange={e => setSelectedBankId(e.target.value)}
+                          className="w-full h-9 px-3 border rounded-md text-sm mt-1 bg-background"
+                        >
+                          <option value="">Select bank…</option>
+                          {bankProviders.map(b => (
+                            <option key={b._id} value={b._id}>{b.name}</option>
+                          ))}
+                        </select>
+                      </div>
+                    )}
+
+                    {/* Reference — contextual placeholder, hidden for cash */}
+                    {paymentMethod !== 'cash' && (
+                      <div>
+                        <Label className="text-xs text-muted-foreground">Reference <span className="font-normal">(optional)</span></Label>
+                        <Input
+                          value={paymentReference}
+                          onChange={e => setPaymentReference(e.target.value)}
+                          placeholder={paymentReferencePlaceholder()}
+                          className="mt-1 h-9 text-sm"
+                        />
+                      </div>
+                    )}
+                  </div>
+                )}
+
+                {paymentStatus === 'unpaid' && (
+                  <p className="text-xs text-muted-foreground leading-relaxed">
+                    Recorded as a payable. Settle later from the Payables section in Suppliers.
+                  </p>
+                )}
+              </div>
+            )}
+
+            {/* Order summary card */}
+            <div className="border rounded-xl p-4 bg-card space-y-3 shadow-sm">
+              <h3 className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">Order Summary</h3>
+
+              <div className="space-y-1.5 text-sm">
+                <div className="flex justify-between text-muted-foreground">
+                  <span>Products</span>
+                  <span className="font-medium text-foreground">{validItems.length}</span>
+                </div>
+                <div className="flex justify-between text-muted-foreground">
+                  <span>Total units</span>
+                  <span className="font-medium text-foreground">{totalUnits.toLocaleString()}</span>
+                </div>
+                <div className="flex justify-between text-muted-foreground">
+                  <span>Payment</span>
+                  <span>
+                    {linkedAdvanceId ? (
+                      <Badge className="bg-purple-100 text-purple-800 hover:bg-purple-100 text-xs">Via advance</Badge>
+                    ) : paymentStatus === 'paid' ? (
+                      <Badge className="bg-emerald-100 text-emerald-800 hover:bg-emerald-100 text-xs">Paid</Badge>
+                    ) : (
+                      <Badge className="bg-amber-100 text-amber-800 hover:bg-amber-100 text-xs">On Credit</Badge>
+                    )}
+                  </span>
+                </div>
               </div>
 
-              {/* Grand total */}
-              <div className="flex justify-end items-center gap-4 pt-2 border-t">
-                <span className="text-sm font-medium">Total Cost:</span>
-                <span className="text-xl font-bold text-primary">
-                  KSh {calculateTotal().toLocaleString()}
+              <div className="border-t pt-3">
+                <div className="flex justify-between items-baseline">
+                  <span className="text-sm font-medium text-muted-foreground">Total Cost</span>
+                  <span className="text-2xl font-bold text-foreground tabular-nums">
+                    {fmtKsh(grandTotal)}
+                  </span>
+                </div>
+              </div>
+            </div>
+
+            {/* Notes — collapsed by default */}
+            <div className="border rounded-xl bg-card shadow-sm overflow-hidden">
+              <button
+                type="button"
+                onClick={() => setNotesOpen(v => !v)}
+                className="w-full flex items-center justify-between px-4 py-3 text-sm text-muted-foreground hover:text-foreground transition-colors"
+              >
+                <span className="flex items-center gap-2 font-medium">
+                  <StickyNote size={14} />
+                  {notes.trim() ? 'Notes' : 'Add a note'}
+                  {notes.trim() && <span className="h-1.5 w-1.5 rounded-full bg-amber-400 ml-0.5" />}
                 </span>
+                {notesOpen ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
+              </button>
+              {notesOpen && (
+                <div className="px-4 pb-4">
+                  <Textarea
+                    value={notes}
+                    onChange={e => setNotes(e.target.value)}
+                    placeholder="Delivery notes, lot references, discounts…"
+                    rows={3}
+                    className="text-sm resize-none"
+                    // Focus without focus-scroll jumping (see stock-count notes fix)
+                    ref={el => el?.focus({ preventScroll: true })}
+                  />
+                </div>
+              )}
+            </div>
+
+            {/* Validation hint */}
+            {validationHint && (
+              <div className="flex items-center gap-2 text-xs text-amber-700 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2">
+                <AlertCircle size={13} className="shrink-0" />
+                {validationHint}
               </div>
-            </div>
+            )}
 
-            {/* Notes */}
-            <div>
-              <Label htmlFor="notes">Notes</Label>
-              <Textarea id="notes" value={notes}
-                onChange={e => setNotes(e.target.value)}
-                placeholder="Additional information..." rows={3} className="mt-1" />
-            </div>
-
-            {/* Actions */}
-            <div className="flex gap-3 pt-4">
-              <Button type="button" variant="outline" onClick={() => closeGuard.guardedOnOpenChange(false)}
-                className="flex-1" disabled={submitting}>
+            {/* Action buttons */}
+            <div className="space-y-2">
+              <Button
+                type="button"
+                onClick={handleSubmit}
+                disabled={!canSubmit}
+                className={cn(
+                  'w-full h-11 font-semibold text-sm gap-2 shadow-sm transition-all',
+                  canSubmit
+                    ? 'bg-emerald-600 hover:bg-emerald-700 text-white'
+                    : 'opacity-50 cursor-not-allowed bg-emerald-600 text-white'
+                )}
+              >
+                {submitting ? (
+                  <><Loader2 size={16} className="animate-spin" /> Receiving stock…</>
+                ) : (
+                  <><PackagePlus size={16} /> Receive Stock</>
+                )}
+              </Button>
+              <Button
+                type="button"
+                variant="ghost"
+                onClick={() => closeGuard.guardedOnOpenChange(false)}
+                disabled={submitting}
+                className="w-full h-9 text-sm bg-slate-100 hover:bg-slate-200 text-slate-700"
+              >
                 Cancel
               </Button>
-              <Button type="button" onClick={handleSubmit}
-                className="flex-1"
-                disabled={submitting || !supplierId || items.length === 0}>
-                {submitting ? 'Receiving Stock...' : 'Receive Stock'}
-              </Button>
             </div>
+
+          </div>{/* end RIGHT */}
+        </div>
+      )}
+
+      {/* ── Mobile sticky bottom bar ─────────────────────────────────────────── */}
+      {!loadingData && (
+        <div className="lg:hidden fixed bottom-0 left-0 right-0 z-30 border-t bg-background/95 backdrop-blur-sm px-4 py-3 space-y-2">
+          {validationHint && (
+            <div className="flex items-center gap-1.5 text-xs text-amber-700 bg-amber-50 border border-amber-200 rounded-md px-2.5 py-1.5">
+              <AlertCircle size={12} className="shrink-0" /> {validationHint}
+            </div>
+          )}
+          <div className="flex items-center gap-3">
+            <div className="flex-1 min-w-0">
+              <div className="text-xs text-muted-foreground">Total</div>
+              <div className="text-lg font-bold tabular-nums">{fmtKsh(grandTotal)}</div>
+            </div>
+            <Button
+              type="button"
+              onClick={handleSubmit}
+              disabled={!canSubmit}
+              className={cn(
+                'h-11 px-6 font-semibold text-sm gap-2 shadow-sm',
+                canSubmit
+                  ? 'bg-emerald-600 hover:bg-emerald-700 text-white'
+                  : 'opacity-50 cursor-not-allowed bg-emerald-600 text-white'
+              )}
+            >
+              {submitting ? (
+                <><Loader2 size={15} className="animate-spin" /> Receiving…</>
+              ) : (
+                <><PackagePlus size={15} /> Receive Stock</>
+              )}
+            </Button>
           </div>
-        )}
+        </div>
+      )}
+
+      {/* Mobile: Payment + Notes in main flow (shown below products on small screens) */}
+      {!loadingData && (
+        <div className="lg:hidden mt-4 space-y-4">
+          {!linkedAdvanceId && (
+            <div className="border rounded-xl p-4 bg-card space-y-3">
+              <h3 className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">Payment</h3>
+              <div className="flex gap-2">
+                <button type="button" onClick={() => setPaymentStatus('paid')}
+                  className={cn('flex-1 h-9 rounded-lg text-sm font-semibold transition-colors',
+                    paymentStatus === 'paid' ? 'bg-emerald-600 text-white' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+                  )}>Paid</button>
+                <button type="button" onClick={() => setPaymentStatus('unpaid')}
+                  className={cn('flex-1 h-9 rounded-lg text-sm font-semibold transition-colors',
+                    paymentStatus === 'unpaid' ? 'bg-amber-500 text-white' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+                  )}>On Credit</button>
+              </div>
+              {paymentStatus === 'paid' && (
+                <div className="space-y-2.5">
+                  <select value={paymentMethod} onChange={e => { setPaymentMethod(e.target.value); setSelectedBankId('') }}
+                    className="w-full h-9 px-3 border rounded-md text-sm bg-background">
+                    <optgroup label="Standard Methods">
+                      <option value="cash">Cash</option>
+                      <option value="mobile_money">M-Pesa / Mobile Money</option>
+                      <option value="card">Card</option>
+                      {bankProviders.length > 0 && <option value="bank">Bank Transfer</option>}
+                    </optgroup>
+                    {customMethods.length > 0 && (
+                      <optgroup label="Custom Methods">
+                        {customMethods.map(m => <option key={m._id} value={`custom:${m._id}`}>{m.name}</option>)}
+                      </optgroup>
+                    )}
+                  </select>
+                  {paymentMethod === 'bank' && (
+                    <select value={selectedBankId} onChange={e => setSelectedBankId(e.target.value)}
+                      className="w-full h-9 px-3 border rounded-md text-sm bg-background">
+                      <option value="">Select bank…</option>
+                      {bankProviders.map(b => <option key={b._id} value={b._id}>{b.name}</option>)}
+                    </select>
+                  )}
+                  {paymentMethod !== 'cash' && (
+                    <Input value={paymentReference} onChange={e => setPaymentReference(e.target.value)}
+                      placeholder={paymentReferencePlaceholder()} className="h-9 text-sm" />
+                  )}
+                </div>
+              )}
+              {paymentStatus === 'unpaid' && (
+                <p className="text-xs text-muted-foreground">Settle later from the Payables section in Suppliers.</p>
+              )}
+            </div>
+          )}
+
+          <div className="border rounded-xl bg-card overflow-hidden">
+            <button type="button" onClick={() => setNotesOpen(v => !v)}
+              className="w-full flex items-center justify-between px-4 py-3 text-sm text-muted-foreground hover:text-foreground">
+              <span className="flex items-center gap-2 font-medium">
+                <StickyNote size={14} />
+                {notes.trim() ? 'Notes' : 'Add a note'}
+                {notes.trim() && <span className="h-1.5 w-1.5 rounded-full bg-amber-400 ml-0.5" />}
+              </span>
+              {notesOpen ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
+            </button>
+            {notesOpen && (
+              <div className="px-4 pb-4">
+                <Textarea value={notes} onChange={e => setNotes(e.target.value)}
+                  placeholder="Delivery notes, lot references, discounts…" rows={3}
+                  className="text-sm resize-none"
+                  // Focus without focus-scroll jumping (see stock-count notes fix)
+                  ref={el => el?.focus({ preventScroll: true })}
+                />
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
       <QuickAddSupplierDialog
         open={quickAddSupplierOpen}
         onOpenChange={setQuickAddSupplierOpen}
@@ -1246,12 +1595,12 @@ export function StockInModal({ open, onOpenChange, onSuccess, initialProducts, i
   // Pop-out window: render just the body content; PopoutShell provides the
   // InlinePanel frame with the matching title and close button.
   if (inline) {
-    return <div className="max-w-4xl">{content}</div>
+    return <div className="w-full max-w-6xl mx-auto">{content}</div>
   }
 
   return (
     <Dialog open={open} onOpenChange={closeGuard.guardedOnOpenChange}>
-      <DialogContent className="max-w-4xl max-h-[90vh] overflow-y-auto">
+      <DialogContent className="max-w-5xl max-h-[90vh] overflow-y-auto">
         {dialogHeader}
         {content}
       </DialogContent>

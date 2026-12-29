@@ -37,7 +37,7 @@ export const productSchema = new mongoose.Schema(
     // Client-supplied idempotency key — prevents duplicate catalog entries on
     // network retries where the original POST succeeded but the response was
     // lost. Sparse so legacy products without the field are excluded.
-    idempotencyKey: { type: String, default: null },
+    idempotencyKey: { type: String },
     restocking: {
       customLeadTime:      { type: Number },  // Override default lead time (days)
       safetyBuffer:        { type: Number },  // Override default safety buffer (days)
@@ -329,7 +329,7 @@ export const saleSchema = new mongoose.Schema(
     // Stored here so the POST handler can detect and short-circuit duplicate
     // submissions caused by network retries or page refreshes.
     // Sparse so legacy sales without the field are not affected.
-    idempotencyKey: { type: String, default: null },
+    idempotencyKey: { type: String },
   },
   { collection: 'sales' }
 )
@@ -408,12 +408,21 @@ export const customerSchema = new mongoose.Schema(
     }],
     createdAt:     { type: Date, default: Date.now },
     source:        { type: String, enum: ['pos', 'online_store'], default: 'pos' },
+    // ── Branch ownership ──────────────────────────────────────────────────────
+    // Set at creation time to the staff member's branchId (null when created by
+    // the owner).  Used by the branch-scoped list query so customers with no
+    // ledger activity are still visible to the branch that registered them.
+    // null = owner-created → visible to ALL branches (no branch restriction).
+    // A non-null value means "this branch created this customer"; they remain
+    // visible to other branches too once a ledger entry is recorded there.
+    homeBranchId:  { type: mongoose.Schema.Types.ObjectId, ref: 'Branch', default: null },
   },
   { collection: 'customers' }
 )
 customerSchema.index({ userId: 1, name: 1 })
 customerSchema.index({ userId: 1, phone: 1 })
 customerSchema.index({ userId: 1, depositBalance: 1 })  // "customers with active prepayments" lookup
+customerSchema.index({ userId: 1, homeBranchId: 1 })    // home-branch visibility filter
 customerSchema.index({ userId: 1, 'ledger.branchId': 1 }) // branch-scoped ledger queries
 // Narrows the document set for ledger date-range queries used by the dashboard
 // and end-of-day report. Reduces how many customer documents are loaded before
@@ -554,7 +563,7 @@ export const rentalSchema = new mongoose.Schema(
     notes:                String,
     // Client-supplied idempotency key — prevents double-submission from
     // double-clicks or network retries. Sparse so legacy rentals are excluded.
-    idempotencyKey:       { type: String, default: null },
+    idempotencyKey:       { type: String },
   },
   { collection: 'rentals', timestamps: true }
 )
@@ -878,7 +887,7 @@ export const stockReceiptSchema = new mongoose.Schema(
     createdByModel:  { type: String, enum: ['User', 'Staff'], default: 'User' },
     // Client-supplied idempotency key — prevents double-submission from
     // network retries. Sparse so legacy receipts without the field are excluded.
-    idempotencyKey:  { type: String, default: null },
+    idempotencyKey:  { type: String },
     createdAt:       { type: Date, default: Date.now },
     updatedAt:       { type: Date, default: Date.now },
   },

@@ -389,6 +389,27 @@ export const HOSPITALITY_MODULE: ModuleDefinition = {
       adminOnly: false,
       defaultOn: true,
     },
+    {
+      // Canonical kitchen feature key. Legacy aliases (kds.display, kds.chef,
+      // kds.waiter) are mapped onto this key via LEGACY_KEY_MAP so stored
+      // tenant feature flags and staff permissions keep resolving correctly.
+      key: 'kds.orders',
+      label: 'Kitchen Orders',
+      description: 'Kitchen display orders, prep performance, and kitchen revenue',
+      href: '/dashboard/hospitality/reports',
+      adminOnly: false,
+      defaultOn: false,
+    },
+    {
+      // Canonical bar feature key (legacy alias 'bar' maps here). Bar sales are
+      // recorded on Sale documents with source='bar'.
+      key: 'bar.tabs',
+      label: 'Bar',
+      description: 'Bar sales and bar revenue reporting',
+      href: '/dashboard/hospitality/reports',
+      adminOnly: false,
+      defaultOn: false,
+    },
   ],
 }
 
@@ -431,6 +452,13 @@ export const LEGACY_KEY_MAP: Record<string, string> = {
   // Stock transfer permission migrations (added core. prefix)
   'stock-transfers.create':  'core.stock-transfers.create',
   'stock-transfers.receive': 'core.stock-transfers.receive',
+  // Kitchen feature migrations — legacy kds.* aliases collapse onto the
+  // canonical 'kds.orders' key registered in HOSPITALITY_MODULE.
+  'kds.display': 'kds.orders',
+  'kds.chef':    'kds.orders',
+  'kds.waiter':  'kds.orders',
+  // Bar feature migration — legacy flat 'bar' key maps to 'bar.tabs'.
+  'bar':         'bar.tabs',
 }
 
 /**
@@ -514,6 +542,8 @@ export const DEFAULT_STAFF_PERMISSIONS: Record<string, boolean> = {
   'hospitality.stock':      false,
   'hospitality.production': false,
   'hospitality.reports':    false,
+  'kds.orders':            false,
+  'bar.tabs':              false,
 }
 
 /** Default permissions for a manager */
@@ -549,6 +579,8 @@ export const DEFAULT_MANAGER_PERMISSIONS: Record<string, boolean> = {
   'hospitality.stock':      false,
   'hospitality.production': false,
   'hospitality.reports':    false,
+  'kds.orders':            false,
+  'bar.tabs':              false,
 }
 
 /** Normalises a permissions object — only keys explicitly set to true are granted */

@@ -32,7 +32,7 @@ export const REPORT_TYPES: ReportTypeDefinition[] = [
     value: 'kitchen',
     label: 'Kitchen Report',
     description: 'Kitchen orders and performance',
-    requiredFeature: 'kds.chef',
+    requiredFeature: 'kds.orders',
   },
   {
     value: 'bar',

@@ -444,7 +444,7 @@ function PeriodReportContent() {
           </div>
 
           {/* Secondary summary row */}
-          <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+          <div className="grid grid-cols-2 md:grid-cols-5 gap-3">
             <div className="bg-teal-50 border border-teal-200 rounded-lg p-3">
               <p className="text-xs text-teal-700 font-medium mb-1">Deposits Received</p>
               <p className="text-lg font-bold text-teal-900">{formatCurrency(report.summary.totalDepositsReceived)}</p>

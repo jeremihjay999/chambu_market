@@ -17,10 +17,10 @@ export function NotificationBell() {
 
   async function fetchUnreadCount() {
     try {
-      const response = await fetch('/api/notifications?unreadOnly=true&limit=100')
+      const response = await fetch('/api/notifications/unread-count')
       if (response.ok) {
         const data = await response.json()
-        setUnreadCount(data.unreadCount || 0)
+        setUnreadCount(data.count || 0)
       }
     } catch (error) {
       console.error('Failed to fetch notification count:', error)

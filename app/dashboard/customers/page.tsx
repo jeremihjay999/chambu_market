@@ -1,8 +1,8 @@
 'use client'
 
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useRef } from 'react'
 import { useRouter } from 'next/navigation'
-import { Search, Plus, X, ChevronDown, ChevronUp, CreditCard, Mail, Phone, User, Calendar, MessageCircle, FileText, Edit2 } from 'lucide-react'
+import { Search, Plus, X, ChevronDown, ChevronUp, CreditCard, Mail, Phone, User, Calendar, MessageCircle, FileText, Edit2, GitMerge, AlertTriangle, ArrowRight, CheckCircle2 } from 'lucide-react'
 import { Input } from '@/components/ui/input'
 import { toast } from 'sonner'
 import { PermissionGuard } from '@/components/auth/permission-guard'
@@ -138,6 +138,14 @@ function CustomersContent() {
   // View / manage deposits (refund flow lives here)
   const [depositsCustomer, setDepositsCustomer] = useState<Customer | null>(null)
   const [showDepositsDialog, setShowDepositsDialog] = useState(false)
+
+  // Merge customers (owner-only)
+  const [mergeSource, setMergeSource] = useState<Customer | null>(null)   // the customer whose row was clicked
+  const [mergeTarget, setMergeTarget] = useState<Customer | null>(null)   // the customer selected to merge with
+  const [showMergePicker, setShowMergePicker] = useState(false)           // step 1: pick target
+  const [showMergeConfirm, setShowMergeConfirm] = useState(false)         // step 2: confirm
+  const [mergeWinner, setMergeWinner] = useState<'source' | 'target'>('source')
+  const [merging, setMerging] = useState(false)
 
   // WhatsApp invoice sharing (legacy - keeping for compatibility)
   useEffect(() => { 
@@ -323,6 +331,41 @@ function CustomersContent() {
       toast.success('Customer deleted')
       load()
     } catch { toast.error('Failed to delete') }
+  }
+
+  function openMerge(customer: Customer) {
+    setMergeSource(customer)
+    setMergeTarget(null)
+    setMergeWinner('source')
+    setShowMergePicker(true)
+  }
+
+  function confirmMerge(target: Customer) {
+    setMergeTarget(target)
+    setShowMergePicker(false)
+    setShowMergeConfirm(true)
+  }
+
+  async function executeMerge() {
+    if (!mergeSource || !mergeTarget) return
+    const winner = mergeWinner === 'source' ? mergeSource : mergeTarget
+    const loser  = mergeWinner === 'source' ? mergeTarget : mergeSource
+    setMerging(true)
+    try {
+      const res = await fetch(`/api/customers/${winner._id}/merge`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ loserId: loser._id }),
+      })
+      const data = await res.json()
+      if (!res.ok) { toast.error(data.error || 'Merge failed'); setMerging(false); return }
+      toast.success(`Merged "${loser.name}" into "${winner.name}"`)
+      setShowMergeConfirm(false)
+      setMergeSource(null)
+      setMergeTarget(null)
+      load()
+    } catch { toast.error('Merge failed') }
+    setMerging(false)
   }
 
   function formatPhone(phone: string): string {
@@ -594,6 +637,15 @@ Thank you for choosing ${businessName}!`
                       >
                         <Edit2 size={14} />
                       </button>
+                      {isOwner && (
+                        <button
+                          onClick={(e) => { e.stopPropagation(); openMerge(c) }}
+                          className="p-1.5 rounded hover:bg-purple-50 text-gray-400 hover:text-purple-600 transition-colors"
+                          title="Merge with another customer"
+                        >
+                          <GitMerge size={14} />
+                        </button>
+                      )}
                       {canTakeDeposits && (
                         <button
                           onClick={(e) => { e.stopPropagation(); setDepositCustomer(c); setShowDeposit(true) }}
@@ -645,6 +697,8 @@ Thank you for choosing ${businessName}!`
                               label = 'Payment'; labelClass = 'text-green-600'
                             } else if (entry.type === 'purchase') {
                               label = 'Purchase'; labelClass = 'text-gray-600'
+                            } else if (entry.type === 'adjustment') {
+                              label = 'Adjustment'; labelClass = 'text-orange-600'; amountClass = entry.amount < 0 ? 'text-green-600' : 'text-orange-600'
                             } else if (entry.type === 'deposit') {
                               label = 'Deposit'; labelClass = 'text-teal-700'; amountClass = 'text-teal-700'
                             } else if (entry.type === 'deposit_use') {
@@ -837,6 +891,299 @@ Thank you for choosing ${businessName}!`
         onCustomerChanged={load}
         canRefund={canRefundDeposits}
       />
+
+      {/* ── Merge: Step 1 — pick the other customer ─────────────────────── */}
+      <MergePickerDialog
+        open={showMergePicker}
+        onOpenChange={setShowMergePicker}
+        source={mergeSource}
+        allCustomers={customers}
+        onSelect={confirmMerge}
+      />
+
+      {/* ── Merge: Step 2 — side-by-side preview + confirm ──────────────── */}
+      <MergeConfirmDialog
+        open={showMergeConfirm}
+        onOpenChange={(v) => { if (!v) setShowMergeConfirm(false) }}
+        source={mergeSource}
+        target={mergeTarget}
+        winner={mergeWinner}
+        onWinnerChange={setMergeWinner}
+        onBack={() => { setShowMergeConfirm(false); setShowMergePicker(true) }}
+        onConfirm={executeMerge}
+        merging={merging}
+      />
     </div>
+  )
+}
+
+// ─── Merge Step 1: Pick the other customer ────────────────────────────────────
+
+function MergePickerDialog({
+  open, onOpenChange, source, allCustomers, onSelect,
+}: {
+  open: boolean
+  onOpenChange: (v: boolean) => void
+  source: Customer | null
+  allCustomers: Customer[]
+  onSelect: (c: Customer) => void
+}) {
+  const [search, setSearch] = useState('')
+  const inputRef = useRef<HTMLInputElement>(null)
+
+  useEffect(() => {
+    if (open) { setSearch(''); setTimeout(() => inputRef.current?.focus(), 80) }
+  }, [open])
+
+  const candidates = allCustomers.filter(c =>
+    c._id !== source?._id &&
+    (search === '' ||
+      c.name.toLowerCase().includes(search.toLowerCase()) ||
+      (c.phone && c.phone.includes(search)))
+  ).slice(0, 50)
+
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="max-w-md">
+        <DialogTitle className="flex items-center gap-2">
+          <GitMerge size={16} className="text-purple-600" />
+          Merge "{source?.name}"
+        </DialogTitle>
+        <p className="text-xs text-gray-500 -mt-1">
+          Search for the duplicate to merge it into this customer.
+        </p>
+
+        <div className="relative mt-1">
+          <Search size={13} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
+          <Input
+            ref={inputRef}
+            className="pl-8 text-sm"
+            placeholder="Search by name or phone…"
+            value={search}
+            onChange={e => setSearch(e.target.value)}
+          />
+        </div>
+
+        <div className="max-h-72 overflow-y-auto space-y-1 mt-1">
+          {candidates.length === 0 ? (
+            <p className="text-xs text-gray-400 py-4 text-center">No customers found</p>
+          ) : candidates.map(c => (
+            <button
+              key={c._id}
+              onClick={() => onSelect(c)}
+              className="w-full flex items-center justify-between gap-3 px-3 py-2.5 rounded-lg hover:bg-purple-50 border border-transparent hover:border-purple-200 transition-colors text-left"
+            >
+              <div className="flex-1 min-w-0">
+                <p className="text-sm font-semibold text-gray-900 truncate">{c.name}</p>
+                <p className="text-xs text-gray-400">{c.phone || 'No phone'}</p>
+              </div>
+              <div className="shrink-0 text-right">
+                {c.creditBalance > 0 && (
+                  <span className="text-xs text-red-600 font-medium">
+                    Owes {c.creditBalance.toLocaleString()}
+                  </span>
+                )}
+                {c.depositBalance > 0 && (
+                  <span className="text-xs text-teal-600 font-medium block">
+                    Dep {c.depositBalance.toLocaleString()}
+                  </span>
+                )}
+              </div>
+              <ArrowRight size={13} className="shrink-0 text-purple-400" />
+            </button>
+          ))}
+        </div>
+
+        <button
+          onClick={() => onOpenChange(false)}
+          className="mt-2 w-full py-2 rounded-lg border border-gray-200 text-sm text-gray-600 hover:bg-gray-50"
+        >
+          Cancel
+        </button>
+      </DialogContent>
+    </Dialog>
+  )
+}
+
+// ─── Merge Step 2: Side-by-side preview + confirm ─────────────────────────────
+
+function MergeConfirmDialog({
+  open, onOpenChange, source, target, winner, onWinnerChange, onBack, onConfirm, merging,
+}: {
+  open: boolean
+  onOpenChange: (v: boolean) => void
+  source: Customer | null
+  target: Customer | null
+  winner: 'source' | 'target'
+  onWinnerChange: (v: 'source' | 'target') => void
+  onBack: () => void
+  onConfirm: () => void
+  merging: boolean
+}) {
+  const [confirmed, setConfirmed] = useState(false)
+
+  useEffect(() => { if (open) setConfirmed(false) }, [open])
+
+  if (!source || !target) return null
+
+  const winnerCustomer = winner === 'source' ? source : target
+  const loserCustomer  = winner === 'source' ? target  : source
+
+  const mergedDebt    = (source.creditBalance  ?? 0) + (target.creditBalance  ?? 0)
+  const mergedDeposit = (source.depositBalance ?? 0) + (target.depositBalance ?? 0)
+
+  // Warnings
+  const warnings: string[] = []
+  if (source.creditBalance > 0 && target.creditBalance > 0)
+    warnings.push('Both customers have outstanding debt — balances will be combined.')
+  if (source.depositBalance > 0 && target.depositBalance > 0)
+    warnings.push('Both customers have deposit balances — these will be combined.')
+  if (source.phone && target.phone && source.phone !== target.phone)
+    warnings.push('Phone numbers differ — the winner\'s phone number will be kept.')
+  if (source.email && target.email && source.email !== target.email)
+    warnings.push('Email addresses differ — the winner\'s email will be kept.')
+
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="max-w-lg">
+        <DialogTitle className="flex items-center gap-2">
+          <GitMerge size={16} className="text-purple-600" />
+          Confirm Merge
+        </DialogTitle>
+
+        {/* Side-by-side cards */}
+        <div className="grid grid-cols-2 gap-3 mt-1">
+          {(['source', 'target'] as const).map(side => {
+            const c = side === 'source' ? source : target
+            const isWinner = winner === side
+            return (
+              <button
+                key={side}
+                onClick={() => onWinnerChange(side)}
+                className={`text-left rounded-xl border-2 p-3 transition-all ${
+                  isWinner
+                    ? 'border-purple-500 bg-purple-50'
+                    : 'border-gray-200 bg-white hover:border-gray-300'
+                }`}
+              >
+                <div className="flex items-center justify-between mb-1.5">
+                  <span className={`text-[10px] font-bold uppercase tracking-wide px-1.5 py-0.5 rounded ${
+                    isWinner ? 'bg-purple-500 text-white' : 'bg-gray-100 text-gray-500'
+                  }`}>
+                    {isWinner ? 'Keep (winner)' : 'Delete (loser)'}
+                  </span>
+                  {isWinner && <CheckCircle2 size={14} className="text-purple-500" />}
+                </div>
+                <p className="font-semibold text-sm text-gray-900 truncate">{c.name}</p>
+                {c.phone && <p className="text-xs text-gray-500 mt-0.5">{c.phone}</p>}
+                {c.email && <p className="text-xs text-gray-400 truncate">{c.email}</p>}
+                <div className="mt-2 space-y-0.5">
+                  {c.creditBalance > 0 && (
+                    <p className="text-xs text-red-600 font-medium">Debt: KES {c.creditBalance.toLocaleString()}</p>
+                  )}
+                  {c.depositBalance > 0 && (
+                    <p className="text-xs text-teal-600 font-medium">Deposit: KES {c.depositBalance.toLocaleString()}</p>
+                  )}
+                  {c.creditBalance === 0 && c.depositBalance === 0 && (
+                    <p className="text-xs text-gray-400">No balance</p>
+                  )}
+                </div>
+              </button>
+            )
+          })}
+        </div>
+
+        <p className="text-xs text-gray-500 text-center -mt-1">
+          Tap a card to choose which customer record to keep.
+        </p>
+
+        {/* Merged result preview */}
+        <div className="rounded-lg border border-gray-200 bg-gray-50 px-4 py-3 space-y-1">
+          <p className="text-xs font-semibold text-gray-700 uppercase tracking-wide mb-2">After merge</p>
+          <div className="flex items-center gap-2 text-sm">
+            <User size={13} className="text-gray-400 shrink-0" />
+            <span className="font-semibold text-gray-900">{winnerCustomer.name}</span>
+            <span className="text-xs text-gray-400">(kept)</span>
+          </div>
+          {winnerCustomer.phone && (
+            <div className="flex items-center gap-2 text-xs text-gray-500">
+              <Phone size={11} className="shrink-0" />{winnerCustomer.phone}
+            </div>
+          )}
+          <div className="flex gap-4 mt-1.5 pt-1.5 border-t border-gray-200">
+            <div>
+              <p className="text-xs text-gray-500">Combined debt</p>
+              <p className={`text-sm font-semibold ${mergedDebt > 0 ? 'text-red-600' : 'text-green-600'}`}>
+                KES {mergedDebt.toLocaleString()}
+              </p>
+            </div>
+            <div>
+              <p className="text-xs text-gray-500">Combined deposit</p>
+              <p className={`text-sm font-semibold ${mergedDeposit > 0 ? 'text-teal-600' : 'text-gray-500'}`}>
+                KES {mergedDeposit.toLocaleString()}
+              </p>
+            </div>
+          </div>
+          <p className="text-xs text-red-500 pt-1">
+            "{loserCustomer.name}" will be permanently deleted.
+          </p>
+        </div>
+
+        {/* Warnings */}
+        {warnings.length > 0 && (
+          <div className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2.5 space-y-1">
+            <div className="flex items-center gap-1.5 text-amber-700 text-xs font-semibold mb-1">
+              <AlertTriangle size={13} /> Heads up
+            </div>
+            {warnings.map((w, i) => (
+              <p key={i} className="text-xs text-amber-700">• {w}</p>
+            ))}
+          </div>
+        )}
+
+        {/* Irreversible confirmation checkbox */}
+        <label className="flex items-start gap-2.5 cursor-pointer select-none">
+          <input
+            type="checkbox"
+            checked={confirmed}
+            onChange={e => setConfirmed(e.target.checked)}
+            className="mt-0.5 accent-purple-600"
+          />
+          <span className="text-xs text-gray-600">
+            I understand this merge is <strong>permanent and cannot be undone</strong>.
+            All sales, deposits, and quotations from "{loserCustomer.name}" will be
+            moved to "{winnerCustomer.name}".
+          </span>
+        </label>
+
+        {/* Action buttons */}
+        <div className="flex gap-2 pt-1">
+          <button
+            onClick={onBack}
+            disabled={merging}
+            className="px-4 py-2 rounded-lg border border-gray-200 text-sm text-gray-600 hover:bg-gray-50 disabled:opacity-50"
+          >
+            Back
+          </button>
+          <button
+            onClick={onConfirm}
+            disabled={!confirmed || merging}
+            className="flex-1 py-2 rounded-lg bg-purple-600 hover:bg-purple-700 text-white text-sm font-semibold disabled:opacity-40 transition-colors flex items-center justify-center gap-2"
+          >
+            {merging ? (
+              <>
+                <span className="w-3.5 h-3.5 border-2 border-white border-t-transparent rounded-full animate-spin" />
+                Merging…
+              </>
+            ) : (
+              <>
+                <GitMerge size={14} />
+                Merge Customers
+              </>
+            )}
+          </button>
+        </div>
+      </DialogContent>
+    </Dialog>
   )
 }
