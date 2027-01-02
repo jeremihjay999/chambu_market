@@ -144,6 +144,20 @@ export const saleSchema = new mongoose.Schema(
       // Lot tracking — populated when item was sold from a specific ProductBatch
       batchId:     { type: mongoose.Schema.Types.ObjectId, ref: 'ProductBatch' },
       lotLabel:    { type: String, default: '' },
+      // ── Box-mode sale fields ────────────────────────────────────────────────
+      // When soldInBoxes is true, quantity counts CONTAINERS (may be fractional,
+      // e.g. 0.5 box) and price is the per-container price. boxSize holds the
+      // base units per container at sale time; servers and reports must convert
+      // quantity × boxSize → base units for stock deduction and COGS.
+      soldInBoxes: { type: Boolean, default: false },
+      boxSize:     { type: Number, default: 0 },
+      boxUnit:     { type: String, default: '' },
+      // Per-batch quantities (base units) when the line was sold from lots.
+      lotBreakdown: [{
+        batchId:  { type: mongoose.Schema.Types.ObjectId, ref: 'ProductBatch' },
+        lotLabel: { type: String, default: '' },
+        quantity: { type: Number, default: 0 },
+      }],
     }],
     subtotal:      Number,
     discount:      { type: Number, default: 0 },
@@ -184,11 +198,13 @@ export const saleSchema = new mongoose.Schema(
     paymentStatus: { type: String, enum: ['paid', 'partial', 'unpaid'], default: 'paid' },
     
     notes:         String,
-    source:        { type: String, enum: ['pos', 'rental'], default: 'pos' },
+    source:        { type: String, enum: ['pos', 'rental', 'online'], default: 'pos' },
     // Pricing mode in effect when the sale was completed.  Determined by the
     // branch's pricingType default and any cashier override.  Drives reporting
     // splits between wholesale and retail revenue.
     saleType:      { type: String, enum: ['retail', 'wholesale'], default: 'retail' },
+    // Linked online order — null for walk-in POS sales
+    onlineOrderId: { type: mongoose.Schema.Types.ObjectId, ref: 'OnlineOrder', default: null },
     rentalMeta: {
       bookingId:       { type: mongoose.Schema.Types.ObjectId },
       serviceName:     String,
@@ -370,6 +386,11 @@ export const customerSchema = new mongoose.Schema(
     ledger: [{
       date:             { type: Date, default: Date.now },
       type:             { type: String, enum: ['purchase', 'payment', 'adjustment', 'deposit', 'deposit_use', 'deposit_refund', 'deposit_return'] },
+      // Only populated on type='adjustment' entries — records which balance
+      // track the correction touched ('credit' = debt, 'deposit' = prepayment).
+      // Lets the per-customer tab and the global adjustment log label entries
+      // without guessing from balances.
+      adjustTrack:      { type: String, enum: ['credit', 'deposit'], default: undefined },
       amount:           Number,   // positive = debt added, negative = debt reduced
                           // For 'deposit':           positive = prepayment received (we owe them)
                           // For 'deposit_use':       negative = prepayment consumed at pickup (no cash)
@@ -378,6 +399,10 @@ export const customerSchema = new mongoose.Schema(
                           //                          goods are returned (no cash; reverses a deposit_use)
       balance:          Number,   // running balance after this entry
       saleId:           { type: mongoose.Schema.Types.ObjectId, ref: 'Sale' },
+      // All orders a payment/adjustment settled — populated on multi-order
+      // payments so ledger attribution is truthful (saleId alone can only
+      // reference one order). Unallocated-payment filters check this array.
+      saleIds:          [{ type: mongoose.Schema.Types.ObjectId, ref: 'Sale' }],
       note:             String,
       // Payment method tracking (for 'payment' type entries)
       paymentMethod:    { type: String, enum: ['cash', 'card', 'mobile_money', 'bank', 'custom'], default: undefined },
@@ -1703,7 +1728,7 @@ export const onlineOrderSchema = new mongoose.Schema(
 
     status: {
       type: String,
-      enum: ['pending', 'confirmed', 'processing', 'completed', 'cancelled'],
+      enum: ['pending', 'confirmed', 'processing', 'dispatched', 'fulfilled', 'completed', 'cancelled'],
       default: 'pending',
     },
 

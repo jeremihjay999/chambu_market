@@ -2,7 +2,7 @@
 
 import { useState, useEffect, useRef } from 'react'
 import { useRouter } from 'next/navigation'
-import { Search, Plus, X, ChevronDown, ChevronUp, CreditCard, Mail, Phone, User, Calendar, MessageCircle, FileText, Edit2, GitMerge, AlertTriangle, ArrowRight, CheckCircle2 } from 'lucide-react'
+import { Search, Plus, X, ChevronDown, ChevronUp, CreditCard, Mail, Phone, User, Calendar, MessageCircle, FileText, Edit2, GitMerge, AlertTriangle, ArrowRight, CheckCircle2, SlidersHorizontal } from 'lucide-react'
 import { Input } from '@/components/ui/input'
 import { toast } from 'sonner'
 import { PermissionGuard } from '@/components/auth/permission-guard'
@@ -458,12 +458,23 @@ Thank you for choosing ${businessName}!`
             <p className="text-sm text-teal-600 mt-0.5">Total customer deposits held: KES {totalDeposits.toLocaleString()}</p>
           )}
         </div>
-        <button
-          onClick={() => setShowAdd(true)}
-          className="flex items-center gap-1.5 px-4 py-2 rounded-lg bg-green-600 hover:bg-green-700 text-white text-sm font-semibold"
-        >
-          <Plus size={15} /> Add Customer
-        </button>
+        <div className="flex items-center gap-2">
+          {isOwner && (
+            <button
+              onClick={() => router.push('/dashboard/reports/adjustments')}
+              className="flex items-center gap-1.5 px-3 py-2 rounded-lg border border-orange-200 bg-orange-50 hover:bg-orange-100 text-orange-700 text-sm font-semibold"
+              title="Audit log of every manual balance correction"
+            >
+              <SlidersHorizontal size={15} className="rotate-90" /> Adjustment Log
+            </button>
+          )}
+          <button
+            onClick={() => setShowAdd(true)}
+            className="flex items-center gap-1.5 px-4 py-2 rounded-lg bg-green-600 hover:bg-green-700 text-white text-sm font-semibold"
+          >
+            <Plus size={15} /> Add Customer
+          </button>
+        </div>
       </div>
 
       {/* Search */}

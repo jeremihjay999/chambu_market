@@ -392,11 +392,11 @@ function PeriodReportContent() {
                   <div className="text-right">
                     <span className={`font-bold text-lg ${
                       (report.summary.netProfit ?? 0) >= 0 ? 'text-green-900' : 'text-red-900'
-                    }`}>{formatCurrency(Math.abs(report.summary.netProfit ?? 0))}</span>
+                    }`}>{(report.summary.netProfit ?? 0) < 0 ? '− ' : ''}{formatCurrency(Math.abs(report.summary.netProfit ?? 0))}</span>
                     {report.summary.netProfitMarginPct !== null && (
                       <div className="flex items-center gap-1 justify-end">
                         <Percent size={10} className="opacity-60" />
-                        <span className="text-xs opacity-70">{Math.abs(report.summary.netProfitMarginPct)}% margin</span>
+                        <span className="text-xs opacity-70">{(report.summary.netProfitMarginPct ?? 0) < 0 ? '−' : ''}{Math.abs(report.summary.netProfitMarginPct ?? 0)}% margin</span>
                       </div>
                     )}
                   </div>

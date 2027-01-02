@@ -235,7 +235,10 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
         }
       }
 
-      // Validate deposit allocations if present
+      // Deposit allocation validation — structure only. Order attribution is
+      // derived server-side (FIFO across unsettled orders), so any client
+      // supplied saleId on a deposit allocation is informational only and is
+      // deliberately NOT validated against the sale map here.
       if (hasDepositAllocs) {
         for (const da of depositAllocations) {
           if (!da.depositId || typeof da.amount !== 'number' || da.amount <= 0) {
@@ -302,18 +305,9 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
         }
       }
 
-      // Validate deposit allocations against sale debt
-      if (hasDepositAllocs) {
-        for (const da of depositAllocations) {
-          if (da.saleId) {
-            const sale = saleMap.get(da.saleId)
-            if (!sale) {
-              console.warn('[customers/pay] 400 Deposit alloc sale not found — saleId:', da.saleId)
-              return NextResponse.json({ error: `Sale ${da.saleId} not found` }, { status: 400 })
-            }
-          }
-        }
-      }
+      // Deposit-allocation order attribution is derived server-side in the
+      // write phase (FIFO across unsettled orders) — nothing further to
+      // validate here beyond deposit structure above.
 
       // ── All validations passed — write ──────────────────────────────────
 
@@ -323,13 +317,24 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
       const branchObjId = branchContext ? new Types.ObjectId(branchContext) : undefined
 
       // ── Update sale debts ─────────────────────────────────────────────────
+      // Apply typed rows against REAL incoming money only, capped per row at
+      // the order's remaining debt. Rows beyond the cash budget (possible in
+      // deposit-only submissions where the sum check is skipped) do NOT
+      // settle orders as cash — store-credit draws settle them separately
+      // below, so this cap prevents double-settling the same orders.
+      let appliedCashTotal = 0
+      let cashBudget = Math.round(totalPaymentsAmount * 100) / 100
       for (const alloc of allocations) {
         const sale = saleMap.get(alloc.saleId)!
         const currentDebt = sale.debt ?? sale.total
-        const newDebt = Math.max(0, Math.round((currentDebt - alloc.amount) * 100) / 100)
+        const apply = Math.round(Math.min(alloc.amount, cashBudget, currentDebt) * 100) / 100
+        if (apply <= 0.005) continue
+        cashBudget = Math.round((cashBudget - apply) * 100) / 100
+        const newDebt = Math.max(0, Math.round((currentDebt - apply) * 100) / 100)
         sale.debt = newDebt
         sale.paymentStatus = newDebt <= 0 ? 'paid' : 'partial'
         await sale.save()
+        appliedCashTotal = Math.round((appliedCashTotal + apply) * 100) / 100
       }
 
       // ── Push one ledger entry per payment method ──────────────────────────
@@ -359,9 +364,13 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
           amount: -p.amount,
           balance: runningBalance,
           note: (note || 'Credit payment') + methodSuffixSingle + (orderRefs ? ` → ${orderRefs}` : ''),
-          // Stamp the first allocation's saleId so this entry doesn't appear
-          // as unallocated in the customer detail page.
-          saleId: allocations[0]?.saleId ? new Types.ObjectId(allocations[0].saleId) : undefined,
+          // Order attribution: record EVERY settled order via saleIds.
+          // saleId is populated only for single-order payments so ledger
+          // displays stay truthful; multi-order payments rely on saleIds.
+          saleIds: allocations.map((a: any) => new Types.ObjectId(a.saleId)),
+          saleId: allocations.length === 1
+            ? new Types.ObjectId(allocations[0].saleId)
+            : undefined,
           collectedBy,
           collectedByType,
           branchId: branchObjId,
@@ -375,13 +384,43 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
         })
       }
 
-      // Decrement creditBalance by total payments received (cash/card/mpesa/bank)
-      // plus any deposit allocations that settled credit sales.
-      // Both reduce what the customer owes — just from different sources.
-      customer.creditBalance = Math.max(0, Math.round((customer.creditBalance - totalPaymentsAmount) * 100) / 100)
+      // Cash-applied tally (appliedCashTotal) is computed in the budgeted
+      // sale-debt loop above. The balance decrement is deferred until after
+      // deposit processing so debt falls only by APPLIED amounts.
 
       // ── Process deposit allocations ───────────────────────────────────────
+      // Store-credit draws are attributed to orders SERVER-SIDE. The client
+      // sends only { depositId, amount }; which orders get settled is decided
+      // here — FIFO (oldest unsettled first), every draw capped at each
+      // order's remaining debt. This replaces the client-side "first
+      // unsettled order" heuristic that cleared only the first order while
+      // the customer balance dropped by the whole amount.
+      let depositAppliedTotal = 0
       if (hasDepositAllocs) {
+        // Remaining debt per sale AFTER the cash allocation loop above.
+        const remainingDebt = new Map<string, number>()
+        for (const sale of saleMap.values()) {
+          remainingDebt.set(sale._id.toString(), sale.debt ?? sale.total ?? 0)
+        }
+        // Oldest unsettled orders first
+        const unsettledSales = [...saleMap.values()]
+          .filter(s => (remainingDebt.get(s._id.toString()) || 0) > 0.005)
+          .sort((a: any, b: any) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime())
+
+        const totalRemainingDebt = Math.round(
+          unsettledSales.reduce((s: number, sale: any) => s + (remainingDebt.get(sale._id.toString()) || 0), 0) * 100
+        ) / 100
+        const requestedDrawTotal = Math.round(
+          depositAllocations.reduce((s: number, a: any) => s + (a.amount || 0), 0) * 100
+        ) / 100
+        // Never draw more store credit than there is order debt to settle —
+        // anything beyond stays on the deposit untouched.
+        let drawBudget = Math.max(0, Math.min(requestedDrawTotal, totalRemainingDebt))
+
+        // Aggregated per-sale reductions (applied to Sale docs after draws)
+        const saleApplied = new Map<string, number>()
+        let runningDepositBalance = customer.depositBalance || 0
+
         for (const da of depositAllocations) {
           const deposit = await models.Deposit.findOne({
             _id: new Types.ObjectId(da.depositId),
@@ -400,61 +439,95 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
             )
           }
 
-          // Decrement deposit
-          const cappedDraw = Math.min(da.amount, deposit.balance)
-          deposit.balance = Math.max(0, Math.round((deposit.balance - cappedDraw) * 100) / 100)
+          const draw = Math.min(da.amount, deposit.balance, drawBudget)
+          if (draw <= 0.005) continue
+          drawBudget = Math.round((drawBudget - draw) * 100) / 100
+
+          deposit.balance = Math.max(0, Math.round((deposit.balance - draw) * 100) / 100)
           deposit.status = deposit.balance <= 0 ? 'used' : 'partial'
           deposit.consumptions = deposit.consumptions || []
-          deposit.consumptions.push({
-            ...(da.saleId ? { saleId: new Types.ObjectId(da.saleId) } : {}),
-            amount: cappedDraw,
-            date: entryDate,
-            consumedBy: collectedBy,
-            consumedByModel: payload.type === 'staff' ? 'Staff' : 'User',
-          })
-          await deposit.save()
 
-          // Update sale debt if saleId provided
-          if (da.saleId) {
-            const sale = saleMap.get(da.saleId)
-            if (sale) {
-              const currentDebt = sale.debt ?? sale.total
-              const newDebt = Math.max(0, Math.round((currentDebt - cappedDraw) * 100) / 100)
-              sale.debt = newDebt
-              sale.paymentStatus = newDebt <= 0 ? 'paid' : 'partial'
-              await sale.save()
-            }
+          // Spread this draw across unsettled orders FIFO, capped per order
+          let toApply = draw
+          while (toApply > 0.005 && unsettledSales.length > 0) {
+            const sale = unsettledSales[0]
+            const saleKey = sale._id.toString()
+            const saleDebt = remainingDebt.get(saleKey) || 0
+            if (saleDebt <= 0.005) { unsettledSales.shift(); continue }
+
+            const slice = Math.round(Math.min(toApply, saleDebt) * 100) / 100
+            remainingDebt.set(saleKey, Math.round((saleDebt - slice) * 100) / 100)
+            saleApplied.set(saleKey, Math.round(((saleApplied.get(saleKey) || 0) + slice) * 100) / 100)
+
+            // Consumption audit entry per order slice (schema fields:
+            // saleId / amount / date / cashierId / cashierModel / note)
+            deposit.consumptions.push({
+              saleId: sale._id,
+              amount: slice,
+              date: entryDate,
+              cashierId: collectedBy,
+              cashierModel: payload.type === 'staff' ? 'Staff' : 'User',
+              note: `Applied to order ${sale.orderNumber}`,
+            })
+
+            // One deposit_use ledger entry per order slice — running balance
+            // tracks the DEPOSIT balance (not creditBalance), and attribution
+            // names the exact order settled.
+            runningDepositBalance = Math.round((runningDepositBalance - slice) * 100) / 100
+            customer.ledger.push({
+              date: entryDate,
+              type: 'deposit_use',
+              amount: -slice,
+              balance: runningDepositBalance,
+              saleId: sale._id,
+              saleIds: [sale._id],
+              depositId: deposit._id,
+              note: `Store credit used → ${sale.orderNumber} (${deposit.receiptNo})`,
+              collectedBy,
+              collectedByType,
+              branchId: branchObjId,
+            })
+
+            toApply = Math.round((toApply - slice) * 100) / 100
+            if ((remainingDebt.get(saleKey) || 0) <= 0.005) unsettledSales.shift()
           }
 
-          // Customer: decrement depositBalance, push deposit_use ledger entry
-          customer.depositBalance = Math.max(0, Math.round(((customer.depositBalance || 0) - cappedDraw) * 100) / 100)
-          customer.ledger.push({
-            date: entryDate,
-            type: 'deposit_use',
-            amount: -cappedDraw,
-            balance: customer.creditBalance,
-            saleId: da.saleId ? new Types.ObjectId(da.saleId) : undefined,
-            depositId: deposit._id,
-            note: da.saleId
-              ? `Store credit used → ${saleMap.get(da.saleId)?.orderNumber || da.saleId}`
-              : `Store credit used (${deposit.receiptNo})`,
-            collectedBy,
-            collectedByType,
-            branchId: branchObjId,
-          })
+          await deposit.save()
+          customer.depositBalance = Math.max(0, runningDepositBalance)
+          depositAppliedTotal = Math.round((depositAppliedTotal + draw) * 100) / 100
+        }
+
+        // Apply aggregated per-sale reductions to the Sale documents
+        for (const [saleKey, appliedAmt] of saleApplied.entries()) {
+          const sale = saleMap.get(saleKey)
+          if (!sale) continue
+          const newDebt = Math.max(0, Math.round(((sale.debt ?? sale.total) - appliedAmt) * 100) / 100)
+          sale.debt = newDebt
+          sale.paymentStatus = newDebt <= 0 ? 'paid' : 'partial'
+          await sale.save()
         }
       }
 
-      // Decrement creditBalance by the total drawn from deposits.
-      // The deposit allocations settle credit-sale debt just like cash does —
-      // the customer no longer owes that amount.
-      if (hasDepositAllocs) {
-        const depositAllocTotal = depositAllocations.reduce((s: number, a: any) => s + (a.amount || 0), 0)
-        customer.creditBalance = Math.max(0, Math.round((customer.creditBalance - depositAllocTotal) * 100) / 100)
-      }
+      // ── Unified debt reduction ────────────────────────────────────────────
+      // Debt falls ONLY by what was actually applied to orders: typed cash
+      // allocations plus store-credit draws that settled order debt. Payment
+      // surplus beyond the typed rows becomes store credit below and must
+      // not also reduce debt (the old code double-counted that surplus).
+      const debtReduction = Math.round((appliedCashTotal + depositAppliedTotal) * 100) / 100
+      customer.creditBalance = Math.max(0, Math.round((customer.creditBalance - debtReduction) * 100) / 100)
+
+      // Server-derived surplus guards legacy clients that omit `excess`:
+      // anything received beyond the typed rows becomes store credit exactly
+      // once.
+      const paymentSurplus = Math.round((totalPaymentsAmount - appliedCashTotal) * 100) / 100
+      const effectiveExcess = Math.max(
+        hasExcess ? excess : 0,
+        paymentSurplus > 0 ? paymentSurplus : 0
+      )
+      const hasEffectiveExcess = effectiveExcess > 0.005
 
       // ── Process excess → store credit ─────────────────────────────────────
-      if (hasExcess) {
+      if (hasEffectiveExcess) {
         // Use the last payment method for the deposit record
         const lastPayment = payments[payments.length - 1]
         const excessMethod = lastPayment?.method || 'cash'
@@ -480,8 +553,8 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
           customerId: new Types.ObjectId(id),
           customerName: customer.name,
           customerPhone: customer.phone || '',
-          amount: excess,
-          balance: excess,
+          amount: effectiveExcess,
+          balance: effectiveExcess,
           status: 'active',
           method: excessMethod,
           bankProviderId: excessBankProviderId ? new Types.ObjectId(excessBankProviderId) : null,
@@ -499,11 +572,11 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
         })
         await newDeposit.save()
 
-        customer.depositBalance = Math.round(((customer.depositBalance || 0) + excess) * 100) / 100
+        customer.depositBalance = Math.round(((customer.depositBalance || 0) + effectiveExcess) * 100) / 100
         customer.ledger.push({
           date: entryDate,
           type: 'deposit',
-          amount: excess,
+          amount: effectiveExcess,
           balance: customer.depositBalance,
           depositId: newDeposit._id,
           note: `Store credit from overpayment (${baseNote})`,
@@ -521,7 +594,9 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
         paid: totalPaymentsAmount,
         allocations: allocations.length,
         depositAllocations: hasDepositAllocs ? depositAllocations.length : 0,
-        excess: hasExcess ? excess : 0,
+        depositApplied: depositAppliedTotal,
+        appliedToOrders: Math.round((appliedCashTotal + depositAppliedTotal) * 100) / 100,
+        excess: hasEffectiveExcess ? effectiveExcess : 0,
         mode: 'allocated',
       })
     }

@@ -81,6 +81,8 @@ function PaymentPageContent() {
   const [saleEndpoint, setSaleEndpoint] = useState('/api/sales')
   const [returnUrl, setReturnUrl] = useState('/dashboard/sales')
   const [saleType, setSaleType] = useState<'retail' | 'wholesale'>('retail')
+  const [onlineOrderId, setOnlineOrderId] = useState<string | null>(null)
+  const [source, setSource] = useState<string>('pos')
   
   // Payment entries state
   const [paymentEntries, setPaymentEntries] = useState<PaymentEntry[]>([])
@@ -154,14 +156,19 @@ function PaymentPageContent() {
         if (data.saleEndpoint) setSaleEndpoint(data.saleEndpoint)
         if (data.returnUrl) setReturnUrl(data.returnUrl)
         if (data.saleType) setSaleType(data.saleType)
-        // Branch details snapshot (captured at Complete Sale from the branch
-        // store) — instant receipt details, works offline.
         if (data.branch?.name) setBranchSnapshot(data.branch)
-        // Restore the idempotency key minted when the cashier hit "Complete Sale".
         if (data.idempotencyKey) setIdempotencyKey(data.idempotencyKey)
+        // Online order fields
+        if (data.onlineOrderId) setOnlineOrderId(data.onlineOrderId)
+        if (data.source) setSource(data.source)
+        // Auto-select linked customer
+        if (data.customerId) {
+          fetch(`/api/customers/${data.customerId}`)
+            .then(r => r.ok ? r.json() : null)
+            .then(d => { if (d?.customer) setSelectedCustomer(d.customer) })
+            .catch(() => {})
+        }
         setLoading(false)
-        // Pass the branchId that was captured at cart-submission time so we
-        // always fetch the correct branch, not whatever the cookie says now.
         fetchUserInfo(data.branchId || null, data.branch || null)
       } catch {
         router.push('/dashboard/sales')
@@ -696,6 +703,8 @@ function PaymentPageContent() {
         customerId: selectedCustomer?._id || null,
         customerName: selectedCustomer?.name || '',
         saleType,
+        source: source || 'pos',
+        ...(onlineOrderId ? { onlineOrderId } : {}),
         payments: completedPayments.map(p => ({
           method: p.method === 'mpesa_stk' || p.method === 'mpesa_manual' ? 'mobile_money' : 
                   p.method === 'custom' ? 'custom' : 

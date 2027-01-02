@@ -16,7 +16,7 @@ import {
 import { Label } from '@/components/ui/label'
 import { Separator } from '@/components/ui/separator'
 import { Dialog, DialogContent, DialogTitle, DialogDescription } from '@/components/ui/dialog'
-import { Plus, Minus, X, Search, AlertCircle, Clock, Layers, ChevronDown, ChevronUp } from 'lucide-react'
+import { Plus, Minus, X, Search, AlertCircle, Clock, Layers, ChevronDown, ChevronUp, ShoppingCart } from 'lucide-react'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { toast } from 'sonner'
 import { PermissionGuard } from '@/components/auth/permission-guard'
@@ -100,14 +100,23 @@ function SalesPageContent() {
   const [cart, setCart] = useState<CartItem[]>(() => {
     if (typeof window === 'undefined') return []
     try {
-      // Check if coming from quotation first
+      // Check if coming from online order first
+      const onlineHandoff = sessionStorage.getItem('pendingOnlineOrder')
+      if (onlineHandoff) {
+        const data = JSON.parse(onlineHandoff)
+        // Do NOT remove here — the useEffect reads it too for context fields
+        // Return the items so the cart is populated synchronously
+        return (data.items || []) as CartItem[]
+      }
+
+      // Check if coming from quotation
       const quotationCart = sessionStorage.getItem('quotationCart')
       if (quotationCart) {
         const items = JSON.parse(quotationCart)
-        sessionStorage.removeItem('quotationCart') // Clear after loading
+        sessionStorage.removeItem('quotationCart')
         return items
       }
-      
+
       // Otherwise load active cart
       const saved = sessionStorage.getItem('activeCart')
       return saved ? JSON.parse(saved) : []
@@ -143,6 +152,22 @@ function SalesPageContent() {
   // (the hold's original branch); null means "built here" (store branch).
   // The sale is attributed to this branch, so stock/price/cart always agree.
   const [heldBranchId, setHeldBranchId] = useState<string | null>(null)
+
+  // ── Online order context ───────────────────────────────────────────────────
+  // Set when this cart was opened via "Process in POS" from an online order.
+  const [onlineOrderContext, setOnlineOrderContext] = useState<{
+    onlineOrderId:   string
+    reference:       string
+    branchId:        string | null
+    branchName:      string
+    customerId:      string | null
+    customerName:    string
+    customerPhone:   string
+    deliveryAddress: string
+    orderNotes:      string
+  } | null>(null)
+  const [branchMismatch, setBranchMismatch] = useState(false)
+  const [onlineCustomer, setOnlineCustomer] = useState<{ _id: string; name: string; phone: string } | null>(null)
   // Branch-level pricing config: pricingType drives the initial wholesale mode,
   // allowModeToggle controls whether the cashier can override it.
   const [branchPricingConfig, setBranchPricingConfig] = useState<{
@@ -232,6 +257,24 @@ function SalesPageContent() {
     fetchUserInfo()
     initAutoSync()
     
+    // Check if coming from online order handoff
+    if (typeof window !== 'undefined') {
+      const handoff = sessionStorage.getItem('pendingOnlineOrder')
+      if (handoff) {
+        try {
+          const data = JSON.parse(handoff)
+          sessionStorage.removeItem('pendingOnlineOrder')  // consume once
+          setOnlineOrderContext(data)
+          if (data.customerId) {
+            fetch(`/api/customers/${data.customerId}`)
+              .then(r => r.ok ? r.json() : null)
+              .then(d => { if (d?.customer) setOnlineCustomer(d.customer) })
+              .catch(() => {})
+          }
+        } catch { /* malformed handoff — ignore */ }
+      }
+    }
+
     // Check if coming from quotation
     if (typeof window !== 'undefined') {
       const params = new URLSearchParams(window.location.search)
@@ -259,6 +302,15 @@ function SalesPageContent() {
       document.removeEventListener('visibilitychange', onVisible)
     }
   }, [])
+
+  // Detect branch mismatch when online order context and store branch are both known
+  useEffect(() => {
+    if (onlineOrderContext?.branchId && storeBranchId) {
+      setBranchMismatch(onlineOrderContext.branchId !== storeBranchId)
+    } else {
+      setBranchMismatch(false)
+    }
+  }, [onlineOrderContext?.branchId, storeBranchId])
 
   useEffect(() => {
     sessionStorage.setItem('activeCart', JSON.stringify(cart))
@@ -926,11 +978,15 @@ function SalesPageContent() {
       returnUrl: '/dashboard/sales',
       saleType: isWholesaleMode ? 'wholesale' : 'retail',
       branchId: branchForSale
-        // Legacy fallback: store not yet hydrated — last resort, cookie
         || document.cookie.split('; ').find(r => r.startsWith('selected_branch='))?.split('=')[1]
         || null,
       branch: branchSnapshot,
       idempotencyKey,
+      // Online order fields — null for walk-in sales
+      onlineOrderId: onlineOrderContext?.onlineOrderId || null,
+      source:        onlineOrderContext ? 'online' : 'pos',
+      customerId:    onlineCustomer?._id || null,
+      customerName:  onlineCustomer?.name || '',
     }))
     router.push('/dashboard/sales/payment')
   }
@@ -942,6 +998,8 @@ function SalesPageContent() {
     setCart([])
     setCartDiscount(0)
     setHeldBranchId(null)
+    setOnlineOrderContext(null)
+    setOnlineCustomer(null)
     sessionStorage.removeItem('activeCart')
     sessionStorage.removeItem('activeCartDiscount')
   }
@@ -1276,6 +1334,42 @@ function SalesPageContent() {
                 )}
               </div>
             </CardHeader>
+            {/* ── Online Order banner ─────────────────────────────────── */}
+            {onlineOrderContext && (
+              <div className="px-4 pb-2 space-y-2">
+                <div className="flex items-center justify-between gap-2 bg-blue-50 border border-blue-200 rounded-lg px-3 py-2">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <ShoppingCart size={14} className="text-blue-600 shrink-0" />
+                    <div className="min-w-0">
+                      <p className="text-xs font-semibold text-blue-800 truncate">
+                        Online Order · {onlineOrderContext.reference}
+                      </p>
+                      <p className="text-[10px] text-blue-600 truncate">
+                        {onlineOrderContext.customerName}
+                        {onlineOrderContext.deliveryAddress && ` — ${onlineOrderContext.deliveryAddress}`}
+                      </p>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => { setOnlineOrderContext(null); setOnlineCustomer(null); setBranchMismatch(false) }}
+                    className="shrink-0 text-blue-400 hover:text-blue-700 transition-colors"
+                    title="Detach online order link"
+                  >
+                    <X size={14} />
+                  </button>
+                </div>
+                {branchMismatch && (
+                  <Alert className="py-2 border-amber-200 bg-amber-50">
+                    <AlertCircle size={14} className="text-amber-600" />
+                    <AlertDescription className="text-xs text-amber-700 ml-1">
+                      Order was for <strong>{onlineOrderContext.branchName}</strong> but you are on a different branch.
+                      Stock will be deducted from your active branch.
+                    </AlertDescription>
+                  </Alert>
+                )}
+              </div>
+            )}
             <CardContent className="max-h-[400px] overflow-y-auto space-y-3">
               {cart.length === 0 ? (
                 <p className="text-center text-muted-foreground py-8">Cart is empty</p>

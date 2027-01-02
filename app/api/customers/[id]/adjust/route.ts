@@ -116,6 +116,7 @@ export async function POST(
       customer.ledger.push({
         date:            new Date(),
         type:            'adjustment',
+        adjustTrack:     'credit',
         amount:          roundedAmount,
         balance:         customer.creditBalance,
         note:            String(reason).trim(),
@@ -187,6 +188,7 @@ export async function POST(
       customer.ledger.push({
         date:            new Date(),
         type:            'adjustment',
+        adjustTrack:     'deposit',
         amount:          actualDelta,
         balance:         newCustomerDepositBalance,
         note:            String(reason).trim(),
@@ -222,6 +224,7 @@ export async function POST(
     customer.ledger.push({
       date:            new Date(),
       type:            'adjustment',
+      adjustTrack:     'deposit',
       amount:          actualDelta,
       balance:         customer.depositBalance,
       note:            String(reason).trim(),

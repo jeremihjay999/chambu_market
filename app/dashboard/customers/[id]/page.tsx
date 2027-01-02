@@ -29,6 +29,8 @@ interface LedgerEntry {
   paymentMethod?: string
   collectedByName?: string   // resolved by GET endpoint
   collectedByType?: string
+  adjustTrack?: 'credit' | 'deposit'   // present on type='adjustment' entries
+  saleIds?: string[]                   // all orders a multi-order payment settled
 }
 
 interface Customer {
@@ -144,7 +146,7 @@ interface PayEntry {
   customMethodName: string
 }
 
-type PageTab      = 'orders' | 'unallocated' | 'deposits'
+type PageTab      = 'orders' | 'unallocated' | 'deposits' | 'adjustments'
 type HistoryFilter = 'all' | 'unsettled' | 'paid'
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
@@ -443,9 +445,18 @@ function CustomerDetailContent() {
   const unallocatedPayments = useMemo(() => {
     if (!customer?.ledger) return []
     return [...customer.ledger]
-      .filter(e => e.type === 'payment' && !e.saleId)
+      .filter(e => e.type === 'payment' && !e.saleId && !(e.saleIds && e.saleIds.length))
       .sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime())
   }, [customer])
+
+  // ── Derived: manual adjustment ledger entries ────────────────────────────
+  const adjustmentEntries = useMemo(() => {
+    if (!customer?.ledger) return []
+    return [...customer.ledger]
+      .filter(e => e.type === 'adjustment')
+      .sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime())
+  }, [customer])
+  const adjustmentsCount = adjustmentEntries.length
 
   // ── Derived: tab badge counts ─────────────────────────────────────────────
   const unallocatedCount = unallocatedPayments.length
@@ -503,10 +514,12 @@ function CustomerDetailContent() {
     [storeCreditEntries]
   )
   const totalIncoming    = totalPaymentsNum + depositUseNum
-  const totalAllocated   = cashAllocTotal
-  const unallocatedNum   = Math.round((totalIncoming - totalAllocated) * 100) / 100
+  // Surplus counts ONLY real money beyond the typed order rows. Store-credit
+  // draws are attributed to orders server-side and never become new store
+  // credit — including them here double-counted the surplus.
+  const unallocatedNum   = Math.max(0, Math.round((totalPaymentsNum - cashAllocTotal) * 100) / 100)
   const isExcess         = unallocatedNum > 0.01
-  const isUnder          = unallocatedNum < -0.01
+  const isUnder          = cashAllocTotal > totalIncoming + 0.01
   const availableDeposit = activeDeposits.filter(d => d.status === 'active' || d.status === 'partial').reduce((s, d) => s + (d.balance || 0), 0)
 
   const canSubmitPay = totalIncoming > 0 &&
@@ -559,8 +572,10 @@ function CustomerDetailContent() {
       .filter(r => (parseFloat(r.amount) || 0) > 0)
       .map(r => ({ saleId: r.saleId, amount: parseFloat(r.amount) }))
 
-    // Build deposit allocations from store_credit entries — FIFO across active deposits
-    const depositAllocs: Array<{ depositId: string; amount: number; saleId?: string }> = []
+    // Build deposit allocations from store_credit entries — FIFO across
+    // active deposits. NO saleId: the SERVER decides which unsettled orders
+    // each draw settles (oldest first, capped per order's remaining debt).
+    const depositAllocs: Array<{ depositId: string; amount: number }> = []
     if (depositUseNum > 0 && activeDeposits.length > 0) {
       let remaining = depositUseNum
       for (const dep of activeDeposits) {
@@ -568,12 +583,7 @@ function CustomerDetailContent() {
         if (!dep.balance || dep.balance <= 0) continue          // skip zero-balance deposits
         const draw = Math.round(Math.min(remaining, dep.balance) * 100) / 100
         if (draw <= 0) continue                                  // never push a zero-amount entry
-        const firstUnsettled = allocRows.find(r => r.currentDebt > (parseFloat(r.amount) || 0))
-        depositAllocs.push({
-          depositId: dep._id,
-          amount:    draw,
-          saleId:    firstUnsettled?.saleId,
-        })
+        depositAllocs.push({ depositId: dep._id, amount: draw })
         remaining = Math.round((remaining - draw) * 100) / 100
       }
     }
@@ -903,16 +913,18 @@ function CustomerDetailContent() {
             </div>
 
             {/* ── Tabs ─────────────────────────────────────────────────────── */}
-            <div className="flex gap-0 border-b border-gray-200">
+            <div className="flex flex-wrap gap-x-0 border-b border-gray-200">
               {([
                 { key: 'orders',      label: 'Orders',               count: sales.length },
                 { key: 'unallocated', label: 'Unallocated Payments', count: unallocatedCount },
                 { key: 'deposits',    label: 'Store Credit',         count: depositsCount },
+                { key: 'adjustments', label: 'Adjustments',          count: adjustmentsCount },
               ] as { key: PageTab; label: string; count: number }[]).map(tab => (
                 <button key={tab.key} onClick={() => {
                     setActiveTab(tab.key)
-                    // Load ledger lazily the first time Unallocated tab is opened
-                    if (tab.key === 'unallocated') loadLedger()
+                    // Load ledger lazily the first time Unallocated/Adjustments
+                    // tabs are opened — both read the embedded ledger array.
+                    if (tab.key === 'unallocated' || tab.key === 'adjustments') loadLedger()
                   }}
                   className={`flex items-center gap-2 px-4 py-2.5 text-sm font-medium border-b-2 transition-colors -mb-px ${
                     activeTab === tab.key
@@ -924,6 +936,7 @@ function CustomerDetailContent() {
                     <span className={`text-xs px-1.5 py-0.5 rounded-full font-semibold ${
                       tab.key === 'unallocated' ? 'bg-amber-100 text-amber-700' :
                       tab.key === 'deposits'    ? 'bg-teal-100 text-teal-700'   :
+                      tab.key === 'adjustments' ? 'bg-orange-100 text-orange-700' :
                                                   'bg-gray-100 text-gray-600'
                     }`}>{tab.count}</span>
                   )}
@@ -1176,6 +1189,84 @@ function CustomerDetailContent() {
                         </div>
                       )
                     })}
+                  </div>
+                )}
+              </div>
+            )}
+
+            {/* ══════════════════════════════════════════════════════════════
+                TAB: Adjustments (manual balance corrections)
+            ══════════════════════════════════════════════════════════════ */}
+            {activeTab === 'adjustments' && (
+              <div>
+                {ledgerLoading ? (
+                  <div className="py-16 text-center text-sm text-gray-400 bg-white rounded-lg border border-gray-200">
+                    <p>Loading adjustment history…</p>
+                  </div>
+                ) : adjustmentEntries.length === 0 ? (
+                  <div className="py-16 text-center text-sm text-gray-400 bg-white rounded-lg border border-gray-200">
+                    <SlidersHorizontal size={32} className="mx-auto mb-3 text-gray-300 rotate-90" />
+                    <p className="font-medium">No manual adjustments</p>
+                    <p className="text-xs mt-1">
+                      Balance corrections posted by the owner will appear here.
+                    </p>
+                  </div>
+                ) : (
+                  <div className="space-y-2">
+                    {adjustmentEntries.map(entry => {
+                      const isDepositTrack =
+                        entry.adjustTrack === 'deposit' || (!!entry.depositId && entry.adjustTrack !== 'credit')
+                      const reduced = (entry.amount ?? 0) < 0
+                      return (
+                        <div key={entry._id || entry.date} className="bg-white rounded-lg border border-orange-200 overflow-hidden">
+                          <div className="flex items-start gap-3 px-4 py-3">
+                            <div className="w-8 h-8 rounded-full bg-orange-100 flex items-center justify-center shrink-0">
+                              <SlidersHorizontal size={14} className="text-orange-600 rotate-90" />
+                            </div>
+                            <div className="flex-1 min-w-0">
+                              <div className="flex items-center gap-2 flex-wrap">
+                                <span className="text-sm font-semibold text-gray-900">
+                                  {isDepositTrack ? 'Deposit balance' : 'Debt balance'} correction
+                                </span>
+                                <span className={`text-xs font-semibold rounded px-1.5 py-0.5 ${
+                                  reduced
+                                    ? 'bg-green-50 text-green-700 border border-green-200'
+                                    : 'bg-orange-50 text-orange-700 border border-orange-200'
+                                }`}>
+                                  {reduced ? '−' : '+'}KES {Math.abs(entry.amount ?? 0).toLocaleString()}
+                                </span>
+                              </div>
+                              <p className="text-xs text-gray-500 mt-0.5">
+                                {fmtDate(entry.date)} at {fmtTime(entry.date)}
+                                {entry.collectedByName && <> · by {entry.collectedByName}</>}
+                              </p>
+                              {entry.note ? (
+                                <p className="text-xs text-gray-600 mt-1.5 bg-gray-50 border border-gray-100 rounded px-2.5 py-1.5">
+                                  {entry.note}
+                                </p>
+                              ) : null}
+                            </div>
+                            <div className="text-right shrink-0">
+                              <p className="text-[10px] uppercase tracking-wide text-gray-400 font-semibold">
+                                Balance after
+                              </p>
+                              <p className={`text-sm font-bold ${isDepositTrack ? 'text-teal-700' : (entry.balance ?? 0) > 0 ? 'text-red-600' : 'text-green-600'}`}>
+                                KES {(entry.balance ?? 0).toLocaleString()}
+                              </p>
+                            </div>
+                          </div>
+                        </div>
+                      )
+                    })}
+
+                    {isOwner && (
+                      <button
+                        onClick={() => router.push('/dashboard/reports/adjustments')}
+                        className="w-full py-2 text-xs font-semibold text-orange-600 hover:text-orange-700 hover:bg-orange-50 rounded-lg border border-dashed border-orange-300 transition-colors"
+                      >
+                        View all adjustments across all customers →
+                      </button>
+                    )}
                   </div>
                 )}
               </div>
@@ -1555,6 +1646,12 @@ function CustomerDetailContent() {
                   <span className="text-gray-600">Allocated to orders</span>
                   <span className="font-semibold text-gray-900">{fmtKES(cashAllocTotal)}</span>
                 </div>
+                {depositUseNum > 0 && (
+                  <div className="flex justify-between mt-0.5 text-teal-700 font-semibold">
+                    <span>Store credit drawn — settles orders</span>
+                    <span>{fmtKES(depositUseNum)}</span>
+                  </div>
+                )}
                 {isExcess && (
                   <div className="flex justify-between mt-0.5 text-blue-700 font-semibold">
                     <span>Excess → store credit</span>
@@ -1563,8 +1660,8 @@ function CustomerDetailContent() {
                 )}
                 {isUnder && (
                   <div className="flex justify-between mt-0.5 text-amber-700 font-semibold">
-                    <span>Still unallocated</span>
-                    <span>{fmtKES(Math.abs(unallocatedNum))}</span>
+                    <span>Shortfall — add payment or store credit</span>
+                    <span>{fmtKES(Math.max(0, Math.round((cashAllocTotal - totalIncoming) * 100) / 100))}</span>
                   </div>
                 )}
                 {!isExcess && !isUnder && (

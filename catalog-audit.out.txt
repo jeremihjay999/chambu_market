@@ -1,0 +1,1729 @@
+﻿
+CATALOG AUDIT — tenant="newnyamakimaelectricals"
+
+    ✓ ADMIN DB: connected db=test
+    ✓ TENANT DB: connected db=newnyamakimaelectricals
+════ A. MISPRICED CARDS (buyingPrice > price the card sells at) ════
+
+  Card 6aca1b293a0c3af4c89f40ec
+    identity : Gypsum Screws | Gypsum Screw | 1 Inch
+    category=Restored unit=— barcode="—" lotContainer="—" lotSize=1 trackLots=false
+    prices   : buying=55 selling=1.5 wholesale=1
+    evidence : 157 sale lines, qty=13894, branches=[KUTUS, MURANGA, Mobile], sold at unit prices min/med/max = 0.63 / 1.2 / 100
+    stock    : none
+    ▶ ACTION : set per-unit buyingPrice (suggest ≈ 0.94 if this card trades per unit; if it truly trades per container, set lotContainerName/lotSize instead)
+
+  Card 6aeaef780b165f3ca484068b
+    identity : single | evin | 1.5 | black
+    category=Wiring unit=piece barcode="—" lotContainer="—" lotSize=1 trackLots=false
+    prices   : buying=1,800 selling=2,000 wholesale=2,000
+    evidence : 2 sale lines, qty=360, branches=[Mobile], sold at unit prices min/med/max = 21.11 / 21.67 / 22.22
+    stock    : none
+    ▶ ACTION : set per-unit buyingPrice (suggest ≈ 16.9 if this card trades per unit; if it truly trades per container, set lotContainerName/lotSize instead)
+
+  Card 6af2c7cc4c959e98dcae03c0
+    identity : HHHH | HHH | red | 2.5
+    category=Wiring unit=piece barcode="—" lotContainer="—" lotSize=1 trackLots=false
+    prices   : buying=4,500 selling=75 wholesale=6,200
+    evidence : 1 sale lines, qty=90, branches=[Mobile], sold at unit prices min/med/max = 63.33 / 63.33 / 63.33
+    stock    : none
+    ▶ ACTION : set per-unit buyingPrice (suggest ≈ 49.4 if this card trades per unit; if it truly trades per container, set lotContainerName/lotSize instead)
+
+  Card 6af2c7ce4c959e98dcae03c6
+    identity : J=- | NNN | black | 2.5
+    category=Wiring unit=piece barcode="—" lotContainer="—" lotSize=1 trackLots=false
+    prices   : buying=4,500 selling=75 wholesale=6,200
+    evidence : 1 sale lines, qty=90, branches=[Mobile], sold at unit prices min/med/max = 63.33 / 63.33 / 63.33
+    stock    : none
+    ▶ ACTION : set per-unit buyingPrice (suggest ≈ 49.4 if this card trades per unit; if it truly trades per container, set lotContainerName/lotSize instead)
+
+  Card 6aeaef790b165f3ca4840691
+    identity : single | evin | 1.5 | green
+    category=Wiring unit=piece barcode="—" lotContainer="—" lotSize=1 trackLots=false
+    prices   : buying=1,800 selling=2,000 wholesale=2,000
+    evidence : 1 sale lines, qty=180, branches=[Mobile], sold at unit prices min/med/max = 21.11 / 21.11 / 21.11
+    stock    : none
+    ▶ ACTION : set per-unit buyingPrice (suggest ≈ 16.47 if this card trades per unit; if it truly trades per container, set lotContainerName/lotSize instead)
+
+  Card 6aeaef760b165f3ca4840685
+    identity : single | evin | 1.5 | red
+    category=Wiring unit=piece barcode="—" lotContainer="—" lotSize=1 trackLots=false
+    prices   : buying=1,800 selling=2,000 wholesale=2,000
+    evidence : 2 sale lines, qty=180, branches=[Mobile], sold at unit prices min/med/max = 21.11 / 21.67 / 22.22
+    stock    : none
+    ▶ ACTION : set per-unit buyingPrice (suggest ≈ 16.9 if this card trades per unit; if it truly trades per container, set lotContainerName/lotSize instead)
+
+  Card 6af6c4f8c2142d4de56c5262
+    identity : coaxial | phelister | (54) meters) | 60yards
+    category=Wiring unit=piece barcode="—" lotContainer="—" lotSize=1 trackLots=false
+    prices   : buying=580 selling=750 wholesale=0
+    evidence : 4 sale lines, qty=173, branches=[Mobile, KUTUS], sold at unit prices min/med/max = 11.86 / 12.43 / 750
+    stock    : none
+    ▶ ACTION : set per-unit buyingPrice (suggest ≈ 9.7 if this card trades per unit; if it truly trades per container, set lotContainerName/lotSize instead)
+
+  Card 6aca1b293a0c3af4c89f419e
+    identity : Steel Nails | HT | 2.5 Inch
+    category=Hardware & Fasteners unit=Metres barcode="—" lotContainer="—" lotSize=1 trackLots=false
+    prices   : buying=140 selling=190 wholesale=0
+    evidence : 6 sale lines, qty=579, branches=[KUTUS, Mobile], sold at unit prices min/med/max = 1.67 / 5 / 5
+    stock    : none
+    ▶ ACTION : set per-unit buyingPrice (suggest ≈ 3.9 if this card trades per unit; if it truly trades per container, set lotContainerName/lotSize instead)
+
+  Card 6b2941537f10f81488e38245
+    identity : coaxial | phelister | 35mtrs
+    category=Wiring unit=piece barcode="—" lotContainer="—" lotSize=1 trackLots=false
+    prices   : buying=280 selling=20 wholesale=350
+    evidence : 2 sale lines, qty=38, branches=[MURANGA], sold at unit prices min/med/max = 10 / 20 / 30
+    stock    : none
+    ▶ ACTION : set per-unit buyingPrice (suggest ≈ 15.6 if this card trades per unit; if it truly trades per container, set lotContainerName/lotSize instead)
+
+  Card 6ae595907cd6f7af87970490
+    identity : floodlight | Modi | 200w | solar
+    category=Lighting unit=piece barcode="—" lotContainer="—" lotSize=1 trackLots=false
+    prices   : buying=3,500 selling=4,000 wholesale=3,500
+    evidence : 17 sale lines, qty=21, branches=[KUTUS], sold at unit prices min/med/max = 3,000 / 3,200 / 3,300
+    stock    : none
+    ▶ ACTION : set per-unit buyingPrice (suggest ≈ 2,496 if this card trades per unit; if it truly trades per container, set lotContainerName/lotSize instead)
+
+  Card 6af6be8ea282315dca000102
+    identity : fllodlight solar | vellmax | solar | 100w
+    category=Lighting unit=piece barcode="—" lotContainer="—" lotSize=1 trackLots=false
+    prices   : buying=2,500 selling=4,000 wholesale=3,800
+    evidence : 1 sale lines, qty=5, branches=[Mobile], sold at unit prices min/med/max = 1,500 / 1,500 / 1,500
+    stock    : none
+    ▶ ACTION : set per-unit buyingPrice (suggest ≈ 1,170 if this card trades per unit; if it truly trades per container, set lotContainerName/lotSize instead)
+
+  Card 6adee736d05c76349d7f5db7
+    identity : Antique Bulb | Glolit | FILAMENT
+    category=Lighting unit=piece barcode="—" lotContainer="—" lotSize=1 trackLots=false
+    prices   : buying=140 selling=200 wholesale=250
+    evidence : 6 sale lines, qty=145, branches=[KUTUS, MURANGA], sold at unit prices min/med/max = 130 / 130 / 150
+    stock    : none
+    ▶ ACTION : set per-unit buyingPrice (suggest ≈ 101.4 if this card trades per unit; if it truly trades per container, set lotContainerName/lotSize instead)
+
+  Card 6aca1b293a0c3af4c89f3e56
+    identity : Flood Light | MiniFlood | 50W | AC
+    category=Lighting unit=Pieces barcode="—" lotContainer="—" lotSize=1 trackLots=false
+    prices   : buying=1,100 selling=1,500 wholesale=1,400
+    evidence : 5 sale lines, qty=7, branches=[KUTUS], sold at unit prices min/med/max = 850 / 900 / 1,200
+    stock    : none
+    ▶ ACTION : set per-unit buyingPrice (suggest ≈ 702 if this card trades per unit; if it truly trades per container, set lotContainerName/lotSize instead)
+
+  Card 6aca1b293a0c3af4c89f3faa
+    identity : Contactor | Joyelec | 60A | D4011
+    category=Electrical Protection & Control unit=Pieces barcode="—" lotContainer="—" lotSize=1 trackLots=false
+    prices   : buying=2,000 selling=2,000 wholesale=1,850
+    evidence : 5 sale lines, qty=6, branches=[KUTUS, MURANGA], sold at unit prices min/med/max = 1,800 / 1,800 / 1,850
+    stock    : none
+    ▶ ACTION : set per-unit buyingPrice (suggest ≈ 1,404 if this card trades per unit; if it truly trades per container, set lotContainerName/lotSize instead)
+
+  Card 6aded9223a03567f65dbad44
+    identity : Data Cable | Oraimo | Type C
+    category=Phone Accessories unit=piece barcode="—" lotContainer="—" lotSize=1 trackLots=false
+    prices   : buying=55 selling=100 wholesale=75
+    evidence : 7 sale lines, qty=35, branches=[MURANGA], sold at unit prices min/med/max = 30 / 30 / 100
+    stock    : none
+    ▶ ACTION : set per-unit buyingPrice (suggest ≈ 23.4 if this card trades per unit; if it truly trades per container, set lotContainerName/lotSize instead)
+
+  Card 6aded91e3a03567f65dbad32
+    identity : Wall Plug | Generic | 8mm
+    category=Wiring Accessories unit=Pieces barcode="—" lotContainer="—" lotSize=1 trackLots=false
+    prices   : buying=150 selling=250 wholesale=200
+    evidence : 1 sale lines, qty=5, branches=[MURANGA], sold at unit prices min/med/max = 10 / 10 / 10
+    stock    : none
+    ▶ ACTION : set per-unit buyingPrice (suggest ≈ 7.8 if this card trades per unit; if it truly trades per container, set lotContainerName/lotSize instead)
+
+  Card 6aca1b293a0c3af4c89f3fa5
+    identity : Cutout | HG Marcos | Single
+    category=Restored unit=— barcode="—" lotContainer="—" lotSize=1 trackLots=false
+    prices   : buying=380 selling=500 wholesale=450
+    evidence : 15 sale lines, qty=19, branches=[KUTUS, Mobile, MURANGA], sold at unit prices min/med/max = 250 / 350 / 500
+    stock    : none
+    ▶ ACTION : set per-unit buyingPrice (suggest ≈ 273 if this card trades per unit; if it truly trades per container, set lotContainerName/lotSize instead)
+
+  Card 6b0c700d26382e72333ced57
+    identity : Flex | Ektk | 2.5 | Black
+    category=Wiring unit=Yards barcode="—" lotContainer="—" lotSize=1 trackLots=false
+    prices   : buying=42 selling=80 wholesale=52.74
+    evidence : 1 sale lines, qty=91, branches=[KUTUS], sold at unit prices min/med/max = 37.36 / 37.36 / 37.36
+    stock    : none
+    ▶ ACTION : set per-unit buyingPrice (suggest ≈ 29.14 if this card trades per unit; if it truly trades per container, set lotContainerName/lotSize instead)
+
+  Card 6aca1b293a0c3af4c89f3f15
+    identity : Infrared Motion Sensor | PBS Royalty | Generic
+    category=Sensors unit=Pieces barcode="—" lotContainer="—" lotSize=1 trackLots=false
+    prices   : buying=690 selling=750 wholesale=650
+    evidence : 7 sale lines, qty=10, branches=[KUTUS, MURANGA], sold at unit prices min/med/max = 600 / 650 / 760
+    stock    : none
+    ▶ ACTION : set per-unit buyingPrice (suggest ≈ 507 if this card trades per unit; if it truly trades per container, set lotContainerName/lotSize instead)
+
+  Card 6acf2d6437675804982f58b2
+    identity : Element | lorenzett | ducha
+    category=Heating & Water Heaters unit=Pieces barcode="—" lotContainer="—" lotSize=1 trackLots=false
+    prices   : buying=210 selling=350 wholesale=250
+    evidence : 4 sale lines, qty=4, branches=[KUTUS, MURANGA], sold at unit prices min/med/max = 150 / 150 / 250
+    stock    : none
+    ▶ ACTION : set per-unit buyingPrice (suggest ≈ 117 if this card trades per unit; if it truly trades per container, set lotContainerName/lotSize instead)
+
+  Card 6af451e50a5abc3fd52cfe17
+    identity : Bell switch | Tronic | waterproof | Tronic
+    category=Wiring unit=piece barcode="—" lotContainer="—" lotSize=1 trackLots=false
+    prices   : buying=420 selling=650 wholesale=600
+    evidence : 1 sale lines, qty=1, branches=[MURANGA], sold at unit prices min/med/max = 230 / 230 / 230
+    stock    : none
+    ▶ ACTION : set per-unit buyingPrice (suggest ≈ 179.4 if this card trades per unit; if it truly trades per container, set lotContainerName/lotSize instead)
+
+  Card 6ad2290619d01191689d15fe
+    identity : cable ties | nylon | 150mm | white
+    category=Tools & Measurement unit=piece barcode="—" lotContainer="—" lotSize=1 trackLots=false
+    prices   : buying=1.8 selling=5 wholesale=0.96
+    evidence : 5 sale lines, qty=570, branches=[KUTUS], sold at unit prices min/med/max = 0.8 / 1.6 / 5
+    stock    : none
+    ▶ ACTION : set per-unit buyingPrice (suggest ≈ 1.25 if this card trades per unit; if it truly trades per container, set lotContainerName/lotSize instead)
+
+  Card 6adf20f4a751b5b9409c6bf6
+    identity : Multimeter small | Generic | Small
+    category=Tools & Measurement unit=Pieces barcode="—" lotContainer="—" lotSize=1 trackLots=false
+    prices   : buying=480 selling=800 wholesale=680
+    evidence : 1 sale lines, qty=1, branches=[MURANGA], sold at unit prices min/med/max = 400 / 400 / 400
+    stock    : none
+    ▶ ACTION : set per-unit buyingPrice (suggest ≈ 312 if this card trades per unit; if it truly trades per container, set lotContainerName/lotSize instead)
+
+  Card 6aca1b293a0c3af4c89f4152
+    identity : Single Cable | GX | 1.5mm | Black
+    category=Wiring Accessories unit=Metres barcode="—" lotContainer="—" lotSize=1 trackLots=false
+    prices   : buying=39.17 selling=45 wholesale=41.39
+    evidence : 1 sale lines, qty=180, branches=[KUTUS], sold at unit prices min/med/max = 38.89 / 38.89 / 38.89
+    stock    : none
+    ▶ ACTION : set per-unit buyingPrice (suggest ≈ 30.33 if this card trades per unit; if it truly trades per container, set lotContainerName/lotSize instead)
+
+  Card 6aca1b293a0c3af4c89f3ecc
+    identity : Flourescent Tube | MAX | 2FT
+    category=Lighting unit=Pieces barcode="—" lotContainer="—" lotSize=1 trackLots=false
+    prices   : buying=134 selling=200 wholesale=150
+    evidence : 1 sale lines, qty=1, branches=[KUTUS], sold at unit prices min/med/max = 100 / 100 / 100
+    stock    : none
+    ▶ ACTION : set per-unit buyingPrice (suggest ≈ 78 if this card trades per unit; if it truly trades per container, set lotContainerName/lotSize instead)
+
+  Card 6aeb54ee46699a8a4f79e7de
+    identity : Element | lorenzett | loren ultra | original
+    category=Heating & Water Heaters unit=Pieces barcode="—" lotContainer="—" lotSize=1 trackLots=false
+    prices   : buying=180 selling=300 wholesale=250
+    evidence : 1 sale lines, qty=1, branches=[MURANGA], sold at unit prices min/med/max = 150 / 150 / 150
+    stock    : none
+    ▶ ACTION : set per-unit buyingPrice (suggest ≈ 117 if this card trades per unit; if it truly trades per container, set lotContainerName/lotSize instead)
+
+  Card 6aca1b293a0c3af4c89f4163
+    identity : Single Cable | H.T.G | 1.5mm | Red
+    category=Wiring Accessories unit=Metres barcode="—" lotContainer="—" lotSize=1 trackLots=false
+    prices   : buying=39.17 selling=45 wholesale=41.39
+    evidence : 1 sale lines, qty=90, branches=[KUTUS], sold at unit prices min/med/max = 38.89 / 38.89 / 38.89
+    stock    : none
+    ▶ ACTION : set per-unit buyingPrice (suggest ≈ 30.33 if this card trades per unit; if it truly trades per container, set lotContainerName/lotSize instead)
+
+  Card 6aca1b293a0c3af4c89f40ff
+    identity : Connecter | UKK | 30A
+    category=Wiring Accessories unit=Pair (s) barcode="—" lotContainer="—" lotSize=1 trackLots=false
+    prices   : buying=30 selling=50 wholesale=40
+    evidence : 1 sale lines, qty=2, branches=[KUTUS], sold at unit prices min/med/max = 20 / 20 / 20
+    stock    : none
+    ▶ ACTION : set per-unit buyingPrice (suggest ≈ 15.6 if this card trades per unit; if it truly trades per container, set lotContainerName/lotSize instead)
+
+  total mispriced cards: 28
+
+════ B. DUPLICATE-NAME GROUPS (151) ════
+
+  Group "Bulb Holder" (25 cards, 18 with sales)
+    card 6aca1b293a0c3af4c89f3de7 | Bulb Holder | KPL | Hanging | Big | buy=40 sell=80 ws=60 | stock=none | sales: 7 lines, qty=24, medPrice=60
+    card 6aca1b293a0c3af4c89f3de8 | Bulb Holder | PBS Royalty | Straight | Big | buy=50 sell=80 ws=65 | stock=none | no sales
+    card 6aca1b293a0c3af4c89f3de9 | Bulb Holder | Tronic | Straight | Big | buy=82 sell=120 ws=100 | stock=none | sales: 4 lines, qty=13, medPrice=110
+    card 6aca1b293a0c3af4c89f3dea | Bulb Holder | Tronic | Angle | Big | buy=87 sell=120 ws=100 | stock=none | no sales
+    card 6aca1b293a0c3af4c89f3dec | Bulb Holder | Coslik | Angle | Big | buy=55 sell=80 ws=70 | stock=none | sales: 57 lines, qty=108, medPrice=80
+    card 6aca1b293a0c3af4c89f3def | Bulb Holder | DP | Angle | Big | buy=30 sell=70 ws=50 | stock=none | sales: 28 lines, qty=141, medPrice=60
+    card 6aca1b293a0c3af4c89f3df0 | Bulb Holder | KPL | Straight | Thread | buy=80 sell=120 ws=100 | stock=none | sales: 2 lines, qty=2, medPrice=100
+    card 6aca1b293a0c3af4c89f3df1 | Bulb Holder | PBS Royalty | Angle | Small | buy=25 sell=50 ws=35 | stock=none | sales: 4 lines, qty=32, medPrice=35
+    card 6aca1b293a0c3af4c89f3df2 | Bulb Holder | High Spend | Angle | Big | buy=55 sell=80 ws=70 | stock=none | sales: 10 lines, qty=38, medPrice=80
+    card 6aca1b293a0c3af4c89f3df4 | Bulb Holder | HG Macos | Straight | Thread | buy=80 sell=120 ws=95 | stock=none | sales: 1 lines, qty=1, medPrice=80
+    card 6aca1b293a0c3af4c89f3df5 | Bulb Holder | NEW OUK | Angle | Small | buy=25 sell=50 ws=35 | stock=none | sales: 22 lines, qty=113, medPrice=44
+    card 6aca1b293a0c3af4c89f3df6 | Bulb Holder | NEW OUK | Straight | Small | buy=25 sell=50 ws=35 | stock=none | sales: 1 lines, qty=10, medPrice=35
+    card 6aca1b293a0c3af4c89f3df7 | Bulb Holder | Prime Power | Straight | Small | buy=23 sell=50 ws=33 | stock=none | sales: 1 lines, qty=1, medPrice=50
+    card 6aca1b293a0c3af4c89f3df8 | Bulb Holder | DP | Ceiling Rose | Generic | buy=75 sell=120 ws=95 | stock=none | sales: 10 lines, qty=48, medPrice=100
+    card 6aca1b293a0c3af4c89f3df9 | Bulb Holder | Powermax | Ceiling Rose | Generic | buy=190 sell=250 ws=230 | stock=none | no sales
+    card 6aca1b293a0c3af4c89f3dfa | Bulb Holder | Neelux | Ceiling Rose | Generic | buy=250 sell=350 ws=0 | stock=none | no sales
+    card 6addd0a441c11911cb2fdb50 | Bulb Holder | Tronic | Straight | Big (Screw) | buy=76 sell=120 ws=100 | stock=none | no sales
+    card 6addd0a541c11911cb2fdb56 | Bulb Holder | Tronic | Straight | Big (Pin) | buy=76 sell=120 ws=100 | stock=none | no sales
+    card 6addd0a741c11911cb2fdb5c | Bulb Holder | Scanford | Angle | Big | buy=60 sell=100 ws=100 | stock=none | no sales
+    card 6addd0aa41c11911cb2fdb68 | Bulb Holder | Windsor | Angle | buy=75 sell=100 ws=100 | stock=none | sales: 4 lines, qty=6, medPrice=100
+    card 6addd0ac41c11911cb2fdb6e | Bulb Holder | Windsor | Straight | buy=70 sell=100 ws=100 | stock=none | sales: 14 lines, qty=37, medPrice=100
+    card 6aca1b293a0c3af4c89f3de6 | Bulb Holder | PBS Royalty | Hanging | Small | buy=18 sell=50 ws=25 | stock=none | sales: 40 lines, qty=257, medPrice=50
+    card 6aca1b293a0c3af4c89f3deb | Bulb Holder | Coslik | Straight | Big | buy=50 sell=80 ws=65 | stock=none | sales: 111 lines, qty=512, medPrice=80
+    card 6aca1b293a0c3af4c89f3df3 | Bulb Holder | High Spend | Straight | Small | buy=25 sell=50 ws=35 | stock=none | sales: 27 lines, qty=144, medPrice=50
+    card 6af808edcd017e555044af65 | Bulb Holder | euro-al | Straight | Small | buy=24 sell=50 ws=35 | stock=none | sales: 17 lines, qty=134, medPrice=35
+
+  Group "Bulb Holder (Cheap)" (3 cards, 3 with sales)
+    card 6aca1b293a0c3af4c89f3ded | Bulb Holder (Cheap) | DP | Straight | Big | buy=26 sell=70 ws=45 | stock=none | sales: 96 lines, qty=568, medPrice=60
+    card 6addd0a941c11911cb2fdb62 | Bulb Holder (Cheap) | DP | Angle | buy=26 sell=70 ws=45 | stock=none | sales: 20 lines, qty=51, medPrice=70
+    card 6adf1c98aed721b9ddc35d23 | Bulb Holder (Cheap) | Highspend | Straight | Small | buy=25 sell=50 ws=35 | stock=none | sales: 28 lines, qty=173, medPrice=35
+
+  Group "LED Bulb" (63 cards, 47 with sales)
+    card 6aca1b293a0c3af4c89f3dfc | LED Bulb | DP | AC | 9W | buy=55 sell=150 ws=90 | stock=none | sales: 37 lines, qty=290, medPrice=90
+    card 6aca1b293a0c3af4c89f3dfd | LED Bulb | DP | AC | 18W | buy=110 sell=200 ws=150 | stock=none | sales: 4 lines, qty=4, medPrice=200
+    card 6aca1b293a0c3af4c89f3dfe | LED Bulb | DP | AC | 20w | buy=120 sell=200 ws=145 | stock=none | sales: 1 lines, qty=1, medPrice=180
+    card 6aca1b293a0c3af4c89f3dff | LED Bulb | DP | AC | 30w | buy=200 sell=300 ws=250 | stock=none | sales: 5 lines, qty=7, medPrice=250
+    card 6aca1b293a0c3af4c89f3e02 | LED Bulb | DP | DC | 7W | buy=53 sell=100 ws=75 | stock=none | sales: 1 lines, qty=1, medPrice=100
+    card 6aca1b293a0c3af4c89f3e03 | LED Bulb | DP | DC | 3W | buy=43 sell=80 ws=55 | stock=none | no sales
+    card 6aca1b293a0c3af4c89f3e04 | LED Bulb | DP | 9W | COLORED | buy=85 sell=150 ws=105 | stock=none | sales: 11 lines, qty=35, medPrice=180
+    card 6aca1b293a0c3af4c89f3e05 | LED Bulb | DP | 7W | COLORED | buy=65 sell=100 ws=85 | stock=none | sales: 10 lines, qty=35, medPrice=150
+    card 6aca1b293a0c3af4c89f3e06 | LED Bulb | DP | 9W Motion Sensor | WHITE | buy=130 sell=200 ws=160 | stock=none | sales: 12 lines, qty=30, medPrice=200
+    card 6aca1b293a0c3af4c89f3e07 | LED Bulb | DP | Intelligent | 7W | buy=120 sell=200 ws=160 | stock=none | no sales
+    card 6aca1b293a0c3af4c89f3e0c | LED Bulb | Glolit | 9W Pin | WHITE | buy=55 sell=100 ws=80 | stock=none | sales: 4 lines, qty=31, medPrice=80
+    card 6aca1b293a0c3af4c89f3e0d | LED Bulb | Glolit | 7W Pin | WHITE | buy=47 sell=100 ws=70 | stock=none | sales: 38 lines, qty=189, medPrice=100
+    card 6aca1b293a0c3af4c89f3e0e | LED Bulb | Glolit | 9W Thread | WHITE | buy=55 sell=100 ws=80 | stock=none | sales: 1 lines, qty=2, medPrice=70
+    card 6aca1b293a0c3af4c89f3e0f | LED Bulb | Glolit | 7W Thread | WHITE | buy=47 sell=100 ws=70 | stock=none | sales: 6 lines, qty=61, medPrice=85
+    card 6aca1b293a0c3af4c89f3e10 | LED Bulb | Kehong | 9W | WHITE | buy=35 sell=80 ws=50 | stock=none | no sales
+    card 6aca1b293a0c3af4c89f3e14 | LED Bulb | Yommy | 7W | WHITE | buy=32 sell=100 ws=55 | stock=none | sales: 4 lines, qty=33, medPrice=60
+    card 6aca1b293a0c3af4c89f3e19 | LED Bulb | Tronic | Pin | 5W | buy=74 sell=100 ws=95 | stock=none | sales: 58 lines, qty=130, medPrice=100
+    card 6aca1b293a0c3af4c89f3e1a | LED Bulb | Tronic | Pin (7W) | WHITE | buy=75 sell=100 ws=95 | stock=none | sales: 8 lines, qty=8, medPrice=105
+    card 6aca1b293a0c3af4c89f3e1e | LED Bulb | Tronic | Pin (9W) | WHITE | buy=78 sell=150 ws=105 | stock=none | sales: 24 lines, qty=81, medPrice=150
+    card 6aca1b293a0c3af4c89f3e1f | LED Bulb | Tronic | Pin (12W) | WHITE | buy=96 sell=150 ws=120 | stock=none | sales: 37 lines, qty=105, medPrice=150
+    card 6aca1b293a0c3af4c89f3e20 | LED Bulb | Tronic | Thread (5W) | WHITE | buy=74 sell=100 ws=95 | stock=none | sales: 10 lines, qty=45, medPrice=100
+    card 6aca1b293a0c3af4c89f3e21 | LED Bulb | Tronic | Thread | 7w | buy=75 sell=100 ws=95 | stock=none | sales: 1 lines, qty=1, medPrice=120
+    card 6aca1b293a0c3af4c89f3e24 | LED Bulb | Afrilight | Generic (10W) | WHITE | buy=32 sell=80 ws=55 | stock=none | sales: 1 lines, qty=2, medPrice=80
+    card 6aca1b293a0c3af4c89f3e25 | LED Bulb | Afrilight | Generic (30W) | WHITE | buy=190 sell=300 ws=250 | stock=none | sales: 1 lines, qty=1, medPrice=300
+    card 6aca1b293a0c3af4c89f3e26 | LED Bulb | AVC | 5W | WHITE | buy=20 sell=80 ws=45 | stock=none | sales: 4 lines, qty=27, medPrice=47.5
+    card 6aca1b293a0c3af4c89f3e27 | LED Bulb | AVC | 5W | GREEN | buy=20 sell=40 ws=30 | stock=none | sales: 4 lines, qty=9, medPrice=30
+    card 6aca1b293a0c3af4c89f3e28 | LED Bulb | AVC | 5W | BLUE | buy=20 sell=40 ws=30 | stock=none | sales: 6 lines, qty=16, medPrice=32.5
+    card 6aca1b293a0c3af4c89f3e29 | LED Bulb | AVC | 5W | RED | buy=20 sell=40 ws=30 | stock=none | sales: 4 lines, qty=10, medPrice=30
+    card 6aca1b293a0c3af4c89f3e2a | LED Bulb | AVC | 10W | WHITE | buy=28 sell=100 ws=50 | stock=none | sales: 33 lines, qty=288, medPrice=50
+    card 6aca1b293a0c3af4c89f3e2b | LED Bulb | AVC | 10W | WHITE+BLUE | buy=50 sell=150 ws=80 | stock=none | sales: 1 lines, qty=10, medPrice=80
+    card 6aca1b293a0c3af4c89f3e2c | LED Bulb | AVC | 15W | Generic | buy=35 sell=100 ws=55 | stock=none | sales: 15 lines, qty=123, medPrice=60
+    card 6aca1b293a0c3af4c89f3e2d | LED Bulb | AVC | 7W | Generic | buy=28 sell=100 ws=50 | stock=none | sales: 16 lines, qty=88, medPrice=75
+    card 6aca1b293a0c3af4c89f3e2e | LED Bulb | AVC | 9W | Generic | buy=38 sell=100 ws=55 | stock=none | sales: 18 lines, qty=87, medPrice=100
+    card 6aca1b293a0c3af4c89f3e3c | LED Bulb | Vellmax | 5W | GREEN | buy=50 sell=100 ws=60 | stock=none | no sales
+    card 6aca1b293a0c3af4c89f3e3d | LED Bulb | Vellmax | 5W | RED | buy=50 sell=100 ws=60 | stock=none | no sales
+    card 6aca1b293a0c3af4c89f3e3e | LED Bulb | Vellmax | 5W | WHITE | buy=50 sell=100 ws=60 | stock=none | no sales
+    card 6aca1b293a0c3af4c89f3e3f | LED Bulb | Vellmax | 9W | WHITE | buy=80 sell=150 ws=90 | stock=none | no sales
+    card 6aca1b293a0c3af4c89f3e40 | LED Bulb | Vellmax | 9W | WHITE+RED | buy=80 sell=150 ws=90 | stock=none | no sales
+    card 6aca1b293a0c3af4c89f3e41 | LED Bulb | Vellmax | 12W | WHITE | buy=100 sell=200 ws=130 | stock=none | no sales
+    card 6aca1b293a0c3af4c89f3e42 | LED Bulb | Vellmax | Intelligent | 7W | buy=180 sell=250 ws=0 | stock=none | sales: 4 lines, qty=6, medPrice=205
+    card 6aca1b293a0c3af4c89f3e43 | LED Bulb | Vellmax | Intelligent (9W) | WHITE | buy=180 sell=300 ws=230 | stock=none | sales: 8 lines, qty=17, medPrice=250
+    card 6aca1b293a0c3af4c89f3e44 | LED Bulb | Vellmax | Intelligent (12W) | WHITE | buy=220 sell=350 ws=270 | stock=none | sales: 4 lines, qty=6, medPrice=350
+    card 6aca1b293a0c3af4c89f3e46 | LED Bulb | Generic | Music (6W) | WHITE | buy=450 sell=650 ws=0 | stock=none | no sales
+    card 6aca1b293a0c3af4c89f3e47 | LED Bulb | Generic | Deformable Lamp (60W) | WHITE | buy=450 sell=650 ws=550 | stock=none | no sales
+    card 6aca1b293a0c3af4c89f3e49 | LED Bulb | Generic | Deformable Lamp (60W) | COLORED | buy=450 sell=750 ws=650 | stock=none | no sales
+    card 6aca1b293a0c3af4c89f3e4a | LED Bulb | Songya | 10W | WHITE | buy=60 sell=100 ws=100 | stock=none | no sales
+    card 6aca1b293a0c3af4c89f3e4b | LED Bulb | Nice One | 5W | Red | buy=60 sell=100 ws=100 | stock=none | no sales
+    card 6aca1b293a0c3af4c89f3e4e | LED Bulb | SUN TOWN (AC) | 10W | WHITE+RED | buy=50 sell=100 ws=60 | stock=none | no sales
+    card 6addd0ae41c11911cb2fdb74 | LED Bulb | DP | AC (12W) | WHITE | buy=65 sell=150 ws=90 | stock=none | sales: 4 lines, qty=24, medPrice=150
+    card 6addd0af41c11911cb2fdb7a | LED Bulb | Sundabest | 25W | buy=160 sell=300 ws=210 | stock=none | sales: 3 lines, qty=7, medPrice=300
+    card 6addd0bbf29c90cfebc577c6 | LED Bulb | Kehong | 10W | buy=28 sell=100 ws=50 | stock=none | sales: 4 lines, qty=31, medPrice=52.5
+    card 6addd0cbf29c90cfebc5780e | LED Bulb | AVC | 12W | buy=40 sell=100 ws=65 | stock=none | sales: 1 lines, qty=2, medPrice=100
+    card 6aded200ab231d83c5edb99a | LED Bulb | AVC | 10W | GREEN | buy=50 sell=150 ws=80 | stock=none | sales: 1 lines, qty=4, medPrice=80
+    card 6aded203ab231d83c5edb9a6 | LED Bulb | Tronic | 7W | Screw | buy=75 sell=100 ws=100 | stock=none | sales: 5 lines, qty=13, medPrice=100
+    card 6adee738d05c76349d7f5dbd | LED Bulb | GFM | 5W | buy=38 sell=100 ws=50 | stock=none | sales: 4 lines, qty=10, medPrice=80
+    card 6adf20f1a751b5b9409c6bde | LED Bulb | Suntown | 7W | buy=47 sell=100 ws=60 | stock=none | sales: 1 lines, qty=1, medPrice=100
+    card 6aca1b293a0c3af4c89f3e00 | LED Bulb | DP | AC | 40w | buy=240 sell=350 ws=300 | stock=none | sales: 7 lines, qty=12, medPrice=350
+    card 6afae2942bd28d95034f3ab8 | LED Bulb | Glolit | screw | 7w | buy=47 sell=100 ws=70 | stock=none | sales: 1 lines, qty=10, medPrice=55
+    card 6b16934c3e6df2f998866eec | LED Bulb | AVC | 7w | buy=28 sell=100 ws=50 | stock=none | sales: 5 lines, qty=50, medPrice=35
+    card 6b16934d3b1dd0f602603512 | LED Bulb | AVC | 9w | buy=38 sell=100 ws=60 | stock=none | sales: 3 lines, qty=30, medPrice=50
+    card 6b16a5eae3d243b31d18fa92 | LED Bulb | AVC | round | 5w | buy=35 sell=100 ws=50 | stock=none | sales: 3 lines, qty=50, medPrice=35
+    card 6b16a5ece3d243b31d18fa98 | LED Bulb | AVC | round | 12w | buy=22 sell=100 ws=55 | stock=none | sales: 2 lines, qty=30, medPrice=40
+    card 6b2a5111d747466407309fe1 | LED Bulb | Vellmax | 9W | coloured | buy=80 sell=150 ws=130 | stock=none | no sales
+
+  Group "Bulb" (15 cards, 13 with sales)
+    card 6aca1b293a0c3af4c89f3e01 | Bulb | DP | DC | 5W | buy=42 sell=100 ws=60 | stock=none | sales: 14 lines, qty=71, medPrice=80
+    card 6aca1b293a0c3af4c89f3e13 | Bulb | Yommy | 5W | buy=28 sell=80 ws=48 | stock=none | sales: 11 lines, qty=135, medPrice=40
+    card 6aca1b293a0c3af4c89f3e4c | Bulb | Jin Wu | 5W | WHITE | buy=47 sell=100 ws=100 | stock=none | no sales
+    card 6aca1b293a0c3af4c89f3e4d | Bulb | JWDZ | 5W | WHITE | buy=38 sell=80 ws=0 | stock=none | no sales
+    card 6acf4d35c7f403ebaef52a67 | bulb | tronic | thread | 9w | buy=76 sell=150 ws=105 | stock=none | sales: 14 lines, qty=31, medPrice=150
+    card 6ae1d0a32a8430fa5aa8907d | bulb | dp | 24w | buy=150 sell=300 ws=0 | stock=none | sales: 5 lines, qty=10, medPrice=210
+    card 6ae1da8c84ebdb18f76954e0 | bulb | tronic | 12w | thread | buy=92 sell=150 ws=120 | stock=none | sales: 4 lines, qty=7, medPrice=150
+    card 6aca1b293a0c3af4c89f3dfb | BULB | DP | AC | 5w | buy=42 sell=100 ws=55 | stock=none | sales: 71 lines, qty=555, medPrice=60
+    card 6ae1d11b2a8430fa5aa890d4 | bulb | dp | 18w | buy=110 sell=200 ws=0 | stock=none | sales: 6 lines, qty=10, medPrice=200
+    card 6af328580b9220d2ba14980e | bulb | glolit | thread | 9w | buy=55 sell=100 ws=80 | stock=none | sales: 2 lines, qty=5, medPrice=150
+    card 6af3285a0b9220d2ba149814 | bulb | glolit | pin | 9w | buy=55 sell=100 ws=80 | stock=none | sales: 7 lines, qty=41, medPrice=80
+    card 6af3285b0b9220d2ba14981a | bulb | glolit | thread | 7w | buy=47 sell=100 ws=60 | stock=none | sales: 7 lines, qty=22, medPrice=100
+    card 6b0d9a33e2a6d6f2f83af322 | bulb | dp | colured | 9w | buy=85 sell=150 ws=120 | stock=none | sales: 4 lines, qty=23, medPrice=135
+    card 6b16a535119f5dbecf99da3e | bulb | avc | round | 5w | buy=22 sell=80 ws=45 | stock=none | sales: 2 lines, qty=30, medPrice=35
+    card 6b16a59be3d243b31d18fa6b | bulb | avc | 12w | buy=35 sell=100 ws=55 | stock=none | sales: 8 lines, qty=23, medPrice=100
+
+  Group "RECHARGERABLE" (4 cards, 4 with sales)
+    card 6aca1b293a0c3af4c89f3e08 | RECHARGERABLE | DP | 20W | buy=180 sell=250 ws=230 | stock=none | sales: 18 lines, qty=30, medPrice=230
+    card 6aca1b293a0c3af4c89f3e0a | RECHARGERABLE | DP | 40W | buy=350 sell=420 ws=370 | stock=none | sales: 16 lines, qty=26, medPrice=400
+    card 6aca1b293a0c3af4c89f3e09 | RECHARGERABLE | DP | 30W | buy=250 sell=350 ws=310 | stock=none | sales: 21 lines, qty=39, medPrice=320
+    card 6aca1b293a0c3af4c89f3e0b | RECHARGERABLE | DP | 50W | buy=370 sell=500 ws=450 | stock=none | sales: 22 lines, qty=40, medPrice=500
+
+  Group "candle Bulb" (3 cards, 3 with sales)
+    card 6aca1b293a0c3af4c89f3e11 | candle Bulb | Glolit | 4W | WHITE+YELLOW | buy=90 sell=150 ws=120 | stock=none | sales: 2 lines, qty=7, medPrice=135
+    card 6aca1b293a0c3af4c89f3e12 | candle  Bulb | Glolit | 4W | WHITE+WW | buy=90 sell=150 ws=120 | stock=none | sales: 2 lines, qty=5, medPrice=125
+    card 6aff2169c29ea37a096c55bd | candle bulb | glolit | 4w | buy=80 sell=150 ws=0 | stock=none | sales: 1 lines, qty=3, medPrice=150
+
+  Group "Ordinary Bulb" (2 cards, 2 with sales)
+    card 6aca1b293a0c3af4c89f3e15 | Ordinary Bulb | Tropical | 75W | WHITE | buy=30 sell=50 ws=35 | stock=none | sales: 27 lines, qty=165, medPrice=35
+    card 6aca1b293a0c3af4c89f3e16 | Ordinary Bulb | Tropical | 100W | WHITE | buy=30 sell=50 ws=35 | stock=none | sales: 33 lines, qty=234, medPrice=35
+
+  Group "Infrared Bulb" (4 cards, 4 with sales)
+    card 6aca1b293a0c3af4c89f3e17 | Infrared Bulb | Tronic | 250W | Generic | buy=415 sell=550 ws=500 | stock=none | sales: 31 lines, qty=55, medPrice=500
+    card 6aca1b293a0c3af4c89f3e45 | Infrared Bulb | Windsor | Chicken (250W) | Generic | buy=350 sell=450 ws=400 | stock=none | sales: 14 lines, qty=20, medPrice=450
+    card 6addd0c5f29c90cfebc577f5 | Infrared Bulb | ANIMALAMP | buy=280 sell=350 ws=310 | stock=none | sales: 5 lines, qty=5, medPrice=350
+    card 6af6c4fac2142d4de56c5268 | Infrared Bulb | animal lamp | 250w | 250w | buy=260 sell=350 ws=350 | stock=none | sales: 7 lines, qty=18, medPrice=350
+
+  Group "Ball Fitting (Bulb Holder)" (3 cards, 2 with sales)
+    card 6aca1b293a0c3af4c89f3e1b | Ball Fitting (Bulb Holder) | Africab | Big | buy=900 sell=1,200 ws=1,050 | stock=none | no sales
+    card 6aca1b293a0c3af4c89f3e1c | Ball Fitting (Bulb Holder) | Africab | Small | buy=280 sell=350 ws=380 | stock=none | sales: 16 lines, qty=39, medPrice=350
+    card 6aca1b293a0c3af4c89f3e1d | Ball Fitting (Bulb Holder) | Windsor | Big | buy=670 sell=850 ws=800 | stock=none | sales: 1 lines, qty=2, medPrice=800
+
+  Group "LED Candle Bulb" (4 cards, 2 with sales)
+    card 6aca1b293a0c3af4c89f3e22 | LED Candle Bulb | Tronic | (7W) THREAD | WHITE | buy=75 sell=120 ws=100 | stock=none | no sales
+    card 6aca1b293a0c3af4c89f3e23 | LED Candle Bulb | Tronic | (7W) PIN | WHITE | buy=75 sell=120 ws=100 | stock=none | sales: 1 lines, qty=1, medPrice=100
+    card 6aded201ab231d83c5edb9a0 | LED Candle Bulb | Generic | 5W | buy=80 sell=150 ws=120 | stock=none | sales: 1 lines, qty=2, medPrice=150
+    card 6aded20fab231d83c5edb9d7 | LED Candle Bulb | Better Power | Pin | buy=80 sell=150 ws=120 | stock=none | no sales
+
+  Group "LED Candle Lamp" (13 cards, 3 with sales)
+    card 6aca1b293a0c3af4c89f3e2f | LED Candle Lamp | Better Power | 12W (Pin) | WW | buy=80 sell=120 ws=100 | stock=none | sales: 1 lines, qty=1, medPrice=150
+    card 6aca1b293a0c3af4c89f3e30 | LED Candle Lamp | Better Power | 12W (Pin) | DAY LIGHT | buy=80 sell=120 ws=100 | stock=none | no sales
+    card 6aca1b293a0c3af4c89f3e31 | LED Candle Lamp | Better Power | 12W (Pin) | WHITE PINK | buy=80 sell=120 ws=100 | stock=none | sales: 1 lines, qty=1, medPrice=150
+    card 6aca1b293a0c3af4c89f3e32 | LED Candle Lamp | Better Power | 12W (Pin) | RED | buy=80 sell=120 ws=100 | stock=none | no sales
+    card 6aca1b293a0c3af4c89f3e33 | LED Candle Lamp | Better Power | 12W (Pin) | WHITE BLUE | buy=80 sell=120 ws=100 | stock=none | no sales
+    card 6aca1b293a0c3af4c89f3e34 | LED Candle Lamp | Better Power | 12W (Pin) | GREEN | buy=80 sell=120 ws=100 | stock=none | no sales
+    card 6aca1b293a0c3af4c89f3e35 | LED Candle Lamp | Better Power | 12W (Pin) | BLUE | buy=80 sell=120 ws=100 | stock=none | no sales
+    card 6aca1b293a0c3af4c89f3e36 | LED Candle Lamp | Better Power | 12W (Thread) | DAY LIGHT | buy=80 sell=120 ws=100 | stock=none | no sales
+    card 6aca1b293a0c3af4c89f3e37 | LED Candle Lamp | Better Power | 12W (Thread) | WHITE PINK | buy=80 sell=120 ws=100 | stock=none | no sales
+    card 6aca1b293a0c3af4c89f3e38 | LED Candle Lamp | Better Power | 12W (Thread) | RED | buy=80 sell=120 ws=100 | stock=none | no sales
+    card 6aca1b293a0c3af4c89f3e39 | LED Candle Lamp | Better Power | 12W (Thread) | WHITE BLUE | buy=80 sell=120 ws=100 | stock=none | sales: 1 lines, qty=1, medPrice=150
+    card 6aca1b293a0c3af4c89f3e3a | LED Candle Lamp | Better Power | 12W (Thread) | GREEN | buy=80 sell=120 ws=100 | stock=none | no sales
+    card 6aca1b293a0c3af4c89f3e3b | LED Candle Lamp | Better Power | 12W (Thread) | BLUE | buy=80 sell=120 ws=100 | stock=none | no sales
+
+  Group "Pendant" (5 cards, 3 with sales)
+    card 6aca1b293a0c3af4c89f3e48 | Pendant | Glolit | D106-IHEADS | CH | buy=1,100 sell=1,800 ws=1,600 | stock=none | no sales
+    card 6adc8205456251b1e2f933bc | Pendant | Glolit | Glass | buy=1,300 sell=1,800 ws=0 | stock=none | no sales
+    card 6aef38925b8498d1fc50ec46 | pendant | gold | circle | buy=750 sell=1,500 ws=1,250 | stock=none | sales: 1 lines, qty=2, medPrice=1,100
+    card 6aef39306204c13146f22c03 | pendant | black | circle | buy=750 sell=1,500 ws=1,250 | stock=none | sales: 1 lines, qty=2, medPrice=1,100
+    card 6b29439e7f10f81488e3828e | pendant | black | circle | buy=1,500 sell=1,800 ws=0 | stock=none | sales: 1 lines, qty=1, medPrice=1,800
+
+  Group "Bulk Head Light" (6 cards, 5 with sales)
+    card 6aca1b293a0c3af4c89f3e4f | Bulk Head Light | DP | 18W | OVAL | buy=180 sell=300 ws=270 | stock=none | sales: 44 lines, qty=99, medPrice=300
+    card 6aca1b293a0c3af4c89f3e50 | Bulk Head Light | DP | 18W | ROUND | buy=170 sell=300 ws=270 | stock=none | sales: 4 lines, qty=17, medPrice=295
+    card 6aca1b293a0c3af4c89f3e51 | Bulk Head Light | DP | 24W | OVAL | buy=240 sell=500 ws=430 | stock=none | sales: 16 lines, qty=29, medPrice=430
+    card 6aca1b293a0c3af4c89f3e52 | Bulk Head Light | DP | 24W | ROUND | buy=230 sell=500 ws=430 | stock=none | sales: 3 lines, qty=6, medPrice=280
+    card 6aca1b293a0c3af4c89f3e5f | Bulk Head Light | CG | 20W (MOTION SENSOR) | AC | buy=850 sell=1,000 ws=950 | stock=none | no sales
+    card 6addd0cef29c90cfebc5781b | Bulk Head Light | Happy Home | 24W | ROUND | buy=230 sell=450 ws=400 | stock=none | sales: 3 lines, qty=5, medPrice=450
+
+  Group "Flood Light" (27 cards, 22 with sales)
+    card 6aca1b293a0c3af4c89f3e53 | Flood Light | Yommy | 300W | AC | buy=1,800 sell=2,500 ws=2,100 | stock=none | sales: 2 lines, qty=2, medPrice=2,750
+    card 6aca1b293a0c3af4c89f3e54 | Flood Light | Yommy | 30W | AC | buy=220 sell=450 ws=370 | stock=none | sales: 30 lines, qty=53, medPrice=525
+    card 6aca1b293a0c3af4c89f3e55 | Flood Light | Oglex | 200W | AC | buy=2,650 sell=3,300 ws=0 | stock=none | no sales
+    card 6aca1b293a0c3af4c89f3e56 | Flood Light | MiniFlood | 50W | AC | buy=1,100 sell=1,500 ws=1,400 | stock=none | sales: 5 lines, qty=7, medPrice=900
+    card 6aca1b293a0c3af4c89f3e57 | Flood Light | DP | 100W | AC | buy=1,270 sell=1,770 ws=1,470 | stock=none | sales: 2 lines, qty=3, medPrice=1,650
+    card 6aca1b293a0c3af4c89f3e58 | Flood Light | DP | 50W (MOTION SENSOR) | AC | buy=650 sell=1,800 ws=1,500 | stock=none | sales: 1 lines, qty=1, medPrice=1,500
+    card 6aca1b293a0c3af4c89f3e59 | Flood Light | DP | 10W | AC | buy=350 sell=450 ws=450 | stock=none | no sales
+    card 6aca1b293a0c3af4c89f3e5a | Flood Light | Happy Home | 20W | AC | buy=190 sell=400 ws=350 | stock=none | sales: 1 lines, qty=1, medPrice=400
+    card 6aca1b293a0c3af4c89f3e5b | Flood Light | Happy Home | 10W | AC | buy=160 sell=360 ws=310 | stock=none | sales: 1 lines, qty=1, medPrice=250
+    card 6aca1b293a0c3af4c89f3e5c | Flood Light | Powermax | 20W | AC (WHITE) | buy=1,050 sell=1,500 ws=1,300 | stock=none | no sales
+    card 6acf2d6537675804982f58b7 | floodlight | mini | ac | 100w | buy=1,000 sell=1,500 ws=1,350 | stock=none | sales: 4 lines, qty=9, medPrice=1,500
+    card 6ad2283372b1c8322a35fe30 | flood light | avc | ac | 100w | buy=800 sell=1,000 ws=0 | stock=none | sales: 2 lines, qty=11, medPrice=1,000
+    card 6ad8d21a85580a292ceea85d | floodlight | dp light | 200w | solar | buy=1,700 sell=2,200 ws=3,600 | stock=none | sales: 3 lines, qty=3, medPrice=3,400
+    card 6addd0ccf29c90cfebc57814 | Flood Light | DP Light | 50W | buy=750 sell=900 ws=1,100 | stock=none | sales: 2 lines, qty=2, medPrice=1,100
+    card 6ae2f6a5f1c54e81e9385e2b | floodlight | Modi | 400w | solar | buy=4,000 sell=5,500 ws=0 | stock=none | sales: 1 lines, qty=2, medPrice=5,500
+    card 6ae595907cd6f7af87970490 | floodlight | Modi | 200w | solar | buy=3,500 sell=4,000 ws=3,500 | stock=none | sales: 17 lines, qty=21, medPrice=3,200
+    card 6aedb2128e9a9e2d482d22f8 | floodlight | cg | solar | 200w | buy=4,500 sell=5,500 ws=5,200 | stock=none | sales: 2 lines, qty=2, medPrice=5,300
+    card 6aedb2a702f008792f90c092 | floodlight | cg | solar | 100w | buy=3,500 sell=4,500 ws=4,300 | stock=none | sales: 4 lines, qty=8, medPrice=4,400
+    card 6aedb2a802f008792f90c098 | floodlight | cg | solar | 50w | buy=2,500 sell=3,500 ws=3,300 | stock=none | sales: 1 lines, qty=2, medPrice=3,400
+    card 6afec2429ab68315794d6711 | flood light | oglex | 50w | buy=580 sell=1,050 ws=950 | stock=none | sales: 1 lines, qty=1, medPrice=1,000
+    card 6b06f45c3d495f3e3344cf4c | Flood Light | Yommy | 50W | AC | buy=350 sell=900 ws=850 | stock=none | sales: 10 lines, qty=19, medPrice=800
+    card 6b06f45e3d495f3e3344cf53 | Flood Light | yommy | 100w | ac | buy=630 sell=1,000 ws=950 | stock=none | sales: 7 lines, qty=9, medPrice=950
+    card 6b1274a63f23d8409639ea7a | floodlight | Modi | 100w | solar | buy=1,500 sell=3,000 ws=2,500 | stock=none | sales: 4 lines, qty=6, medPrice=2,500
+    card 6b13b5ef5e0a3590bca83fb7 | Flood Light | vellmax | 200w | ac | buy=1 sell=1 ws=1 | stock=none | sales: 1 lines, qty=1, medPrice=3,500
+    card 6b17f72329ae63c31b4ec36e | floodlight | DP | 30w | DC | buy=350 sell=650 ws=600 | stock=none | no sales
+    card 6b17f72429ae63c31b4ec374 | floodlight | DP | 20w | DC | buy=350 sell=550 ws=500 | stock=none | no sales
+    card 6b266e31a03e4bedc54e0774 | floodlight | Modi | 300w | solar | buy=3,500 sell=4,500 ws=4,500 | stock=none | sales: 3 lines, qty=3, medPrice=4,400
+
+  Group "Bulkhead" (2 cards, no sales)
+    card 6aca1b293a0c3af4c89f3e5d | Bulkhead | Deco volt | 15W | AC round | buy=250 sell=350 ws=0 | stock=none | no sales
+    card 6b16a46e3e6df2f9988670ed | Bulkhead | happy home | 24w | round | buy=240 sell=500 ws=450 | stock=none | no sales
+
+  Group "Ceiling Light" (6 cards, 4 with sales)
+    card 6aca1b293a0c3af4c89f3e60 | Ceiling Light | Happy Home | 40W | AC | buy=800 sell=1,700 ws=1,500 | stock=none | sales: 7 lines, qty=8, medPrice=1,600
+    card 6aca1b293a0c3af4c89f3e61 | Ceiling Light | Happy Home | 12W | AC | buy=0 sell=200 ws=0 | stock=none | no sales
+    card 6aca1b293a0c3af4c89f3e62 | Ceiling Light | Happy Home | 24W | AC | buy=0 sell=250 ws=0 | stock=none | sales: 1 lines, qty=1, medPrice=500
+    card 6aca1b293a0c3af4c89f3e64 | Ceiling Light | GLOLIT | Golden | buy=1,200 sell=18,000 ws=1,500 | stock=none | sales: 1 lines, qty=1, medPrice=1,700
+    card 6aca1b293a0c3af4c89f3e65 | Ceiling Light | GLOLIT | Black | buy=1,200 sell=1,800 ws=1,500 | stock=none | no sales
+    card 6ace77c0ae8ee0474441c6e5 | ceiling light | dp | 48w | buy=1,500 sell=2,500 ws=2,300 | stock=none | sales: 3 lines, qty=3, medPrice=2,400
+
+  Group "Wall Bracket" (7 cards, 6 with sales)
+    card 6aca1b293a0c3af4c89f3e67 | Wall Bracket | Generic | Yellow | AC | buy=900 sell=1,500 ws=1,300 | stock=none | sales: 2 lines, qty=3, medPrice=1,400
+    card 6aca1b293a0c3af4c89f3e68 | Wall Bracket | Generic | Pink | AC | buy=900 sell=1,500 ws=1,300 | stock=none | sales: 7 lines, qty=10, medPrice=1,450
+    card 6aca1b293a0c3af4c89f3e69 | Wall Bracket | Generic | Red | AC | buy=900 sell=1,500 ws=1,300 | stock=none | sales: 4 lines, qty=5, medPrice=1,500
+    card 6aca1b293a0c3af4c89f3e6a | Wall Bracket | Generic | Green | AC | buy=900 sell=1,500 ws=1,300 | stock=none | sales: 5 lines, qty=10, medPrice=1,500
+    card 6aca1b293a0c3af4c89f3e6b | Wall Bracket | Generic | WW | AC | buy=900 sell=1,500 ws=1,300 | stock=none | sales: 3 lines, qty=7, medPrice=1,350
+    card 6aca1b293a0c3af4c89f3e6c | Wall Bracket | Generic | Blue | AC | buy=900 sell=1,500 ws=1,300 | stock=none | sales: 7 lines, qty=11, medPrice=1,500
+    card 6adee72fd05c76349d7f5d99 | Wall Bracket | Generic | Old | AC | buy=900 sell=1,500 ws=1,350 | stock=none | no sales
+
+  Group "LED Solar Lamp" (6 cards, 3 with sales)
+    card 6aca1b293a0c3af4c89f3e6e | LED Solar Lamp | JSOT | Big | buy=1,500 sell=2,000 ws=1,800 | stock=none | sales: 1 lines, qty=1, medPrice=2,000
+    card 6aca1b293a0c3af4c89f3e6f | LED Solar Lamp | DP | F15 | Rechargable | buy=1,100 sell=1,500 ws=0 | stock=none | no sales
+    card 6aca1b293a0c3af4c89f3e70 | LED Solar Lamp | DP | 20W | buy=250 sell=350 ws=0 | stock=none | no sales
+    card 6aca1b293a0c3af4c89f3e71 | LED Solar Lamp | Generic | 100W | GARDEN LIGHT | buy=900 sell=1,200 ws=1,100 | stock=none | sales: 2 lines, qty=12, medPrice=1,200
+    card 6aca1b293a0c3af4c89f3e72 | LED Solar Lamp | DP | 30W | buy=350 sell=400 ws=400 | stock=none | no sales
+    card 6aca1b293a0c3af4c89f3e6d | LED Solar Lamp | JSOT | Small | buy=650 sell=900 ws=850 | stock=none | sales: 2 lines, qty=2, medPrice=725
+
+  Group "LED Solar Floodlight" (3 cards, 3 with sales)
+    card 6aca1b293a0c3af4c89f3e73 | LED Solar Floodlight | DP | 400W | buy=3,900 sell=4,900 ws=4,300 | stock=none | sales: 1 lines, qty=1, medPrice=4,900
+    card 6aca1b293a0c3af4c89f3e74 | LED Solar Floodlight | DP | 300W | buy=2,600 sell=3,600 ws=3,100 | stock=none | sales: 2 lines, qty=5, medPrice=3,700
+    card 6aca1b293a0c3af4c89f3e75 | LED Solar Floodlight | Solar Light | 100W | buy=1,900 sell=1,100 ws=2,500 | stock=none | sales: 3 lines, qty=3, medPrice=2,400
+
+  Group "LED Street Lamp" (3 cards, 2 with sales)
+    card 6aca1b293a0c3af4c89f3e76 | LED Street Lamp | CCLAMP | 200W | CL-112 | buy=1,500 sell=2,500 ws=2,000 | stock=none | sales: 1 lines, qty=1, medPrice=2,500
+    card 6aca1b293a0c3af4c89f3e77 | LED Street Lamp | CCLAMP | 300W | CL-115 | buy=1,700 sell=2,700 ws=2,200 | stock=none | sales: 2 lines, qty=2, medPrice=2,350
+    card 6aca1b293a0c3af4c89f3e78 | LED Street Lamp | DP | 400W | buy=2,700 sell=3,700 ws=3,700 | stock=none | no sales
+
+  Group "LED Panel Light" (59 cards, 31 with sales)
+    card 6aca1b293a0c3af4c89f3e79 | LED Panel Light | Glolit | 3+3W | WW+PINK | buy=170 sell=300 ws=220 | stock=none | sales: 4 lines, qty=9, medPrice=250
+    card 6aca1b293a0c3af4c89f3e7a | LED Panel Light | Glolit | 3+3W | WW+RED | buy=169 sell=300 ws=220 | stock=none | sales: 2 lines, qty=2, medPrice=250
+    card 6aca1b293a0c3af4c89f3e7b | LED Panel Light | Glolit | 3+3W | WW+GREEN | buy=170 sell=300 ws=220 | stock=none | sales: 5 lines, qty=11, medPrice=250
+    card 6aca1b293a0c3af4c89f3e7c | LED Panel Light | Glolit | 3+3W | WW+WW | buy=170 sell=300 ws=220 | stock=none | sales: 4 lines, qty=9, medPrice=220
+    card 6aca1b293a0c3af4c89f3e7d | LED Panel Light | Glolit | 3+3W | WW+PBG | buy=170 sell=300 ws=220 | stock=none | sales: 5 lines, qty=14, medPrice=300
+    card 6aca1b293a0c3af4c89f3e7e | LED Panel Light | Glolit | 3+3W | WW+BLUE | buy=170 sell=300 ws=220 | stock=none | sales: 8 lines, qty=18, medPrice=220
+    card 6aca1b293a0c3af4c89f3e7f | LED Panel Light | Glolit | 3W | WW+WW | buy=120 sell=200 ws=180 | stock=none | no sales
+    card 6aca1b293a0c3af4c89f3e80 | LED Panel Light | Glolit | 3W | WW+BLUE | buy=120 sell=200 ws=180 | stock=none | no sales
+    card 6aca1b293a0c3af4c89f3e81 | LED Panel Light | Glolit | 3W | WW+GREEN | buy=120 sell=200 ws=180 | stock=none | no sales
+    card 6aca1b293a0c3af4c89f3e82 | LED Panel Light | Glolit | 3W | WW+RED | buy=120 sell=200 ws=180 | stock=none | no sales
+    card 6aca1b293a0c3af4c89f3e83 | LED Panel Light | Glolit | 3W | WW+PINK | buy=120 sell=200 ws=180 | stock=none | no sales
+    card 6aca1b293a0c3af4c89f3e86 | LED Panel Light | Glolit | 18 + 6W | WW+PINK | buy=580 sell=750 ws=680 | stock=none | sales: 2 lines, qty=2, medPrice=750
+    card 6aca1b293a0c3af4c89f3e87 | LED Panel Light | Glolit | 18 + 6W | WW+PBG | buy=580 sell=750 ws=680 | stock=none | sales: 5 lines, qty=5, medPrice=750
+    card 6aca1b293a0c3af4c89f3e88 | LED Panel Light | Glolit | 20 + 6W | WW+WHITE | buy=630 sell=900 ws=850 | stock=none | no sales
+    card 6aca1b293a0c3af4c89f3e89 | LED Panel Light | Glolit | 18W | WHITE | buy=400 sell=500 ws=470 | stock=none | sales: 1 lines, qty=2, medPrice=650
+    card 6aca1b293a0c3af4c89f3e8a | LED Panel Light | Glolit | 12+4W | WW+PBG | buy=480 sell=650 ws=580 | stock=none | sales: 1 lines, qty=2, medPrice=600
+    card 6aca1b293a0c3af4c89f3e8b | LED Panel Light | Glolit | 12+4W | WW+BLUE | buy=480 sell=650 ws=580 | stock=none | sales: 4 lines, qty=4, medPrice=650
+    card 6aca1b293a0c3af4c89f3e8c | LED Panel Light | Glolit | 12+4W | WW+WW | buy=480 sell=650 ws=580 | stock=none | sales: 1 lines, qty=1, medPrice=580
+    card 6aca1b293a0c3af4c89f3e8d | LED Panel Light | Glolit | 12W | WHITE | buy=300 sell=450 ws=370 | stock=none | no sales
+    card 6aca1b293a0c3af4c89f3e8e | LED Panel Light | Glolit | 6+3W | WW+BLUE | buy=250 sell=350 ws=320 | stock=none | sales: 5 lines, qty=11, medPrice=320
+    card 6aca1b293a0c3af4c89f3e8f | LED Panel Light | Glolit | 6+3W | WW+PINK | buy=250 sell=350 ws=320 | stock=none | sales: 2 lines, qty=2, medPrice=320
+    card 6aca1b293a0c3af4c89f3e90 | LED Panel Light | Glolit | 6+3W | WW+RED | buy=250 sell=350 ws=320 | stock=none | sales: 2 lines, qty=3, medPrice=320
+    card 6aca1b293a0c3af4c89f3e91 | LED Panel Light | Glolit | 6+3W | WW+PGB | buy=250 sell=350 ws=320 | stock=none | sales: 7 lines, qty=17, medPrice=320
+    card 6aca1b293a0c3af4c89f3e92 | LED Panel Light | Glolit | 6+3W | WW+GREEN | buy=250 sell=350 ws=300 | stock=none | sales: 3 lines, qty=5, medPrice=320
+    card 6aca1b293a0c3af4c89f3e93 | LED Panel Light | Glolit | 6+3W | WW+WW | buy=250 sell=350 ws=320 | stock=none | sales: 3 lines, qty=5, medPrice=320
+    card 6aca1b293a0c3af4c89f3e9a | LED Panel Light | Coslight | 3W | PINK | buy=120 sell=200 ws=180 | stock=none | sales: 1 lines, qty=3, medPrice=200
+    card 6aca1b293a0c3af4c89f3e9b | LED Panel Light | Coslight | 3W | BLUE | buy=120 sell=200 ws=180 | stock=none | sales: 1 lines, qty=3, medPrice=200
+    card 6aca1b293a0c3af4c89f3e9c | LED Panel Light | Coslight | 3W | RED | buy=120 sell=200 ws=180 | stock=none | sales: 1 lines, qty=3, medPrice=200
+    card 6aca1b293a0c3af4c89f3e9d | LED Panel Light | Coslight | 3W | GREEN | buy=120 sell=200 ws=180 | stock=none | no sales
+    card 6aca1b293a0c3af4c89f3e9e | LED Panel Light | Sparklite | 3W | WHITE | buy=120 sell=200 ws=180 | stock=none | sales: 2 lines, qty=11, medPrice=210
+    card 6aca1b293a0c3af4c89f3e9f | LED Panel Light | Sparklite | 3W | WW | buy=120 sell=200 ws=180 | stock=none | no sales
+    card 6aca1b293a0c3af4c89f3ea0 | LED Panel Light | Skylight | 3W | WHITE | buy=120 sell=200 ws=180 | stock=none | sales: 1 lines, qty=5, medPrice=200
+    card 6aca1b293a0c3af4c89f3ea1 | LED Panel Light | Maxtek | 3W | RED | buy=120 sell=200 ws=180 | stock=none | no sales
+    card 6aca1b293a0c3af4c89f3ea4 | LED Panel Light | Vellmax | 3W | WHITE | buy=120 sell=200 ws=180 | stock=none | no sales
+    card 6aca1b293a0c3af4c89f3ea5 | LED Panel Light | Vellmax | 3W | WW | buy=120 sell=200 ws=180 | stock=none | no sales
+    card 6aca1b293a0c3af4c89f3ea6 | LED Panel Light | Super Bright | 3W | RED | buy=120 sell=200 ws=170 | stock=none | no sales
+    card 6aca1b293a0c3af4c89f3ea7 | LED Panel Light | Super Bright | 3W | GREEN | buy=120 sell=200 ws=180 | stock=none | no sales
+    card 6aca1b293a0c3af4c89f3ea8 | LED Panel Light | Super Bright | 3W | BLUE | buy=120 sell=200 ws=180 | stock=none | no sales
+    card 6aca1b293a0c3af4c89f3ea9 | LED Panel Light | Super Bright | 6W | WW | buy=200 sell=350 ws=300 | stock=none | no sales
+    card 6aca1b293a0c3af4c89f3eaa | LED Panel Light | Super Bright | 3+3W | PINK | buy=170 sell=350 ws=270 | stock=none | no sales
+    card 6aca1b293a0c3af4c89f3eab | LED Panel Light | AVC | 6+3W | WW+GREEN | buy=250 sell=450 ws=350 | stock=none | no sales
+    card 6aca1b293a0c3af4c89f3eac | LED Panel Light | AVC | 6+3W | WW+RED | buy=250 sell=450 ws=350 | stock=none | no sales
+    card 6aca1b293a0c3af4c89f3ead | LED Panel Light | Costech | 3W | PINK | buy=120 sell=200 ws=180 | stock=none | no sales
+    card 6aca1b293a0c3af4c89f3eae | LED Panel Light | Costech | 3W | BLUE | buy=120 sell=200 ws=180 | stock=none | no sales
+    card 6addd0d0f29c90cfebc57821 | LED Panel Light | A-Lux | 6+3W | WW+RED | buy=250 sell=350 ws=300 | stock=none | no sales
+    card 6addd0d1f29c90cfebc57827 | LED Panel Light | A-Lux | 6+3W | WW+BLUE | buy=250 sell=350 ws=300 | stock=none | no sales
+    card 6addd0d3f29c90cfebc5782d | LED Panel Light | Glolit | 9W | WW+WW | buy=200 sell=400 ws=300 | stock=none | no sales
+    card 6addd0d9f29c90cfebc57839 | LED Panel Light | Glolit | 18+6W | WW+WW | buy=580 sell=750 ws=680 | stock=none | sales: 3 lines, qty=5, medPrice=700
+    card 6addd0dbf29c90cfebc5783f | LED Panel Light | Glolit | 18+6W | WW+BLUE | buy=580 sell=750 ws=680 | stock=none | sales: 5 lines, qty=6, medPrice=750
+    card 6addd0def29c90cfebc57847 | LED Panel Light | Skylight | 3+3W | WW+RED | buy=200 sell=300 ws=280 | stock=none | no sales
+    card 6addd0dff29c90cfebc5784f | LED Panel Light | Skylight | 3+3W | WW+GREEN | buy=200 sell=300 ws=280 | stock=none | sales: 1 lines, qty=1, medPrice=350
+    card 6addd0eb5ce543c966e7927d | LED Panel Light | Skylight | 6+3W | WW+RED | buy=300 sell=450 ws=400 | stock=none | sales: 1 lines, qty=5, medPrice=650
+    card 6addd0f55ce543c966e792ad | LED Panel Light | Skylight | 6+3W | WW+BLUE | buy=300 sell=450 ws=400 | stock=none | sales: 1 lines, qty=5, medPrice=650
+    card 6addd0f75ce543c966e792b4 | LED Panel Light | Skylight | 6+3W | WW+GREEN | buy=300 sell=450 ws=400 | stock=none | sales: 1 lines, qty=5, medPrice=650
+    card 6addd0f85ce543c966e792ba | LED Panel Light | AVC | 12W | buy=400 sell=650 ws=600 | stock=none | no sales
+    card 6adee732d05c76349d7f5da5 | LED Panel Light | Dp Light | 48W | buy=1,300 sell=2,500 ws=2,300 | stock=none | no sales
+    card 6adee733d05c76349d7f5dab | LED Panel Light | Happy Home | 40W | buy=900 sell=1,700 ws=1,500 | stock=none | sales: 1 lines, qty=1, medPrice=1,700
+    card 6adf20f9a751b5b9409c6c0d | LED Panel Light | Generic | 24W | buy=650 sell=950 ws=800 | stock=none | no sales
+    card 6af343731bba0fe8a900975b | LED Panel Light | Coslight | 3+3W | warm.w | buy=170 sell=400 ws=350 | stock=none | sales: 1 lines, qty=20, medPrice=220
+
+  Group "LED Surface Light" (3 cards, 1 with sales)
+    card 6aca1b293a0c3af4c89f3e84 | LED Surface Light | Glolit | 18W | WHITE | buy=400 sell=500 ws=470 | stock=none | sales: 2 lines, qty=2, medPrice=675
+    card 6aca1b293a0c3af4c89f3e85 | LED Surface Light | Glolit | 6W | WHITE | buy=200 sell=350 ws=300 | stock=none | no sales
+    card 6addd0d7f29c90cfebc57833 | LED Surface Light | Skylight | 24W | buy=1 sell=900 ws=850 | stock=none | no sales
+
+  Group "LED Down Light" (6 cards, 3 with sales)
+    card 6aca1b293a0c3af4c89f3e94 | LED Down Light | Glolit | 6W | WW+YELLOW | buy=200 sell=350 ws=300 | stock=none | sales: 1 lines, qty=4, medPrice=250
+    card 6aca1b293a0c3af4c89f3e95 | LED Down Light | Glolit | 6W | WW+BK | buy=200 sell=350 ws=300 | stock=none | no sales
+    card 6aca1b293a0c3af4c89f3e96 | LED Down Light | Glolit | 6W | WW+GREEN | buy=200 sell=350 ws=300 | stock=none | sales: 1 lines, qty=6, medPrice=250
+    card 6aca1b293a0c3af4c89f3e97 | LED Down Light | Glolit | 6W | WW+RED | buy=200 sell=350 ws=300 | stock=none | no sales
+    card 6aca1b293a0c3af4c89f3e98 | LED Down Light | Glolit | 6W | WW+PINK | buy=200 sell=350 ws=300 | stock=none | no sales
+    card 6aca1b293a0c3af4c89f3e99 | LED Down Light | Glolit | 6W | WW+WW | buy=200 sell=350 ws=300 | stock=none | sales: 1 lines, qty=8, medPrice=250
+
+  Group "LED Panel Light (BUBBLE)" (2 cards, no sales)
+    card 6aca1b293a0c3af4c89f3ea2 | LED Panel Light (BUBBLE) | Maxtek | 6+3W | RED | buy=250 sell=400 ws=300 | stock=none | no sales
+    card 6aca1b293a0c3af4c89f3ea3 | LED Panel Light (BUBBLE) | Maxtek | 6+3W | GREEN | buy=250 sell=400 ws=300 | stock=none | no sales
+
+  Group "Snake Light " (18 cards, 12 with sales)
+    card 6aca1b293a0c3af4c89f3eb0 | Snake Light | belt | 10mts | buy=420 sell=570 ws=520 | stock=none | sales: 4 lines, qty=7, medPrice=535
+    card 6aca1b293a0c3af4c89f3ec0 | Snake Light | Generic | Multi Color | buy=70 sell=180 ws=90 | stock=none | sales: 18 lines, qty=521, medPrice=140
+    card 6aca1b293a0c3af4c89f3ec1 | Snake Light | Generic | Warm White | buy=70 sell=130 ws=90 | stock=none | sales: 5 lines, qty=164, medPrice=100
+    card 6aca1b293a0c3af4c89f3ec2 | Snake Light | Generic | Blue | buy=56 sell=130 ws=90 | stock=none | sales: 1 lines, qty=4, medPrice=130
+    card 6aca1b293a0c3af4c89f3ec3 | Snake Light | Generic | Green | buy=56 sell=130 ws=90 | stock=none | no sales
+    card 6aca1b293a0c3af4c89f3ec4 | Snake Light | Generic | Yellow | buy=56 sell=130 ws=90 | stock=none | no sales
+    card 6aca1b293a0c3af4c89f3ec5 | Snake Light | Generic | Pink | buy=56 sell=130 ws=90 | stock=none | no sales
+    card 6aca1b293a0c3af4c89f3ec6 | Snake Light | Generic | Red | buy=56 sell=130 ws=90 | stock=none | no sales
+    card 6aded92b3a03567f65dbad68 | Snake Light | Generic | Xmas | buy=120 sell=200 ws=170 | stock=none | no sales
+    card 6ae9e9cfdc6884ad68cc9ea6 | snakelight | generic | 10mtrs | buy=420 sell=650 ws=550 | stock=none | sales: 1 lines, qty=1, medPrice=700
+    card 6ae9e9d0dc6884ad68cc9eab | Snake Light | Generic | 5mtrs | buy=240 sell=370 ws=340 | stock=none | sales: 2 lines, qty=2, medPrice=395
+    card 6af1cf2ae147358689e19bdd | snake light | belt | 5mtrs | buy=390 sell=550 ws=490 | stock=none | sales: 1 lines, qty=4, medPrice=400
+    card 6aca1b293a0c3af4c89f3eb1 | snakelight | complete | 5M | buy=240 sell=450 ws=350 | stock=none | sales: 12 lines, qty=19, medPrice=375
+    card 6af735543ee6103ebd74d4a1 | snakelight | belt | 10mtrs | buy=420 sell=750 ws=620 | stock=none | sales: 3 lines, qty=3, medPrice=620
+    card 6b1a783318ec4892a79a5734 | SNAKELIGHT | GENERIC | 2PIN | buy=58 sell=1 ws=1 | stock=none | sales: 1 lines, qty=50, medPrice=70
+    card 6b1a875fe9ff1cb1e4acaa10 | snakelight | complete | 10M | buy=420 sell=650 ws=600 | stock=none | sales: 1 lines, qty=1, medPrice=450
+    card 6b1d06a9230749313f7a48a7 | Snake Light | yommy | golden | buy=50 sell=130 ws=90 | stock=none | sales: 3 lines, qty=45, medPrice=130
+    card 6b251ac875bfc9c7a0cdeacc | Snake Light | Generic | yellow | buy=60 sell=100 ws=90 | stock=none | no sales
+
+  Group "LED Lamb Belt" (2 cards, 1 with sales)
+    card 6aca1b293a0c3af4c89f3eb2 | LED Lamb Belt | SMD | 5M | Generic | buy=360 sell=510 ws=460 | stock=none | sales: 2 lines, qty=2, medPrice=525
+    card 6aca1b293a0c3af4c89f3eb3 | LED Lamb Belt | SMD | 10M | Generic | buy=470 sell=620 ws=570 | stock=none | no sales
+
+  Group "Flourescent Tube" (12 cards, 10 with sales)
+    card 6aca1b293a0c3af4c89f3eb4 | Flourescent Tube | Ever Sunny | 4FT | White | buy=139.98 sell=250 ws=200 | stock=none | sales: 33 lines, qty=87, medPrice=200
+    card 6aca1b293a0c3af4c89f3eb5 | Flourescent Tube | Powermax | 4FT | 36W | buy=80 sell=150 ws=130 | stock=none | sales: 1 lines, qty=1, medPrice=150
+    card 6aca1b293a0c3af4c89f3eb7 | Flourescent tube | Vellmax | 4FT | buy=650 sell=850 ws=800 | stock=none | no sales
+    card 6aca1b293a0c3af4c89f3eca | Flourescent Tube | Powermax | 2FT | 18W | buy=60 sell=200 ws=150 | stock=none | sales: 1 lines, qty=1, medPrice=100
+    card 6aca1b293a0c3af4c89f3ecb | Flourescent Tube | DP | 2FT | buy=134 sell=200 ws=150 | stock=none | sales: 15 lines, qty=33, medPrice=150
+    card 6aca1b293a0c3af4c89f3ecc | Flourescent Tube | MAX | 2FT | buy=134 sell=200 ws=150 | stock=none | sales: 1 lines, qty=1, medPrice=100
+    card 6aca1b293a0c3af4c89f3ecd | Flourescent Tube | RoHS | 2FT | buy=134 sell=200 ws=150 | stock=none | no sales
+    card 6aded9233a03567f65dbad4a | Flourescent Tube | DP | 4FT | buy=134 sell=250 ws=200 | stock=none | sales: 3 lines, qty=10, medPrice=200
+    card 6adee739d05c76349d7f5dc3 | Flourescent Tube | AVC | 4FT | WHITE | buy=134 sell=250 ws=200 | stock=none | sales: 10 lines, qty=15, medPrice=200
+    card 6adee73bd05c76349d7f5dc9 | Flourescent Tube | Tronic | 4FT | buy=157 sell=300 ws=260 | stock=none | sales: 3 lines, qty=3, medPrice=300
+    card 6adee86c756f6b60d22cd503 | Flourescent Tube | Tronic | 2FT | buy=134 sell=250 ws=200 | stock=none | sales: 3 lines, qty=4, medPrice=250
+    card 6adf20fda751b5b9409c6c20 | Flourescent Tube | Dp Light | 2FT | buy=70 sell=200 ws=150 | stock=none | sales: 7 lines, qty=11, medPrice=150
+
+  Group "DustProof " (4 cards, 4 with sales)
+    card 6aca1b293a0c3af4c89f3eb8 | DustProof | DP | 4FT | buy=240 sell=500 ws=450 | stock=none | sales: 44 lines, qty=107, medPrice=500
+    card 6aca1b293a0c3af4c89f3ebd | Dust - Proof | DP | 2FT | buy=170 sell=300 ws=250 | stock=none | sales: 38 lines, qty=74, medPrice=250
+    card 6af5d26042749e7fbaf39a05 | Dustproof | Modi | 4ft | W.w | buy=450 sell=650 ws=600 | stock=none | sales: 1 lines, qty=5, medPrice=600
+    card 6b2a515dde72be270e257f3a | DustProof | vellmax | 4FT | buy=300 sell=650 ws=550 | stock=none | sales: 2 lines, qty=2, medPrice=400
+
+  Group "Fitting" (7 cards, 4 with sales)
+    card 6aca1b293a0c3af4c89f3eb9 | Fitting | Vellmax | 4FT | buy=200 sell=250 ws=250 | stock=none | no sales
+    card 6aca1b293a0c3af4c89f3eba | Fitting | Maxtex | 4FT | buy=133.33 sell=250 ws=180 | stock=none | sales: 1 lines, qty=3, medPrice=200
+    card 6aca1b293a0c3af4c89f3ebb | Fitting | DP | 4FT | buy=133.33 sell=250 ws=200 | stock=none | sales: 8 lines, qty=14, medPrice=200
+    card 6aca1b293a0c3af4c89f3ebc | Fitting | Generic | 4FT | buy=133.33 sell=250 ws=180 | stock=none | sales: 8 lines, qty=22, medPrice=190
+    card 6aca1b293a0c3af4c89f3ece | Fitting | MODI | 2FT | buy=150 sell=250 ws=200 | stock=none | no sales
+    card 6aca1b293a0c3af4c89f3ecf | Fitting | DP | 2FT | buy=70 sell=200 ws=130 | stock=none | sales: 10 lines, qty=17, medPrice=150
+    card 6aca1b293a0c3af4c89f3ed0 | Fitting | Vellmax | 2FT | buy=130 sell=200 ws=180 | stock=none | no sales
+
+  Group "Neon light" (3 cards, 3 with sales)
+    card 6aca1b293a0c3af4c89f3ebf | Neon light | Generic | 5mtrs | buy=800 sell=1,000 ws=1,000 | stock=none | sales: 5 lines, qty=6, medPrice=900
+    card 6adf16faa751b5b9409c6a66 | neonlight | velmax | 10mtr | buy=1,400 sell=1,700 ws=1,700 | stock=none | sales: 1 lines, qty=1, medPrice=1,700
+    card 6af6eaaf1e1f5f972cd8bf85 | neonlight | generic | tube | buy=170 sell=200 ws=1,700 | stock=none | sales: 1 lines, qty=12, medPrice=200
+
+  Group "Chandelier" (11 cards, 7 with sales)
+    card 6aca1b293a0c3af4c89f3ec7 | Chandelier | Glolit | JY1913-400mm | GD+BK | buy=5,000 sell=6,500 ws=6,300 | stock=none | sales: 2 lines, qty=2, medPrice=6,100
+    card 6aca1b293a0c3af4c89f3ec8 | Chandelier | Glolit | 3rings | WHITE/GOLD | buy=4,200 sell=5,500 ws=5,300 | stock=none | sales: 1 lines, qty=1, medPrice=5,800
+    card 6aca1b293a0c3af4c89f3ec9 | Chandelier | Glolit (3 in 1) | D105/3 | WH+BL | buy=5,000 sell=6,500 ws=6,300 | stock=none | sales: 1 lines, qty=1, medPrice=5,000
+    card 6adc8207456251b1e2f933c2 | Chandelier | Glolit | 3 in 1 | buy=3,000 sell=4,500 ws=4,500 | stock=none | sales: 1 lines, qty=1, medPrice=4,500
+    card 6adee730d05c76349d7f5d9f | Chandelier | Glolit | Crystal | buy=5,000 sell=6,100 ws=6,300 | stock=none | no sales
+    card 6adee735d05c76349d7f5db1 | Chandelier | Glolit | stars | buy=3,500 sell=4,800 ws=5,000 | stock=none | no sales
+    card 6adf20f6a751b5b9409c6c01 | Chandelier | Glolit | 3 in 1 Pendant | Glass | buy=6,000 sell=7,500 ws=0 | stock=none | sales: 1 lines, qty=1, medPrice=7,500
+    card 6adf20f8a751b5b9409c6c07 | Chandelier | Glolit | 3 rings | Grey | buy=4,200 sell=6,000 ws=5,800 | stock=none | sales: 2 lines, qty=2, medPrice=5,700
+    card 6b0dad9996096d5743c11a6e | Chandelier | modi | Ball rings | Black | buy=4,500 sell=5,000 ws=5,000 | stock=none | no sales
+    card 6b13e8d4859028a969460b97 | Chandelier | Glolit | 3 rings | Gold | buy=4,500 sell=5,000 ws=5,000 | stock=none | no sales
+    card 6b23ef15515c84e7d8345c64 | Chandelier | Glolit | 3 rings | Gold/Grey | buy=4,500 sell=6,000 ws=6,000 | stock=none | sales: 1 lines, qty=1, medPrice=5,500
+
+  Group "Heater" (4 cards, 4 with sales)
+    card 6aca1b293a0c3af4c89f3ed1 | Heater | Coffee | Red | buy=75 sell=150 ws=120 | stock=none | sales: 1 lines, qty=2, medPrice=110
+    card 6aca1b293a0c3af4c89f3ed2 | heater | 1500W | Black | buy=150 sell=250 ws=180 | stock=none | sales: 27 lines, qty=61, medPrice=200
+    card 6aca1b293a0c3af4c89f3ed3 | Heater | 1500W-2000W | Green | buy=130 sell=250 ws=180 | stock=none | sales: 6 lines, qty=11, medPrice=180
+    card 6aca1b293a0c3af4c89f3ed4 | heater | Merel | 7200W | Red | buy=130 sell=250 ws=180 | stock=none | sales: 2 lines, qty=2, medPrice=180
+
+  Group "Double Pole" (13 cards, 10 with sales)
+    card 6aca1b293a0c3af4c89f3ed7 | Double Pole | Andeli | 100A | buy=200 sell=250 ws=240 | stock=none | sales: 14 lines, qty=35, medPrice=260
+    card 6aca1b293a0c3af4c89f3ed8 | Double Pole | Andeli | 63A | buy=200 sell=250 ws=240 | stock=none | sales: 47 lines, qty=97, medPrice=250
+    card 6aca1b293a0c3af4c89f3ee1 | Double Pole | CG | 63A | buy=520 sell=720 ws=570 | stock=none | no sales
+    card 6aca1b293a0c3af4c89f3ee2 | Double Pole | CG | 100A | buy=500 sell=700 ws=550 | stock=none | no sales
+    card 6aca1b293a0c3af4c89f3ee9 | Double Pole | Tronic | 63A | buy=390 sell=650 ws=500 | stock=none | sales: 25 lines, qty=46, medPrice=550
+    card 6aca1b293a0c3af4c89f3eea | Double Pole | Tronic | 100A | buy=440 sell=650 ws=550 | stock=none | sales: 12 lines, qty=14, medPrice=625
+    card 6aca1b293a0c3af4c89f3ef1 | Double Pole | Andeli | 63A | buy=200 sell=250 ws=240 | stock=none | sales: 109 lines, qty=295, medPrice=250
+    card 6aca1b293a0c3af4c89f3efd | Double Pole | Powermax | 100A | buy=570 sell=700 ws=620 | stock=none | sales: 2 lines, qty=2, medPrice=700
+    card 6aca1b293a0c3af4c89f3efe | Double Pole | Powermax | 63A | buy=520 sell=650 ws=570 | stock=none | sales: 2 lines, qty=3, medPrice=700
+    card 6aca1b293a0c3af4c89f3f04 | Double Pole | Scanford | 100A | buy=300 sell=400 ws=350 | stock=none | no sales
+    card 6aca1b293a0c3af4c89f3f05 | Double Pole | Scanford | 63A | buy=300 sell=400 ws=350 | stock=none | sales: 2 lines, qty=2, medPrice=400
+    card 6adf182da751b5b9409c6abb | Double Pole | Powermax | 100A | buy=550 sell=700 ws=650 | stock=none | sales: 1 lines, qty=1, medPrice=750
+    card 6aca1b293a0c3af4c89f3ef2 | Double Pole | Andeli | 100A | buy=200 sell=300 ws=250 | stock=none | sales: 19 lines, qty=30, medPrice=250
+
+  Group "Fridge Guard" (4 cards, 3 with sales)
+    card 6aca1b293a0c3af4c89f3ed9 | Fridge Guard | Powermax | Generic | buy=980 sell=1,300 ws=1,250 | stock=none | sales: 1 lines, qty=1, medPrice=1,300
+    card 6ad0475b442cbc2074734933 | Fridge Guard | Tronic | Generic | buy=939 sell=1,300 ws=1,250 | stock=none | sales: 5 lines, qty=5, medPrice=1,300
+    card 6aca1b293a0c3af4c89f3eda | Fridge Guard | Caston | Generic | buy=300 sell=500 ws=380 | stock=none | sales: 11 lines, qty=21, medPrice=450
+    card 6b0e6d628bafddd0c9bd1477 | Fridge Guard | tronic | Generic | buy=850 sell=1,250 ws=1,200 | stock=none | no sales
+
+  Group "MCB" (38 cards, 26 with sales)
+    card 6aca1b293a0c3af4c89f3edb | MCB | CG | 3A | buy=250 sell=300 ws=285 | stock=none | sales: 3 lines, qty=4, medPrice=300
+    card 6aca1b293a0c3af4c89f3edc | MCB | CG | 6A | buy=250 sell=300 ws=285 | stock=none | no sales
+    card 6aca1b293a0c3af4c89f3edd | MCB | CG | 10A | buy=250 sell=300 ws=285 | stock=none | no sales
+    card 6aca1b293a0c3af4c89f3ede | MCB | CG | 20A | buy=250 sell=300 ws=285 | stock=none | sales: 1 lines, qty=1, medPrice=285
+    card 6aca1b293a0c3af4c89f3edf | MCB | CG | 16A | buy=250 sell=300 ws=285 | stock=none | no sales
+    card 6aca1b293a0c3af4c89f3ee0 | MCB | CG | 32A | buy=250 sell=300 ws=285 | stock=none | no sales
+    card 6aca1b293a0c3af4c89f3ee3 | MCB | Tronic | 6A | buy=150 sell=250 ws=200 | stock=none | sales: 11 lines, qty=21, medPrice=250
+    card 6aca1b293a0c3af4c89f3ee4 | MCB | Tronic | 16A | buy=150 sell=250 ws=200 | stock=none | sales: 2 lines, qty=2, medPrice=225
+    card 6aca1b293a0c3af4c89f3ee5 | MCB | Tronic | 20A | buy=150 sell=250 ws=200 | stock=none | sales: 18 lines, qty=54, medPrice=250
+    card 6aca1b293a0c3af4c89f3ee6 | MCB | Tronic | 32A | buy=150 sell=250 ws=200 | stock=none | sales: 40 lines, qty=112, medPrice=250
+    card 6aca1b293a0c3af4c89f3ee7 | MCB | Tronic | 10A | buy=150 sell=250 ws=200 | stock=none | sales: 9 lines, qty=19, medPrice=250
+    card 6aca1b293a0c3af4c89f3ee8 | MCB | Tronic | 3A | buy=150 sell=250 ws=200 | stock=none | no sales
+    card 6aca1b293a0c3af4c89f3eed | MCB | Andeli | 16A | buy=95 sell=150 ws=120 | stock=none | sales: 31 lines, qty=58, medPrice=150
+    card 6aca1b293a0c3af4c89f3eee | MCB | Andeli | 20A | buy=110 sell=150 ws=120 | stock=none | sales: 69 lines, qty=175, medPrice=130
+    card 6aca1b293a0c3af4c89f3ef0 | MCB | Havells | 6A | buy=150 sell=350 ws=350 | stock=none | no sales
+    card 6aca1b293a0c3af4c89f3ef3 | MCB | Pmax | 10A | buy=130 sell=180 ws=155 | stock=none | no sales
+    card 6aca1b293a0c3af4c89f3ef4 | MCB | Pmax | 6A | buy=130 sell=180 ws=155 | stock=none | no sales
+    card 6aca1b293a0c3af4c89f3ef5 | MCB | Pmax | 16A | buy=130 sell=180 ws=155 | stock=none | no sales
+    card 6aca1b293a0c3af4c89f3ef6 | MCB | Pmax | 20A | buy=130 sell=180 ws=155 | stock=none | sales: 2 lines, qty=2, medPrice=200
+    card 6aca1b293a0c3af4c89f3ef8 | MCB | Powermax | 6A | buy=250 sell=300 ws=280 | stock=none | sales: 3 lines, qty=3, medPrice=320
+    card 6aca1b293a0c3af4c89f3ef9 | MCB | Powermax | 10A | buy=250 sell=300 ws=280 | stock=none | sales: 3 lines, qty=4, medPrice=330
+    card 6aca1b293a0c3af4c89f3efa | MCB | Powermax | 16A | buy=250 sell=300 ws=280 | stock=none | sales: 1 lines, qty=1, medPrice=300
+    card 6aca1b293a0c3af4c89f3efb | MCB | Powermax | 20A | buy=250 sell=300 ws=280 | stock=none | sales: 4 lines, qty=7, medPrice=300
+    card 6aca1b293a0c3af4c89f3efc | MCB | Powermax | 32A | buy=250 sell=300 ws=280 | stock=none | no sales
+    card 6aca1b293a0c3af4c89f3eff | MCB | Scanford | 6A | buy=145 sell=200 ws=180 | stock=none | sales: 2 lines, qty=3, medPrice=200
+    card 6aca1b293a0c3af4c89f3f00 | MCB | Scanford | 10A | buy=145 sell=200 ws=180 | stock=none | sales: 2 lines, qty=4, medPrice=200
+    card 6aca1b293a0c3af4c89f3f01 | MCB | Scanford | 16A | buy=145 sell=200 ws=180 | stock=none | no sales
+    card 6aca1b293a0c3af4c89f3f02 | MCB | Scanford | 20A | buy=145 sell=200 ws=180 | stock=none | no sales
+    card 6aca1b293a0c3af4c89f3f03 | MCB | Scanford | 32A | buy=145 sell=200 ws=180 | stock=none | sales: 5 lines, qty=5, medPrice=200
+    card 6addd0fd5ce543c966e792cc | MCB | Andeli | 3A | buy=150 sell=200 ws=200 | stock=none | sales: 7 lines, qty=12, medPrice=200
+    card 6addd0ff5ce543c966e792d2 | MCB | Andeli | 2A | buy=150 sell=200 ws=200 | stock=none | sales: 3 lines, qty=3, medPrice=200
+    card 6adf186d5fdeda1a72135fa5 | MCB | powermax | 32A | buy=250 sell=350 ws=300 | stock=none | sales: 9 lines, qty=19, medPrice=320
+    card 6ae5d813ac15d7a7a2ff7384 | MCB | tronic | 10A | buy=150 sell=250 ws=200 | stock=none | sales: 5 lines, qty=7, medPrice=250
+    card 6aca1b293a0c3af4c89f3eeb | MCB | Andeli | 6A | buy=110 sell=150 ws=130 | stock=none | sales: 42 lines, qty=133, medPrice=130
+    card 6aca1b293a0c3af4c89f3eec | MCB | Andeli | 10A | buy=100 sell=150 ws=130 | stock=none | sales: 66 lines, qty=163, medPrice=150
+    card 6af315c2bc55348b40ae8422 | MCB | tronic | 16A | buy=150 sell=250 ws=200 | stock=none | sales: 4 lines, qty=6, medPrice=250
+    card 6af44117cbade9c28745450f | MCB | Andeli | 32A | buy=110 sell=150 ws=130 | stock=none | sales: 81 lines, qty=219, medPrice=150
+    card 6af72ec63ee6103ebd74d2e1 | mcb | tronic | 16a | buy=150 sell=250 ws=200 | stock=none | sales: 1 lines, qty=1, medPrice=250
+
+  Group "Electric Kettle" (3 cards, 2 with sales)
+    card 6aca1b293a0c3af4c89f3f07 | Electric Kettle | Sonar | 2L | buy=450 sell=550 ws=500 | stock=none | sales: 9 lines, qty=10, medPrice=500
+    card 6aca1b293a0c3af4c89f3f08 | Electric Kettle | Ailyons | 2L | buy=450 sell=550 ws=500 | stock=none | sales: 6 lines, qty=7, medPrice=525
+    card 6aca1b293a0c3af4c89f3f09 | Electric Kettle | TLAC | 1.8L | buy=1,190 sell=1,450 ws=0 | stock=none | no sales
+
+  Group "Gas Burner" (4 cards, 3 with sales)
+    card 6aca1b293a0c3af4c89f3f0a | Gas Burner | HR | Generic | buy=90 sell=250 ws=200 | stock=none | sales: 3 lines, qty=9, medPrice=120
+    card 6aca1b293a0c3af4c89f3f0b | Gas Burner | Ogaz | Generic | buy=90 sell=150 ws=120 | stock=none | sales: 6 lines, qty=15, medPrice=125
+    card 6addd1035ce543c966e792e4 | Gas Burner | Primus | buy=1 sell=1 ws=1 | stock=none | no sales
+    card 6aca1b293a0c3af4c89f3f0c | Gas Burner | Sun | Generic | buy=0 sell=180 ws=0 | stock=none | sales: 6 lines, qty=7, medPrice=180
+
+  Group "Iron Box" (3 cards, 2 with sales)
+    card 6aca1b293a0c3af4c89f3f10 | Iron Box | Ailyons | Generic | buy=950 sell=1,300 ws=0 | stock=none | no sales
+    card 6aca1b293a0c3af4c89f3f11 | Iron Box | TLAC | 1400W | buy=1,140 sell=1,350 ws=0 | stock=none | sales: 2 lines, qty=2, medPrice=1,325
+    card 6ad0475b442cbc2074734938 | Iron Box | Philips | Generic | 1000W | buy=1,100 sell=1,500 ws=1,350 | stock=none | sales: 1 lines, qty=1, medPrice=1,300
+
+  Group "Photo Cell" (5 cards, 4 with sales)
+    card 6aca1b293a0c3af4c89f3f13 | Photo Cell | Zodion | Generic | buy=370 sell=600 ws=480 | stock=none | sales: 9 lines, qty=9, medPrice=600
+    card 6aca1b293a0c3af4c89f3f14 | Photo Cell | Tronic | Generic | buy=585 sell=950 ws=750 | stock=none | sales: 2 lines, qty=2, medPrice=650
+    card 6af316aff4a3a3a6d134f640 | photocell | tronic | generic | buy=585 sell=850 ws=800 | stock=none | no sales
+    card 6af3175df4a3a3a6d134f6ad | Photo Cell | Tronic | Generic | buy=600 sell=950 ws=750 | stock=none | sales: 7 lines, qty=9, medPrice=750
+    card 6af317b6f4a3a3a6d134f6ee | Photo Cell | tronic | Generic | buy=585 sell=850 ws=800 | stock=none | sales: 1 lines, qty=1, medPrice=800
+
+  Group "Float Switch" (2 cards, 2 with sales)
+    card 6aca1b293a0c3af4c89f3f16 | Float Switch | PBS Royalty | Generic | buy=250 sell=450 ws=350 | stock=none | sales: 6 lines, qty=6, medPrice=475
+    card 6addd1055ce543c966e792ea | Float switch | Generic | buy=250 sell=450 ws=350 | stock=none | sales: 2 lines, qty=2, medPrice=450
+
+  Group "Ding Dong Bell" (3 cards, 3 with sales)
+    card 6aca1b293a0c3af4c89f3f19 | Ding Dong Bell | Tronic | Generic | buy=490 sell=800 ws=700 | stock=none | sales: 5 lines, qty=5, medPrice=800
+    card 6aca1b293a0c3af4c89f3f1a | Ding Dong Bell | Carillon | buy=320 sell=700 ws=0 | stock=none | sales: 5 lines, qty=5, medPrice=600
+    card 6addd1085ce543c966e792f6 | Ding Dong Bell | YZ-5 | buy=250 sell=450 ws=1 | stock=none | sales: 1 lines, qty=1, medPrice=350
+
+  Group "Multimeter Small" (3 cards, 1 with sales)
+    card 6aca1b293a0c3af4c89f3f1f | Multimeter Small | Generic | Small | buy=230 sell=375 ws=0 | stock=none | no sales
+    card 6acf2bd951dfb417f355ab5f | Multimeter Small | Generic | Small | small | buy=230 sell=400 ws=330 | stock=none | no sales
+    card 6adf20f4a751b5b9409c6bf6 | Multimeter small | Generic | Small | buy=480 sell=800 ws=680 | stock=none | sales: 1 lines, qty=1, medPrice=400
+
+  Group "Screwdriver" (10 cards, 7 with sales)
+    card 6aca1b293a0c3af4c89f3f20 | Screwdriver | america | Double side | buy=60 sell=100 ws=0 | stock=none | sales: 12 lines, qty=16, medPrice=150
+    card 6aca1b293a0c3af4c89f3f21 | Screwdriver | tenhigh | redgrey | flat | buy=75 sell=100 ws=0 | stock=none | sales: 3 lines, qty=3, medPrice=150
+    card 6aca1b293a0c3af4c89f3f22 | Screwdriver | Generic | Orange | Flat | buy=60 sell=150 ws=100 | stock=none | no sales
+    card 6aca1b293a0c3af4c89f3f23 | Screwdriver | tenhigh | redgrey | Star | buy=75 sell=100 ws=0 | stock=none | sales: 1 lines, qty=1, medPrice=150
+    card 6aca1b293a0c3af4c89f3f24 | Screwdriver | Generic | Red | Flat | buy=60 sell=150 ws=100 | stock=none | no sales
+    card 6aca1b293a0c3af4c89f3f25 | Screwdriver | Generic | Red | Star | buy=60 sell=150 ws=100 | stock=none | sales: 4 lines, qty=4, medPrice=150
+    card 6aca1b293a0c3af4c89f3f26 | Screwdriver | DNEWINER | Red | Flat | buy=60 sell=150 ws=100 | stock=none | no sales
+    card 6aca1b293a0c3af4c89f3f27 | Screwdriver | DNEWINER | Red | Star | buy=60 sell=150 ws=100 | stock=none | sales: 1 lines, qty=3, medPrice=120
+    card 6addd10a5ce543c966e792fd | Screwdriver | Generic | Black | Double | buy=60 sell=100 ws=80 | stock=none | sales: 2 lines, qty=2, medPrice=110
+    card 6ae21c71185055fde97f0fbd | SCREW DRIVER | HT | REDGREY | buy=60 sell=150 ws=100 | stock=none | sales: 3 lines, qty=3, medPrice=150
+
+  Group "Pliers" (2 cards, 2 with sales)
+    card 6aca1b293a0c3af4c89f3f28 | Pliers | Generic | Big | 8 Inch | buy=180 sell=250 ws=0 | stock=none | sales: 11 lines, qty=14, medPrice=250
+    card 6aca1b293a0c3af4c89f3f29 | Pliers | Generic | Small | 6 Inch | buy=140 sell=200 ws=0 | stock=none | sales: 10 lines, qty=16, medPrice=200
+
+  Group "Pliers Long Nose" (2 cards, 1 with sales)
+    card 6aca1b293a0c3af4c89f3f2a | Pliers Long Nose | Generic | Small | buy=140 sell=200 ws=0 | stock=none | sales: 1 lines, qty=1, medPrice=200
+    card 6aca1b293a0c3af4c89f3f2b | Pliers Long Nose | Generic | Big | buy=180 sell=250 ws=0 | stock=none | no sales
+
+  Group "Portable Scale" (2 cards, 2 with sales)
+    card 6aca1b293a0c3af4c89f3f2c | Portable Scale | Generic | WH-A08 | buy=180 sell=280 ws=0 | stock=none | sales: 2 lines, qty=2, medPrice=285
+    card 6aca1b293a0c3af4c89f3f2d | Portable Scale | Generic | Smiley Face | buy=180 sell=300 ws=0 | stock=none | sales: 2 lines, qty=3, medPrice=240
+
+  Group "Soldering Gun" (2 cards, 2 with sales)
+    card 6aca1b293a0c3af4c89f3f2e | Soldering Gun | Generic | 60W | buy=190 sell=350 ws=0 | stock=none | sales: 2 lines, qty=6, medPrice=290
+    card 6aca1b293a0c3af4c89f3f2f | Soldering Gun | Generic | 40W | buy=190 sell=240 ws=0 | stock=none | sales: 9 lines, qty=16, medPrice=250
+
+  Group "Shower Heater" (6 cards, 5 with sales)
+    card 6aca1b293a0c3af4c89f3f39 | Shower Heater | Enerbras | 4T | buy=2,200 sell=2,400 ws=2,400 | stock=none | sales: 28 lines, qty=36, medPrice=2,400
+    card 6aca1b293a0c3af4c89f3f3a | Shower Heater | Enerbras | 3T | buy=1,950 sell=2,200 ws=2,200 | stock=none | sales: 7 lines, qty=8, medPrice=2,400
+    card 6aca1b293a0c3af4c89f3f3f | Shower Heater | HGMarcos | Generic | buy=2,300 sell=3,000 ws=2,800 | stock=none | no sales
+    card 6ae9859e1c5c86619651d88a | Shower Heater | Lorenzetti | Loren ultra | buy=1,300 sell=1,650 ws=1,650 | stock=none | sales: 6 lines, qty=6, medPrice=1,625
+    card 6aca1b293a0c3af4c89f3f37 | Shower Heater | Enershower | Original | 4T | buy=1,150 sell=1,850 ws=0 | stock=none | sales: 16 lines, qty=23, medPrice=1,675
+    card 6aca1b293a0c3af4c89f3f3d | Shower Heater | Horizon | Generic | buy=730 sell=1,200 ws=850 | stock=none | sales: 56 lines, qty=92, medPrice=900
+
+  Group "Shower head" (2 cards, 2 with sales)
+    card 6aca1b293a0c3af4c89f3f3b | Shower head | Lorenzetti | Original | buy=1,200 sell=1,650 ws=1,550 | stock=none | sales: 14 lines, qty=21, medPrice=1,550
+    card 6aca1b293a0c3af4c89f3f3c | Shower Head | Lorenzetti | generic | buy=730 sell=1,000 ws=950 | stock=none | sales: 10 lines, qty=15, medPrice=1,000
+
+  Group " Element" (4 cards, 3 with sales)
+    card 6aca1b293a0c3af4c89f3f40 | Element | Fame | 4T | buy=280 sell=350 ws=330 | stock=none | no sales
+    card 6acf2d6437675804982f58b2 | Element | lorenzett | ducha | buy=210 sell=350 ws=250 | stock=none | sales: 4 lines, qty=4, medPrice=150
+    card 6aeb54ee46699a8a4f79e7de | Element | lorenzett | loren ultra | original | buy=180 sell=300 ws=250 | stock=none | sales: 1 lines, qty=1, medPrice=150
+    card 6af2c9a73514eb5670904601 | Element | lorenzett | lorenzett | buy=80 sell=200 ws=150 | stock=none | sales: 3 lines, qty=4, medPrice=150
+
+  Group "Adapter Box" (11 cards, 8 with sales)
+    card 6aca1b293a0c3af4c89f3f42 | Adapter Box | HTG | 85x85x50 | Metallic | buy=45 sell=0 ws=90 | stock=none | no sales
+    card 6aca1b293a0c3af4c89f3f44 | Adapter Box | HTG | 150x150x70 | Metallic | buy=115 sell=250 ws=165 | stock=none | no sales
+    card 6aca1b293a0c3af4c89f3f47 | Adapter Box | HTG | 300x250x120 | Metallic | buy=550 sell=850 ws=750 | stock=none | sales: 2 lines, qty=2, medPrice=675
+    card 6aca1b293a0c3af4c89f3f48 | Adapter Box | HTG | 85x85x50 | Plastic | buy=45 sell=120 ws=100 | stock=none | sales: 12 lines, qty=43, medPrice=100
+    card 6aca1b293a0c3af4c89f3f49 | Adapter Box | HTG | 100x100x70 | Plastic | buy=75 sell=150 ws=120 | stock=none | sales: 7 lines, qty=19, medPrice=150
+    card 6aca1b293a0c3af4c89f3f4a | Adapter Box | HTG | 150x150x70 | Plastic | buy=120 sell=250 ws=185 | stock=none | sales: 6 lines, qty=6, medPrice=250
+    card 6aca1b293a0c3af4c89f3f4c | Adapter Box | HTG | 255x200x80 | Plastic | buy=260 sell=400 ws=310 | stock=none | sales: 7 lines, qty=8, medPrice=400
+    card 6aca1b293a0c3af4c89f3f4d | Adapter Box | HTG | 300x250x120 | Plastic | buy=550 sell=850 ws=750 | stock=none | no sales
+    card 6acf33bc51dfb417f355ada7 | Adapter Box | krona | 150*150*70 | Plastic | buy=220 sell=250 ws=270 | stock=none | sales: 2 lines, qty=3, medPrice=250
+    card 6ae47745776426f98a2c1da5 | adapter box | generic | 200*200 | buy=200 sell=350 ws=300 | stock=none | sales: 21 lines, qty=29, medPrice=320
+    card 6af1b95ef98373b3fb9dc0d4 | Adapter Box | HTG | 200x200x80 | Plastic | buy=260 sell=400 ws=0 | stock=none | sales: 4 lines, qty=5, medPrice=450
+
+  Group "Extension" (14 cards, 11 with sales)
+    card 6aca1b293a0c3af4c89f3f4e | Extension | Taoben | Generic | Black | buy=75 sell=150 ws=100 | stock=none | sales: 14 lines, qty=45, medPrice=100
+    card 6aca1b293a0c3af4c89f3f4f | Extension | PBS Royalty | 4-Way | 5M | buy=550 sell=700 ws=650 | stock=none | sales: 18 lines, qty=20, medPrice=650
+    card 6aca1b293a0c3af4c89f3f52 | Extension | KPL (C - C) | 4-Way + USB | buy=480 sell=700 ws=650 | stock=none | sales: 2 lines, qty=2, medPrice=650
+    card 6aca1b293a0c3af4c89f3f53 | Extension | RK Trust | 5-Way | buy=220 sell=400 ws=280 | stock=none | no sales
+    card 6aca1b293a0c3af4c89f3f54 | Extension | RK Trust | 4-Way | buy=160 sell=350 ws=250 | stock=none | no sales
+    card 6aca1b293a0c3af4c89f3f55 | Extension | RK Trust | 6-Way | buy=220 sell=500 ws=350 | stock=none | no sales
+    card 6aca1b293a0c3af4c89f3f56 | Extension | HG-Astra | 4-Way | 13A | buy=220 sell=300 ws=250 | stock=none | sales: 40 lines, qty=83, medPrice=250
+    card 6aca1b293a0c3af4c89f3f57 | Extension | Power King | 4-Way | buy=160 sell=350 ws=250 | stock=none | sales: 47 lines, qty=92, medPrice=200
+    card 6aca1b293a0c3af4c89f3f58 | Extension | Power King | 5-Way | buy=200 sell=400 ws=280 | stock=none | sales: 13 lines, qty=26, medPrice=280
+    card 6aca1b293a0c3af4c89f3f59 | Extension | Power King | 6-Way | buy=220 sell=500 ws=350 | stock=none | sales: 10 lines, qty=19, medPrice=315
+    card 6ae07c589a5e80162acd361c | Extension | caston | 4way | buy=200 sell=300 ws=250 | stock=none | sales: 9 lines, qty=10, medPrice=300
+    card 6ae9d6fdefaba3489626bc73 | Extension | Astra | 4way | buy=200 sell=300 ws=250 | stock=none | sales: 15 lines, qty=19, medPrice=300
+    card 6aca1b293a0c3af4c89f3f51 | Extension | KPL | 6-Way | buy=750 sell=900 ws=850 | stock=none | sales: 3 lines, qty=4, medPrice=900
+    card 6b0a7e950860e9e01c8b1170 | Extension | Tronic | 4way | buy=950 sell=1,500 ws=1,250 | stock=none | sales: 1 lines, qty=1, medPrice=1,250
+
+  Group "Bending Spring" (2 cards, 2 with sales)
+    card 6aca1b293a0c3af4c89f3f5a | Bending Spring | 25mm | buy=130 sell=250 ws=200 | stock=none | sales: 4 lines, qty=4, medPrice=220
+    card 6aca1b293a0c3af4c89f3f5b | Bending Spring | 20mm | buy=120 sell=250 ws=200 | stock=none | sales: 20 lines, qty=28, medPrice=200
+
+  Group "Earth Rod (Erod)" (5 cards, 5 with sales)
+    card 6aca1b293a0c3af4c89f3f5c | Earth Rod (Erod) | Generic | Small | buy=80 sell=150 ws=110 | stock=none | sales: 46 lines, qty=93, medPrice=150
+    card 6aca1b293a0c3af4c89f3f5d | Earth Rod (Erod) | Generic | Medium | buy=140 sell=250 ws=190 | stock=none | sales: 26 lines, qty=36, medPrice=250
+    card 6aca1b293a0c3af4c89f3f5e | Earth Rod (Erod) | Generic | Big | buy=200 sell=350 ws=300 | stock=none | sales: 38 lines, qty=54, medPrice=350
+    card 6af47e1b408d97143bffd396 | Earth Rod (Erod) | Generic | copper | Big | buy=5,000 sell=5,500 ws=0 | stock=none | sales: 1 lines, qty=1, medPrice=5,500
+    card 6b26ab6ac013fdcb84fe32e2 | Earth Rod (Erod) | Generic | Medium | buy=140 sell=250 ws=190 | stock=none | sales: 1 lines, qty=2, medPrice=190
+
+  Group "AVS" (2 cards, 2 with sales)
+    card 6aca1b293a0c3af4c89f3f5f | AVS | Sallotak | 30AMS | buy=1,300 sell=1,800 ws=1,550 | stock=none | sales: 1 lines, qty=1, medPrice=1,600
+    card 6ae1e74f1853c9f140d5f455 | avs | tronic | 30amp | buy=2,900 sell=3,600 ws=0 | stock=none | sales: 1 lines, qty=1, medPrice=3,600
+
+  Group "Jb" (3 cards, 3 with sales)
+    card 6aca1b293a0c3af4c89f3f62 | Jb | Top Nexus | Big | buy=50 sell=100 ws=70 | stock=none | sales: 12 lines, qty=56, medPrice=100
+    card 6aca1b293a0c3af4c89f3f64 | Jb | HGMarcos | Big | - | buy=50 sell=100 ws=70 | stock=none | sales: 19 lines, qty=91, medPrice=80
+    card 6ae97e4ddecb64d600fd9d72 | JB | . | small | buy=24 sell=40 ws=35 | stock=none | sales: 15 lines, qty=75, medPrice=50
+
+  Group "Top Plug" (9 cards, 9 with sales)
+    card 6aca1b293a0c3af4c89f3f68 | Top Plug | PBS Royalty | Generic | buy=60 sell=150 ws=80 | stock=none | sales: 18 lines, qty=46, medPrice=100
+    card 6aca1b293a0c3af4c89f3f69 | Top Plug | Powermax | Generic | buy=105 sell=250 ws=0 | stock=none | sales: 8 lines, qty=11, medPrice=200
+    card 6aca1b293a0c3af4c89f3f6a | Top Plug | Topnexus | Generic | buy=25 sell=50 ws=35 | stock=none | sales: 29 lines, qty=119, medPrice=50
+    card 6ad0475c442cbc207473493d | Top Plug | CG | Generic | 15A | buy=120 sell=170 ws=150 | stock=none | sales: 1 lines, qty=1, medPrice=170
+    card 6adc894ebd79944159363a19 | Top Plug | HG Marcos | buy=25 sell=50 ws=35 | stock=none | sales: 9 lines, qty=17, medPrice=100
+    card 6aded1fdab231d83c5edb98d | Top Plug | Caston | buy=40 sell=100 ws=60 | stock=none | sales: 3 lines, qty=5, medPrice=100
+    card 6ae1b773cd9a80d473f99b83 | Top Plug | tronic | black | buy=140 sell=150 ws=200 | stock=none | sales: 9 lines, qty=10, medPrice=200
+    card 6aca1b293a0c3af4c89f3f67 | Top Plug | Mira | Generic | buy=60 sell=80 ws=0 | stock=none | sales: 8 lines, qty=20, medPrice=80
+    card 6af71cf59a182f7f19d52c98 | top plug | tronic | generic | buy=121 sell=200 ws=150 | stock=none | sales: 9 lines, qty=10, medPrice=200
+
+  Group "Battery" (6 cards, 4 with sales)
+    card 6aca1b293a0c3af4c89f3f6c | Battery | Eveready | AA | buy=47 sell=70 ws=70 | stock=none | sales: 2 lines, qty=9, medPrice=65
+    card 6aca1b293a0c3af4c89f3f6d | Battery | Eveready | AAA | buy=47 sell=70 ws=0 | stock=none | sales: 5 lines, qty=33, medPrice=60
+    card 6adee72ad05c76349d7f5d87 | Battery | Gettop | buy=23 sell=50 ws=35 | stock=none | sales: 2 lines, qty=3, medPrice=50
+    card 6b21557291b7a741cf9ee54c | Battery | Tocebal | AAA | buy=2 sell=30 ws=4 | stock=none | no sales
+    card 6b21557c9941b8ed10e47e61 | Battery | Tocebal | AAA | buy=2 sell=30 ws=4 | stock=none | no sales
+    card 6b21558e9941b8ed10e47e6f | Battery | Tocebal | AAA | buy=2 sell=30 ws=4 | stock=none | sales: 1 lines, qty=16, medPrice=8.5
+
+  Group "Phone Battery" (4 cards, no sales)
+    card 6aca1b293a0c3af4c89f3f71 | Phone Battery | Oraimo | Generic | buy=45 sell=100 ws=80 | stock=none | no sales
+    card 6aca1b293a0c3af4c89f3f72 | Phone Battery | Nokia | Generic | buy=45 sell=100 ws=80 | stock=none | no sales
+    card 6aca1b293a0c3af4c89f3f73 | Phone Battery | Tecna | Generic | buy=45 sell=100 ws=80 | stock=none | no sales
+    card 6aca1b293a0c3af4c89f3f74 | Phone Battery | Itel | Generic | buy=45 sell=100 ws=80 | stock=none | no sales
+
+  Group "Consumer Unit" (33 cards, 21 with sales)
+    card 6aca1b293a0c3af4c89f3f77 | Consumer Unit | CG | 6-Way | buy=1,550 sell=2,050 ws=1,850 | stock=none | sales: 2 lines, qty=2, medPrice=1,897.5
+    card 6aca1b293a0c3af4c89f3f78 | Consumer Unit | CG | 4-Way | buy=1,350 sell=1,850 ws=1,650 | stock=none | no sales
+    card 6aca1b293a0c3af4c89f3f79 | Consumer Unit | CG | 2-Way | buy=850 sell=1,350 ws=1,250 | stock=none | no sales
+    card 6aca1b293a0c3af4c89f3f7b | Consumer Unit | HG Marcos | 6-Way | buy=1,100 sell=1,650 ws=1,450 | stock=none | sales: 1 lines, qty=5, medPrice=1,500
+    card 6aca1b293a0c3af4c89f3f7c | Consumer Unit | HG Marcos | 4-Way | buy=950 sell=1,500 ws=1,300 | stock=none | sales: 10 lines, qty=16, medPrice=1,500
+    card 6aca1b293a0c3af4c89f3f7e | Consumer Unit | TopNexus | 4-Way | buy=1,000 sell=1,200 ws=0 | stock=none | sales: 4 lines, qty=9, medPrice=1,250
+    card 6aca1b293a0c3af4c89f3f7f | Consumer Unit | TopNexus | 6-Way | buy=1,150 sell=1,400 ws=0 | stock=none | sales: 6 lines, qty=6, medPrice=1,800
+    card 6aca1b293a0c3af4c89f3f81 | Consumer Unit | Powermax | 10-Way | buy=2,900 sell=3,900 ws=3,100 | stock=none | no sales
+    card 6aca1b293a0c3af4c89f3f82 | Consumer Unit | Powermax | 4-Way | buy=1,950 sell=2,250 ws=0 | stock=none | sales: 2 lines, qty=2, medPrice=2,250
+    card 6aca1b293a0c3af4c89f3f83 | Consumer Unit | Powermax | 12-Way | buy=3,400 sell=4,000 ws=3,900 | stock=none | sales: 1 lines, qty=1, medPrice=4,000
+    card 6aca1b293a0c3af4c89f3f84 | Consumer Unit | Powermax | 8-Way | buy=2,300 sell=3,000 ws=2,800 | stock=none | sales: 1 lines, qty=1, medPrice=2,800
+    card 6aca1b293a0c3af4c89f3f85 | Consumer Unit | Powermax | 6-Way | buy=1,800 sell=2,800 ws=2,300 | stock=none | sales: 2 lines, qty=2, medPrice=2,400
+    card 6aca1b293a0c3af4c89f3f87 | Consumer Unit | RP Royalty | 4-Way | buy=1,150 sell=1,650 ws=1,450 | stock=none | sales: 7 lines, qty=9, medPrice=1,400
+    card 6aca1b293a0c3af4c89f3f88 | Consumer Unit | TLAC | 4-Way | buy=1,200 sell=1,400 ws=0 | stock=none | sales: 1 lines, qty=1, medPrice=1,600
+    card 6aca1b293a0c3af4c89f3f89 | Consumer Unit | TLAC | 6-Way | buy=1,400 sell=1,600 ws=0 | stock=none | no sales
+    card 6aca1b293a0c3af4c89f3f8a | Consumer Unit | TLAC | 8-Way | buy=1,500 sell=1,700 ws=0 | stock=none | no sales
+    card 6aca1b293a0c3af4c89f3f8b | Consumer Unit | TLAC | 10-Way | buy=1,700 sell=1,900 ws=0 | stock=none | no sales
+    card 6aca1b293a0c3af4c89f3f8c | Consumer Unit | TLAC | 12-Way | buy=2,000 sell=2,200 ws=0 | stock=none | sales: 1 lines, qty=1, medPrice=2,500
+    card 6aca1b293a0c3af4c89f3f8d | Consumer Unit | Tronic | 2-Way | buy=0 sell=1,600 ws=1,500 | stock=none | no sales
+    card 6aca1b293a0c3af4c89f3f8e | Consumer Unit | Tronic | 6-Way | buy=2,100 sell=3,000 ws=2,300 | stock=none | sales: 3 lines, qty=4, medPrice=2,400
+    card 6aca1b293a0c3af4c89f3f8f | Consumer Unit | Tronic | 8-Way | buy=2,725 sell=3,300 ws=2,830 | stock=none | no sales
+    card 6aca1b293a0c3af4c89f3f90 | Consumer Unit | Tronic | 10-Way | buy=3,500 sell=3,900 ws=3,460 | stock=none | sales: 2 lines, qty=2, medPrice=3,700
+    card 6aca1b293a0c3af4c89f3f91 | Consumer Unit | Tronic | 4-Way | buy=1,990 sell=2,500 ws=2,300 | stock=none | no sales
+    card 6aca1b293a0c3af4c89f3f92 | Consumer Unit | Tronic | 12-Way | buy=3,700 sell=4,500 ws=4,200 | stock=none | no sales
+    card 6aca1b293a0c3af4c89f3f93 | Consumer Unit | Windsor | 4-Way | buy=1,400 sell=1,650 ws=0 | stock=none | sales: 1 lines, qty=1, medPrice=1,650
+    card 6aca1b293a0c3af4c89f3f94 | Consumer Unit | Windsor | 6-Way | buy=1,560 sell=1,810 ws=0 | stock=none | no sales
+    card 6aca1b293a0c3af4c89f3f95 | Consumer Unit | Windsor | 8-Way | buy=1,950 sell=2,200 ws=0 | stock=none | sales: 1 lines, qty=2, medPrice=2,300
+    card 6aca1b293a0c3af4c89f3f96 | Consumer Unit | Windsor | 10-Way | buy=2,150 sell=2,400 ws=0 | stock=none | sales: 1 lines, qty=1, medPrice=2,500
+    card 6aca1b293a0c3af4c89f3f97 | Consumer Unit | Windsor | 12-Way | buy=2,450 sell=2,700 ws=0 | stock=none | sales: 1 lines, qty=1, medPrice=2,700
+    card 6aca1b293a0c3af4c89f3f98 | Consumer Unit | ZY | 2-Way | buy=280 sell=500 ws=380 | stock=none | sales: 29 lines, qty=71, medPrice=450
+    card 6aca1b293a0c3af4c89f3f99 | Consumer Unit | ZY | 4-Way | buy=480 sell=700 ws=600 | stock=none | sales: 40 lines, qty=57, medPrice=680
+    card 6aca1b293a0c3af4c89f3f9a | Consumer Unit | ZY | 6-Way | buy=680 sell=1,000 ws=750 | stock=none | sales: 21 lines, qty=26, medPrice=900
+    card 6ae0b3b4b692f2b21bbd2938 | CONSUMER UNIT | TRONIC | 12WAY | buy=3,700 sell=4,000 ws=4,150 | stock=none | no sales
+
+  Group "Enclosure" (3 cards, 3 with sales)
+    card 6aca1b293a0c3af4c89f3fa0 | Enclosure | Triple | buy=80 sell=150 ws=120 | stock=none | sales: 13 lines, qty=32, medPrice=200
+    card 6aca1b293a0c3af4c89f3fa1 | Enclosure | Single | buy=40 sell=80 ws=65 | stock=none | sales: 27 lines, qty=43, medPrice=100
+    card 6aca1b293a0c3af4c89f3fa2 | Enclosure | Double | buy=45 sell=100 ws=65 | stock=none | sales: 56 lines, qty=114, medPrice=100
+
+  Group "Cutout" (2 cards, 2 with sales)
+    card 6aca1b293a0c3af4c89f3fa4 | Cutout | HG Marcos | Double | buy=380 sell=500 ws=450 | stock=none | sales: 55 lines, qty=74, medPrice=500
+    card 6aca1b293a0c3af4c89f3fa5 | Cutout | HG Marcos | Single | buy=380 sell=500 ws=450 | stock=none | sales: 15 lines, qty=19, medPrice=350
+
+  Group "Submeter" (2 cards, 2 with sales)
+    card 6aca1b293a0c3af4c89f3fa6 | Submeter | Linear | Single Phase | buy=900 sell=1,300 ws=1,200 | stock=none | sales: 4 lines, qty=4, medPrice=1,250
+    card 6aca1b293a0c3af4c89f3fa7 | Submeter | Oxford | Single Phase | buy=450 sell=750 ws=650 | stock=none | sales: 25 lines, qty=38, medPrice=650
+
+  Group "Contactor" (5 cards, 4 with sales)
+    card 6aca1b293a0c3af4c89f3fa8 | Contactor | Joyelec | 40A | D2510 | buy=650 sell=900 ws=850 | stock=none | sales: 2 lines, qty=2, medPrice=875
+    card 6aca1b293a0c3af4c89f3fa9 | Contactor | Joyelec | 32A | D1810 | buy=500 sell=800 ws=700 | stock=none | sales: 2 lines, qty=2, medPrice=675
+    card 6aca1b293a0c3af4c89f3faa | Contactor | Joyelec | 60A | D4011 | buy=2,000 sell=2,000 ws=1,850 | stock=none | sales: 5 lines, qty=6, medPrice=1,800
+    card 6aca1b293a0c3af4c89f3fab | Contactor | Joyelec | 25A | D1210 | buy=450 sell=800 ws=700 | stock=none | no sales
+    card 6adee72dd05c76349d7f5d93 | Contactor | Joyelec | 110A | buy=2,000 sell=2,500 ws=2,300 | stock=none | sales: 1 lines, qty=1, medPrice=2,400
+
+  Group "Cable Clips" (10 cards, 10 with sales)
+    card 6aca1b293a0c3af4c89f3fad | Cable Clips | PBS Royalty | 9mm | buy=40 sell=100 ws=55 | stock=none | sales: 2 lines, qty=4, medPrice=77.5
+    card 6aca1b293a0c3af4c89f3fae | Cable Clips | PBS Royalty | 10mm | buy=45 sell=100 ws=60 | stock=none | sales: 10 lines, qty=16, medPrice=100
+    card 6aca1b293a0c3af4c89f3faf | Cable Clips | PBS Royalty | 12mm | buy=55 sell=100 ws=65 | stock=none | sales: 4 lines, qty=14, medPrice=90
+    card 6aca1b293a0c3af4c89f3fb0 | Cable Clips | PBS Royalty | 8mm | buy=35 sell=100 ws=50 | stock=none | sales: 8 lines, qty=20, medPrice=85
+    card 6aca1b293a0c3af4c89f3fb2 | Cable Clips | Cable clips | 12mm | buy=50 sell=100 ws=65 | stock=none | sales: 21 lines, qty=38, medPrice=100
+    card 6aca1b293a0c3af4c89f3fb3 | Cable Clips | Cable clips | 10mm | buy=40 sell=100 ws=55 | stock=none | sales: 61 lines, qty=171.5, medPrice=100
+    card 6aca1b293a0c3af4c89f3fb4 | Cable Clips | Cable clips | 9mm | buy=40 sell=100 ws=50 | stock=none | sales: 90 lines, qty=259.5, medPrice=100
+    card 6aca1b293a0c3af4c89f3fba | Cable Clips | New Dawn | 12mm | buy=55 sell=100 ws=65 | stock=none | sales: 60 lines, qty=113, medPrice=100
+    card 6adc7fbcdc9c7a1816d6da86 | Cable Clips | Cable clips | 14mm | buy=55 sell=100 ws=65 | stock=none | sales: 3 lines, qty=3, medPrice=100
+    card 6aca1b293a0c3af4c89f3fb5 | Cable Clips | Cable clips | 8mm | buy=35 sell=100 ws=50 | stock=none | sales: 65 lines, qty=289.5, medPrice=100
+
+  Group "Adapter Charger Type C" (2 cards, 2 with sales)
+    card 6aca1b293a0c3af4c89f3fbc | Adapter Charger Type C | Samsung | C to C | 45W | buy=230 sell=300 ws=280 | stock=none | sales: 2 lines, qty=3, medPrice=280
+    card 6aca1b293a0c3af4c89f3fbd | Adapter Charger Type C | Samsung | C to C | 25W | buy=200 sell=280 ws=250 | stock=none | sales: 2 lines, qty=2, medPrice=250
+
+  Group "Charger" (6 cards, 5 with sales)
+    card 6aca1b293a0c3af4c89f3fbe | Charger | Aldeepo | Type C | AD315 | buy=140 sell=200 ws=169.94 | stock=none | sales: 1 lines, qty=2, medPrice=160
+    card 6aca1b293a0c3af4c89f3fbf | Charger | Aldeepo | Normal | AD310 | buy=130 sell=200 ws=160 | stock=none | sales: 2 lines, qty=6, medPrice=170
+    card 6aca1b293a0c3af4c89f3fc0 | Charger | Amaya | Normal | AD036 | buy=125 sell=200 ws=150 | stock=none | sales: 2 lines, qty=3, medPrice=175
+    card 6aca1b293a0c3af4c89f3fcf | Charger | Oraimo | Normal | buy=100 sell=110 ws=110 | stock=none | sales: 8 lines, qty=16, medPrice=110
+    card 6aded92e3a03567f65dbad74 | Charger | ABJ | Fast | 2.4A | buy=100 sell=150 ws=120 | stock=none | no sales
+    card 6aca1b293a0c3af4c89f3fc1 | Charger | Oraimo | Normal | buy=85 sell=110 ws=110 | stock=none | sales: 9 lines, qty=29, medPrice=110
+
+  Group "Car Charger" (2 cards, 1 with sales)
+    card 6aca1b293a0c3af4c89f3fc6 | Car Charger | Smart | Q012 | Original | buy=90 sell=150 ws=120 | stock=none | no sales
+    card 6aca1b293a0c3af4c89f3fc7 | Car Charger | Generic | Fast Charger | buy=75 sell=150 ws=100 | stock=none | sales: 1 lines, qty=1, medPrice=150
+
+  Group "USB Cable" (11 cards, 3 with sales)
+    card 6aca1b293a0c3af4c89f3fc8 | USB Cable | Amaya | Normal | 2A | buy=40 sell=100 ws=70 | stock=none | no sales
+    card 6aca1b293a0c3af4c89f3fc9 | USB Cable | Amaya | Type C | 3A | buy=50 sell=100 ws=80 | stock=none | sales: 2 lines, qty=4, medPrice=110
+    card 6aca1b293a0c3af4c89f3fca | USB Cable | Amaya | Normal | Data Cable | buy=0 sell=0 ws=0 | stock=none | no sales
+    card 6aca1b293a0c3af4c89f3fcb | USB Cable | Amazon | Normal | buy=0 sell=0 ws=0 | stock=none | no sales
+    card 6aca1b293a0c3af4c89f3fcc | USB Cable | Ansty | Normal | buy=0 sell=0 ws=0 | stock=none | no sales
+    card 6aca1b293a0c3af4c89f3fce | USB Cable | Oraimo | Normal | buy=20 sell=100 ws=25 | stock=none | sales: 13 lines, qty=111, medPrice=30
+    card 6aded1f2ab231d83c5edb95e | USB Cable | Punex | Normal | buy=55 sell=100 ws=75 | stock=none | no sales
+    card 6aded92f3a03567f65dbad7a | USB Cable | High Spend | 2.1A | buy=55 sell=100 ws=75 | stock=none | no sales
+    card 6aded9303a03567f65dbad81 | USB Cable | Infinix | 2A | buy=55 sell=100 ws=75 | stock=none | no sales
+    card 6adf20f2a751b5b9409c6be6 | USB Cable | Kadok | buy=55 sell=100 ws=75 | stock=none | no sales
+    card 6aca1b293a0c3af4c89f3fcd | USB Cable | Oraimo | Type C | buy=35 sell=120 ws=0 | stock=none | sales: 19 lines, qty=130, medPrice=40
+
+  Group "HDMI Cable" (4 cards, 2 with sales)
+    card 6aca1b293a0c3af4c89f3fd2 | HDMI Cable | 1.5m | buy=80 sell=200 ws=120 | stock=none | sales: 2 lines, qty=2, medPrice=200
+    card 6aca1b293a0c3af4c89f3fd3 | HDMI Cable | 3m | buy=130 sell=250 ws=180 | stock=none | sales: 1 lines, qty=1, medPrice=250
+    card 6aca1b293a0c3af4c89f3fd4 | HDMI Cable | 5m | buy=230 sell=450 ws=350 | stock=none | no sales
+    card 6aca1b293a0c3af4c89f3fd5 | HDMI Cable | 10m | buy=430 sell=650 ws=480 | stock=none | no sales
+
+  Group "Earphones" (5 cards, 4 with sales)
+    card 6aca1b293a0c3af4c89f3fd6 | Earphones | Dr. Lee | Generic | buy=0 sell=0 ws=0 | stock=none | sales: 5 lines, qty=22, medPrice=60
+    card 6aca1b293a0c3af4c89f3fd7 | Earphones | Samsung | Generic | AKG | buy=0 sell=0 ws=0 | stock=none | sales: 1 lines, qty=1, medPrice=100
+    card 6aca1b293a0c3af4c89f3fd8 | Earphones | Suncity | Generic | RXD | buy=0 sell=0 ws=0 | stock=none | sales: 2 lines, qty=2, medPrice=80
+    card 6aca1b293a0c3af4c89f3fd9 | Earphones | Jamax | Generic | Smartlife | buy=0 sell=0 ws=0 | stock=none | no sales
+    card 6aca1b293a0c3af4c89f3fda | Earphones | Ofia Huiqun | Generic | Extra Bass | buy=0 sell=0 ws=0 | stock=none | sales: 1 lines, qty=1, medPrice=100
+
+  Group "Flower Cable" (2 cards, 2 with sales)
+    card 6aca1b293a0c3af4c89f3fe1 | Flower Cable | Ye Tatsu | Fused | 2 pin | buy=65 sell=100 ws=0 | stock=none | sales: 1 lines, qty=1, medPrice=100
+    card 6aca1b293a0c3af4c89f3fe2 | Flower Cable | Guida | Fused | 3 pin | buy=65 sell=100 ws=85 | stock=none | sales: 2 lines, qty=4, medPrice=80
+
+  Group "Chaser" (8 cards, 6 with sales)
+    card 6aca1b293a0c3af4c89f3fe4 | Chaser | Glolit | 4-Pin | Remote | buy=240 sell=450 ws=350 | stock=none | sales: 4 lines, qty=4, medPrice=450
+    card 6aca1b293a0c3af4c89f3fe5 | Chaser | Glolit | 4-Pin | Manual | buy=150 sell=300 ws=250 | stock=none | sales: 1 lines, qty=6, medPrice=150
+    card 6aca1b293a0c3af4c89f3fe6 | Chaser | Glolit | 2-Pin | Manual | buy=90 sell=200 ws=150 | stock=none | no sales
+    card 6aca1b293a0c3af4c89f3fe7 | Chaser | Generic | 2 pin | Manual | buy=90 sell=200 ws=150 | stock=none | sales: 10 lines, qty=14, medPrice=200
+    card 6aca1b293a0c3af4c89f3fe8 | Chaser | Generic | 4-Pin | Manual | buy=150 sell=350 ws=250 | stock=none | sales: 35 lines, qty=52, medPrice=250
+    card 6aca1b293a0c3af4c89f3fe9 | Chaser | Generic | 4-Pin | Remote | buy=240 sell=450 ws=350 | stock=none | no sales
+    card 6af4411acbade9c28745451b | chaser | modi | with remote | 4pin | buy=300 sell=450 ws=1 | stock=none | sales: 1 lines, qty=1, medPrice=550
+    card 6afec2419ab68315794d670b | Chaser | generic | remote | buy=240 sell=500 ws=450 | stock=none | sales: 1 lines, qty=1, medPrice=450
+
+  Group "Converter Lamp Holder" (2 cards, 2 with sales)
+    card 6aca1b293a0c3af4c89f3fea | Converter Lamp Holder | Generic | Screw Socket | Pin to Screw | buy=20 sell=50 ws=30 | stock=none | sales: 6 lines, qty=15, medPrice=50
+    card 6aca1b293a0c3af4c89f3feb | Converter Lamp Holder | Generic | Screw to Pin | Screw to Pin | buy=20 sell=50 ws=30 | stock=none | sales: 4 lines, qty=4, medPrice=50
+
+  Group "Water Heater Switch" (10 cards, 9 with sales)
+    card 6aca1b293a0c3af4c89f3fed | Water Heater Switch | CG | 20A | buy=230 sell=350 ws=300 | stock=none | sales: 5 lines, qty=17, medPrice=300
+    card 6aca1b293a0c3af4c89f3fef | Water Heater Switch | Powermax | 45A | buy=350 sell=450 ws=400 | stock=none | sales: 27 lines, qty=44, medPrice=450
+    card 6aca1b293a0c3af4c89f3ff0 | Water Heater Switch | Powermax | 20A | buy=220 sell=330 ws=270 | stock=none | sales: 3 lines, qty=5, medPrice=300
+    card 6aca1b293a0c3af4c89f3ff1 | Water Heater Switch | Scanford | 45A | buy=260 sell=380 ws=350 | stock=none | sales: 26 lines, qty=57, medPrice=350
+    card 6aca1b293a0c3af4c89f3ff4 | Water Heater Switch | Tronic | 45A | buy=400 sell=500 ws=450 | stock=none | sales: 17 lines, qty=26, medPrice=500
+    card 6aca1b293a0c3af4c89f3ff5 | Water Heater Switch | Coslik | 20A | buy=140 sell=250 ws=200 | stock=none | sales: 10 lines, qty=30, medPrice=250
+    card 6aca1b293a0c3af4c89f3ff7 | Water Heater Switch | ATK | 20A | buy=300 sell=450 ws=450 | stock=none | no sales
+    card 6aca1b293a0c3af4c89f3fee | Water Heater Switch | CG | 45A | buy=350 sell=450 ws=400 | stock=none | sales: 24 lines, qty=41, medPrice=400
+    card 6aca1b293a0c3af4c89f3ff2 | Water Heater Switch | Scanford | 20A | buy=150 sell=250 ws=200 | stock=none | sales: 7 lines, qty=12, medPrice=250
+    card 6aca1b293a0c3af4c89f3ff6 | Water Heater Switch | Coslik | 45A | buy=260 sell=350 ws=320 | stock=none | sales: 31 lines, qty=56, medPrice=350
+
+  Group "Saddle Clips" (4 cards, 3 with sales)
+    card 6aca1b293a0c3af4c89f3ff9 | Saddle Clips | Generic | 50mm | buy=15 sell=30 ws=25 | stock=none | no sales
+    card 6aca1b293a0c3af4c89f3ffb | Saddle Clips | Generic | 20mm | buy=1.5 sell=5 ws=3 | stock=none | sales: 92 lines, qty=2731, medPrice=5
+    card 6aca1b293a0c3af4c89f3ffc | Saddle Clips | Generic | 25mm | buy=1.5 sell=8 ws=6 | stock=none | sales: 13 lines, qty=318, medPrice=8
+    card 6aca1b293a0c3af4c89f3ffa | Saddle Clips | Generic | 32mm | buy=5 sell=10 ws=0 | stock=none | sales: 3 lines, qty=35, medPrice=15
+
+  Group "Capacitor" (13 cards, 8 with sales)
+    card 6aca1b293a0c3af4c89f3ffd | Capacitor | Generic | 30uF | buy=350 sell=550 ws=500 | stock=none | sales: 3 lines, qty=3, medPrice=550
+    card 6aca1b293a0c3af4c89f3ffe | Capacitor | Generic | 10uF | buy=250 sell=450 ws=400 | stock=none | no sales
+    card 6aca1b293a0c3af4c89f3fff | Capacitor | Generic | 20uF | buy=300 sell=450 ws=400 | stock=none | sales: 1 lines, qty=1, medPrice=450
+    card 6aca1b293a0c3af4c89f4000 | Capacitor | Generic | 60uF | buy=500 sell=700 ws=650 | stock=none | no sales
+    card 6aca1b293a0c3af4c89f4001 | Capacitor | Generic | 100uF | buy=350 sell=750 ws=650 | stock=none | no sales
+    card 6aca1b293a0c3af4c89f4002 | Capacitor | Generic | 400uF | buy=400 sell=650 ws=600 | stock=none | sales: 1 lines, qty=1, medPrice=600
+    card 6aca1b293a0c3af4c89f4003 | Capacitor | Generic | 750uF | buy=850 sell=1,000 ws=0 | stock=none | sales: 2 lines, qty=2, medPrice=1,050
+    card 6aca1b293a0c3af4c89f4004 | Capacitor | Generic | 250uF | buy=350 sell=800 ws=750 | stock=none | sales: 1 lines, qty=1, medPrice=650
+    card 6aca1b293a0c3af4c89f4005 | Capacitor | Generic | 500uF | buy=500 sell=650 ws=600 | stock=none | sales: 1 lines, qty=1, medPrice=600
+    card 6aca1b293a0c3af4c89f4006 | Capacitor | Generic | 300uF | buy=350 sell=650 ws=600 | stock=none | sales: 1 lines, qty=1, medPrice=600
+    card 6b13fa1a97f1fbcd96fdf111 | Capacitor | Generic | 600uF | buy=500 sell=550 ws=500 | stock=none | no sales
+    card 6b13fa1c97f1fbcd96fdf11c | Capacitor | Generic | 450uf | buy=400 sell=550 ws=500 | stock=none | no sales
+    card 6b1fa544c37b0b60f880e62d | Capacitor | Generic | 200uf | buy=350 sell=750 ws=700 | stock=none | sales: 2 lines, qty=2, medPrice=750
+
+  Group "Ariel" (3 cards, 3 with sales)
+    card 6aca1b293a0c3af4c89f4007 | Ariel | Go Tv | Generic | buy=290 sell=500 ws=350 | stock=none | sales: 73 lines, qty=191, medPrice=350
+    card 6aca1b293a0c3af4c89f4008 | Ariel | Digitika | Generic | buy=290 sell=450 ws=350 | stock=none | sales: 1 lines, qty=1, medPrice=350
+    card 6aca1b293a0c3af4c89f4009 | Ariel | Jeta | Generic | buy=700 sell=950 ws=800 | stock=none | sales: 70 lines, qty=184, medPrice=800
+
+  Group "Industrial Socket Complete" (3 cards, 2 with sales)
+    card 6aca1b293a0c3af4c89f400a | Industrial Socket Complete | Generic | 3-Pin | buy=330 sell=500 ws=450 | stock=none | sales: 5 lines, qty=8, medPrice=550
+    card 6aca1b293a0c3af4c89f400b | Industrial Socket Complete | Generic | 4-Pin | buy=380 sell=550 ws=500 | stock=none | sales: 1 lines, qty=1, medPrice=550
+    card 6aca1b293a0c3af4c89f400c | Industrial Socket Complete | Generic | 5-Pin | buy=350 sell=650 ws=550 | stock=none | no sales
+
+  Group "Industrial Socket" (3 cards, 1 with sales)
+    card 6aca1b293a0c3af4c89f400d | Industrial Socket | Generic | 3-Pin | Female | buy=330 sell=500 ws=450 | stock=none | sales: 1 lines, qty=1, medPrice=500
+    card 6aca1b293a0c3af4c89f400e | Industrial Socket | Generic | 4-Pin | male | buy=380 sell=550 ws=480 | stock=none | no sales
+    card 6aca1b293a0c3af4c89f400f | Industrial Socket | Generic | 5-Pin | Female | buy=350 sell=650 ws=550 | stock=none | no sales
+
+  Group "Single Socket" (18 cards, 11 with sales)
+    card 6aca1b293a0c3af4c89f4010 | Single Socket | ATK | Silver | buy=200 sell=300 ws=250 | stock=none | no sales
+    card 6aca1b293a0c3af4c89f4012 | Single Socket | CG VIP | Single | Silver | buy=600 sell=700 ws=650 | stock=none | no sales
+    card 6aca1b293a0c3af4c89f4013 | Single Socket | CG VIP | Single | Gold | buy=600 sell=700 ws=650 | stock=none | no sales
+    card 6aca1b293a0c3af4c89f4014 | Single Socket | CG VIP | Single | Black | buy=600 sell=700 ws=650 | stock=none | no sales
+    card 6aca1b293a0c3af4c89f4015 | Single Socket | CG VIP | Single | Black Silver | buy=600 sell=700 ws=650 | stock=none | no sales
+    card 6aca1b293a0c3af4c89f4016 | Single Socket | Coslik | Single | buy=90 sell=150 ws=130 | stock=none | sales: 43 lines, qty=92, medPrice=150
+    card 6aca1b293a0c3af4c89f4017 | Single Socket | DP Light | Single | buy=65 sell=100 ws=85 | stock=none | sales: 45 lines, qty=210, medPrice=90
+    card 6aca1b293a0c3af4c89f4018 | Single Socket | High Spend | Single | buy=70 sell=100 ws=90 | stock=none | sales: 21 lines, qty=99, medPrice=90
+    card 6aca1b293a0c3af4c89f4019 | Single Socket | KPL | Single | buy=65 sell=0 ws=130 | stock=none | no sales
+    card 6aca1b293a0c3af4c89f401a | Single Socket | Modi | Single | buy=90 sell=200 ws=0 | stock=none | no sales
+    card 6aca1b293a0c3af4c89f401b | Single Socket | Pmax | Generic | buy=90 sell=150 ws=115 | stock=none | sales: 2 lines, qty=2, medPrice=175
+    card 6aca1b293a0c3af4c89f401c | Single Socket | Powermax | Single | buy=140 sell=200 ws=170 | stock=none | sales: 36 lines, qty=84, medPrice=200
+    card 6aca1b293a0c3af4c89f401d | Single Socket | Scanford | Single | buy=90 sell=150 ws=120 | stock=none | sales: 39 lines, qty=133, medPrice=150
+    card 6aca1b293a0c3af4c89f401e | Single Socket | Scanford | Single | Elegance | buy=95 sell=150 ws=125 | stock=none | sales: 3 lines, qty=4, medPrice=150
+    card 6aca1b293a0c3af4c89f401f | Single Socket | Tronic | Single | buy=191 sell=250 ws=220 | stock=none | sales: 24 lines, qty=58, medPrice=227.5
+    card 6aca1b293a0c3af4c89f4020 | Single Socket | Windsor | Single | buy=135 sell=200 ws=170 | stock=none | sales: 3 lines, qty=4, medPrice=200
+    card 6aca1b293a0c3af4c89f4087 | Single Socket | Coslik | 15A | Round | buy=90 sell=150 ws=125 | stock=none | sales: 14 lines, qty=30, medPrice=150
+    card 6aca1b293a0c3af4c89f4011 | Single Socket | CG | Single | buy=135 sell=200 ws=200 | stock=none | sales: 24 lines, qty=93, medPrice=200
+
+  Group "1 Gang Switch" (16 cards, 13 with sales)
+    card 6aca1b293a0c3af4c89f4021 | 1 Gang Switch | Coslik | Generic | buy=60 sell=100 ws=80 | stock=none | sales: 74 lines, qty=294, medPrice=100
+    card 6aca1b293a0c3af4c89f4022 | 1 Gang Switch | DP | Generic | buy=39 sell=90 ws=60 | stock=none | sales: 51 lines, qty=249, medPrice=60
+    card 6aca1b293a0c3af4c89f4023 | 1 Gang Switch | DP | VIP | Gold | buy=100 sell=150 ws=0 | stock=none | no sales
+    card 6aca1b293a0c3af4c89f4024 | 1 Gang Switch | Pmax | Generic | buy=65 sell=100 ws=85 | stock=none | sales: 1 lines, qty=1, medPrice=120
+    card 6aca1b293a0c3af4c89f4025 | 1 Gang Switch | Powermax | Generic | buy=85 sell=110 ws=100 | stock=none | sales: 21 lines, qty=88, medPrice=120
+    card 6aca1b293a0c3af4c89f4026 | 1 Gang Switch | CG | Generic | buy=85 sell=110 ws=100 | stock=none | sales: 23 lines, qty=81, medPrice=110
+    card 6aca1b293a0c3af4c89f4027 | 1 Gang Switch | CG | VIP | Silver | buy=400 sell=500 ws=450 | stock=none | sales: 1 lines, qty=1, medPrice=450
+    card 6aca1b293a0c3af4c89f4028 | 1 Gang Switch | CG | VIP | Golden | buy=400 sell=500 ws=450 | stock=none | no sales
+    card 6aca1b293a0c3af4c89f402a | 1 Gang Switch | Scanford | Generic | Elegance | buy=65 sell=100 ws=85 | stock=none | sales: 5 lines, qty=17, medPrice=100
+    card 6aca1b293a0c3af4c89f402b | 1 Gang Switch | Tronic | Generic | buy=86 sell=120 ws=105 | stock=none | sales: 13 lines, qty=53, medPrice=120
+    card 6aca1b293a0c3af4c89f402c | 1 Gang Switch | Linear | Generic | buy=75 sell=120 ws=95 | stock=none | sales: 4 lines, qty=13, medPrice=100
+    card 6aca1b293a0c3af4c89f402d | 1 Gang Switch | ATK | Generic | buy=75 sell=150 ws=150 | stock=none | no sales
+    card 6aca1b293a0c3af4c89f402e | 1 Gang Switch | Nexus | Generic | buy=39 sell=90 ws=60 | stock=none | sales: 2 lines, qty=2, medPrice=85
+    card 6aca1b293a0c3af4c89f402f | 1 Gang Switch | Africab | Generic | buy=39 sell=90 ws=60 | stock=none | sales: 3 lines, qty=7, medPrice=70
+    card 6aca1b293a0c3af4c89f4030 | 1 Gang Switch | OBK | Generic | buy=39 sell=90 ws=60 | stock=none | sales: 7 lines, qty=30, medPrice=80
+    card 6ae46f9c73605170e06f9762 | 1 Gang Switch | Tronic | 1 Gang | buy=86 sell=120 ws=115 | stock=none | sales: 11 lines, qty=46, medPrice=120
+
+  Group "2 Gang Switch" (15 cards, 9 with sales)
+    card 6aca1b293a0c3af4c89f4031 | 2 Gang Switch | Coslik | Generic | buy=70 sell=120 ws=100 | stock=none | sales: 63 lines, qty=122, medPrice=120
+    card 6aca1b293a0c3af4c89f4032 | 2 Gang Switch | DP Light | Generic | buy=44 sell=100 ws=70 | stock=none | sales: 44 lines, qty=189, medPrice=100
+    card 6aca1b293a0c3af4c89f4033 | 2 Gang Switch | Pmax | Generic | buy=75 sell=110 ws=95 | stock=none | sales: 1 lines, qty=4, medPrice=120
+    card 6aca1b293a0c3af4c89f4035 | 2 Gang Switch | Linear | Generic | buy=130 sell=160 ws=170 | stock=none | no sales
+    card 6aca1b293a0c3af4c89f4037 | 2 Gang Switch | Scanford | buy=80 sell=100 ws=100 | stock=none | sales: 17 lines, qty=30, medPrice=120
+    card 6aca1b293a0c3af4c89f4038 | 2 Gang Switch | Tronic | Generic | buy=142 sell=170 ws=180 | stock=none | sales: 17 lines, qty=47, medPrice=170
+    card 6aca1b293a0c3af4c89f4039 | 2 Gang Switch | CG | Generic | buy=125 sell=160 ws=150 | stock=none | sales: 18 lines, qty=33, medPrice=150
+    card 6aca1b293a0c3af4c89f403a | 2 Gang Switch | CG | VIP | Silver | buy=500 sell=600 ws=550 | stock=none | no sales
+    card 6aca1b293a0c3af4c89f403b | 2 Gang Switch | CG | VIP | Black+Silver | buy=500 sell=600 ws=550 | stock=none | no sales
+    card 6aca1b293a0c3af4c89f403c | 2 Gang Switch | CG | VIP | Golden | buy=500 sell=600 ws=550 | stock=none | sales: 1 lines, qty=1, medPrice=550
+    card 6aca1b293a0c3af4c89f403d | 2 Gang Switch | ATK | VIP | Golden | buy=120 sell=200 ws=180 | stock=none | no sales
+    card 6aca1b293a0c3af4c89f403e | 2 Gang Switch | Africab | Generic | buy=44 sell=100 ws=70 | stock=none | sales: 1 lines, qty=1, medPrice=100
+    card 6aca1b293a0c3af4c89f403f | 2 Gang Switch | High Spend | Generic | buy=44 sell=100 ws=70 | stock=none | no sales
+    card 6aca1b293a0c3af4c89f4040 | 2 Gang Switch | Nexus | Generic | buy=44 sell=100 ws=80 | stock=none | no sales
+    card 6aca1b293a0c3af4c89f4034 | 2 Gang Switch | Powermax | Generic | buy=130 sell=170 ws=160 | stock=none | sales: 12 lines, qty=28, medPrice=160
+
+  Group "2 Gang " (2 cards, 2 with sales)
+    card 6aca1b293a0c3af4c89f4036 | 2 Gang | Scanfold | buy=95 sell=130 ws=115 | stock=none | sales: 22 lines, qty=52, medPrice=130
+    card 6aca1b293a0c3af4c89f404b | 2 Gang | Scanford | Elegance | buy=120 sell=200 ws=150 | stock=none | sales: 12 lines, qty=33, medPrice=160
+
+  Group "3 Gang Switch" (11 cards, 6 with sales)
+    card 6aca1b293a0c3af4c89f4041 | 3 Gang Switch | OBK | Generic | buy=100 sell=120 ws=0 | stock=none | no sales
+    card 6aca1b293a0c3af4c89f4042 | 3 Gang Switch | CG | Generic | buy=200 sell=250 ws=230 | stock=none | sales: 7 lines, qty=10, medPrice=250
+    card 6aca1b293a0c3af4c89f4044 | 3 Gang Switch | CG | VIP | Black+Silver | buy=600 sell=700 ws=650 | stock=none | sales: 1 lines, qty=1, medPrice=650
+    card 6aca1b293a0c3af4c89f4045 | 3 Gang Switch | CG | VIP | Gold | buy=600 sell=700 ws=650 | stock=none | sales: 1 lines, qty=1, medPrice=650
+    card 6aca1b293a0c3af4c89f4046 | 3 Gang Switch | CG | VIP | Silver | buy=600 sell=700 ws=650 | stock=none | no sales
+    card 6aca1b293a0c3af4c89f4047 | 3 Gang Switch | Linear | Generic | buy=75 sell=200 ws=150 | stock=none | no sales
+    card 6aca1b293a0c3af4c89f4048 | 3 Gang Switch | Nexus | Generic | buy=90 sell=150 ws=120 | stock=none | no sales
+    card 6aca1b293a0c3af4c89f4049 | 3 Gang Switch | Powermax | Generic | buy=160 sell=230 ws=200 | stock=none | sales: 6 lines, qty=8, medPrice=215
+    card 6aca1b293a0c3af4c89f404a | 3 Gang Switch | Tronic | Generic | buy=187 sell=250 ws=230 | stock=none | sales: 11 lines, qty=16, medPrice=250
+    card 6aca1b293a0c3af4c89f404d | 3 Gang Switch | ATK | Generic | buy=140 sell=250 ws=0 | stock=none | no sales
+    card 6aca1b293a0c3af4c89f4043 | 3 Gang Switch | Coslik | Generic | buy=90 sell=150 ws=130 | stock=none | sales: 24 lines, qty=51, medPrice=150
+
+  Group "4 Gang Switch" (5 cards, 3 with sales)
+    card 6aca1b293a0c3af4c89f404e | 4 Gang Switch | Coslik | 4 Gang | buy=140 sell=230 ws=200 | stock=none | sales: 9 lines, qty=27, medPrice=200
+    card 6aca1b293a0c3af4c89f404f | 4 Gang Switch | Powermax | 4 Gang | buy=240 sell=300 ws=270 | stock=none | no sales
+    card 6aca1b293a0c3af4c89f4050 | 4 Gang Switch | Scanford | 4 Gang | buy=160 sell=200 ws=190 | stock=none | sales: 5 lines, qty=7, medPrice=200
+    card 6aca1b293a0c3af4c89f4051 | 4 Gang Switch | Tronic | 4 Gang | buy=295 sell=350 ws=325 | stock=none | sales: 3 lines, qty=5, medPrice=330
+    card 6aca1b293a0c3af4c89f4052 | 4 Gang Switch | CG | 4 Gang | buy=230 sell=280 ws=260 | stock=none | no sales
+
+  Group "Cooker Socket" (5 cards, 5 with sales)
+    card 6aca1b293a0c3af4c89f4053 | Cooker Socket | CG | Generic | buy=570 sell=670 ws=600 | stock=none | sales: 9 lines, qty=10, medPrice=650
+    card 6aca1b293a0c3af4c89f4054 | Cooker Socket | Coslik | Cooker | buy=360 sell=600 ws=410 | stock=none | sales: 5 lines, qty=7, medPrice=500
+    card 6aca1b293a0c3af4c89f4055 | Cooker Socket | Powermax | Generic | buy=570 sell=750 ws=620 | stock=none | sales: 13 lines, qty=22, medPrice=700
+    card 6aca1b293a0c3af4c89f4056 | Cooker Socket | Scanford | buy=360 sell=460 ws=410 | stock=none | sales: 9 lines, qty=14, medPrice=500
+    card 6aca1b293a0c3af4c89f4057 | Cooker Socket | Tronic | Cooker | buy=805 sell=905 ws=855 | stock=none | sales: 7 lines, qty=10, medPrice=905
+
+  Group "Cooker Connector" (5 cards, 4 with sales)
+    card 6aca1b293a0c3af4c89f4058 | Cooker Connector | Linear | Generic | buy=290 sell=350 ws=320 | stock=none | no sales
+    card 6aca1b293a0c3af4c89f4059 | Cooker Connector | Scanford | buy=200 sell=300 ws=250 | stock=none | sales: 14 lines, qty=23, medPrice=250
+    card 6aca1b293a0c3af4c89f405a | Cooker Connector | Tronic | Generic | buy=370 sell=500 ws=420 | stock=none | sales: 3 lines, qty=5, medPrice=420
+    card 6aca1b293a0c3af4c89f405b | Cooker Connector | CG | Generic | buy=290 sell=350 ws=310 | stock=none | sales: 4 lines, qty=5, medPrice=310
+    card 6aca1b293a0c3af4c89f405c | Cooker Connector | Powermax | Generic | buy=250 sell=350 ws=300 | stock=none | sales: 4 lines, qty=5, medPrice=375
+
+  Group "Double Socket" (17 cards, 12 with sales)
+    card 6aca1b293a0c3af4c89f405d | Double Socket | CG | Double | buy=260 sell=350 ws=300 | stock=none | sales: 29 lines, qty=97, medPrice=300
+    card 6aca1b293a0c3af4c89f405e | Double Socket | CG | Metallic | buy=500 sell=700 ws=650 | stock=none | sales: 2 lines, qty=2, medPrice=700
+    card 6aca1b293a0c3af4c89f405f | Double Socket | CG VIP | Black | buy=800 sell=900 ws=850 | stock=none | sales: 1 lines, qty=1, medPrice=900
+    card 6aca1b293a0c3af4c89f4060 | Double Socket | Coslik | Double | buy=175 sell=250 ws=200 | stock=none | sales: 36 lines, qty=163, medPrice=250
+    card 6aca1b293a0c3af4c89f4061 | Double Socket | DP Light | Double | buy=120 sell=220 ws=180 | stock=none | sales: 57 lines, qty=223, medPrice=180
+    card 6aca1b293a0c3af4c89f4062 | Double Socket | KPL | Double | buy=140 sell=250 ws=180 | stock=none | sales: 18 lines, qty=56, medPrice=250
+    card 6aca1b293a0c3af4c89f4063 | Double Socket | Powermax | Double | buy=260 sell=350 ws=300 | stock=none | sales: 35 lines, qty=124, medPrice=350
+    card 6aca1b293a0c3af4c89f4064 | Double Socket | Powermax | VIP + USB | Black | buy=750 sell=850 ws=800 | stock=none | no sales
+    card 6aca1b293a0c3af4c89f4065 | Double Socket | Powermax | VIP + USB | Grey | buy=750 sell=850 ws=800 | stock=none | no sales
+    card 6aca1b293a0c3af4c89f4066 | Double Socket | Powermax | VIP + USB | Gold | buy=750 sell=850 ws=800 | stock=none | no sales
+    card 6aca1b293a0c3af4c89f4067 | Double Socket | Powermax | VIP + USB | White | buy=700 sell=850 ws=800 | stock=none | no sales
+    card 6aca1b293a0c3af4c89f4068 | Double Socket | Tronic | Double | buy=295 sell=350 ws=330 | stock=none | sales: 55 lines, qty=126, medPrice=350
+    card 6aca1b293a0c3af4c89f4069 | Double Socket | Windsor | Double | buy=250 sell=300 ws=280 | stock=none | sales: 30 lines, qty=72, medPrice=300
+    card 6aca1b293a0c3af4c89f406a | Double Socket | Modi | VIP + USB | Grey | buy=450 sell=850 ws=0 | stock=none | sales: 1 lines, qty=2, medPrice=850
+    card 6aca1b293a0c3af4c89f406b | Double Socket | High Spend | Generic | buy=140 sell=220 ws=180 | stock=none | sales: 5 lines, qty=16, medPrice=200
+    card 6af5d25d42749e7fbaf399f9 | Double socket | Modi | Type c usb | Gold | buy=450 sell=850 ws=1 | stock=none | no sales
+    card 6b13c3ed7d680a197044e9cb | double socket | scanford | buy=170 sell=250 ws=220 | stock=none | sales: 8 lines, qty=44, medPrice=230
+
+  Group "Intermediate Switch" (2 cards, 2 with sales)
+    card 6aca1b293a0c3af4c89f406c | Intermediate Switch | Scanford | buy=130 sell=180 ws=160 | stock=none | sales: 6 lines, qty=15, medPrice=180
+    card 6ae338ac51b407a3380ab23d | Intermediate Switch | CG | buy=140 sell=250 ws=190 | stock=none | sales: 3 lines, qty=3, medPrice=250
+
+  Group "Bell Switch" (5 cards, 3 with sales)
+    card 6aca1b293a0c3af4c89f406d | Bell Switch | Powermax | Generic | buy=130 sell=200 ws=170 | stock=none | sales: 6 lines, qty=6, medPrice=200
+    card 6aca1b293a0c3af4c89f406e | Bell Switch | Scanfold | Generic | buy=85 sell=130 ws=110 | stock=none | no sales
+    card 6aec3e067540780a94da210f | Bell switch | Tronic | Tronic | buy=135 sell=300 ws=200 | stock=none | sales: 2 lines, qty=2, medPrice=240
+    card 6af451e50a5abc3fd52cfe17 | Bell switch | Tronic | waterproof | Tronic | buy=420 sell=650 ws=600 | stock=none | sales: 1 lines, qty=1, medPrice=230
+    card 6b13bcecb484d8fcc2b328fc | Bell switch | scanford | g | buy=84.97 sell=200 ws=150 | stock=none | no sales
+
+  Group "TV Socket" (5 cards, 2 with sales)
+    card 6aca1b293a0c3af4c89f4070 | TV Socket | Coslik | Generic | buy=140 sell=250 ws=200 | stock=none | sales: 5 lines, qty=5, medPrice=200
+    card 6adc7cc87c4f8165d09fda0b | TV Socket | Hg Marcos | buy=130 sell=250 ws=200 | stock=none | no sales
+    card 6adc7cc97c4f8165d09fda11 | TV Socket | Scanford | buy=130 sell=250 ws=200 | stock=none | sales: 3 lines, qty=3, medPrice=200
+    card 6ae483b054bd8ebd9a3d3551 | tv socket | coslik | buy=140 sell=240 ws=200 | stock=none | no sales
+    card 6b13bd0ce130d5849d177d6b | tv socket | scanford | buy=100 sell=150 ws=130 | stock=none | no sales
+
+  Group "Pattres" (2 cards, 2 with sales)
+    card 6aca1b293a0c3af4c89f4072 | Pattres | Generic | Single | buy=16 sell=30 ws=20 | stock=none | sales: 238 lines, qty=984, medPrice=30
+    card 6aca1b293a0c3af4c89f4073 | Pattres | Generic | Double | buy=25 sell=50 ws=35 | stock=none | sales: 127 lines, qty=533, medPrice=50
+
+  Group "Circular Box" (12 cards, 5 with sales)
+    card 6aca1b293a0c3af4c89f4074 | Circular Box | Generic | 20mm | 1 Way | buy=10 sell=25 ws=15 | stock=none | sales: 3 lines, qty=26, medPrice=20
+    card 6aca1b293a0c3af4c89f4075 | Circular Box | Generic | 20mm | 2 Way | buy=10 sell=25 ws=15 | stock=none | sales: 6 lines, qty=60, medPrice=17.5
+    card 6aca1b293a0c3af4c89f4076 | Circular Box | Generic | 20mm | 3 Way | buy=10 sell=25 ws=15 | stock=none | sales: 10 lines, qty=73, medPrice=25
+    card 6aca1b293a0c3af4c89f4078 | Circular Box | Generic | 25mm | 1 Way | buy=17 sell=35 ws=25 | stock=none | no sales
+    card 6aca1b293a0c3af4c89f4079 | Circular Box | Generic | 25mm | 2 Way | buy=17 sell=35 ws=25 | stock=none | no sales
+    card 6aca1b293a0c3af4c89f407a | Circular Box | Generic | 25mm | 3 Way | buy=17 sell=35 ws=25 | stock=none | no sales
+    card 6aca1b293a0c3af4c89f407b | Circular Box | Generic | 25mm | 4 Way | buy=17 sell=35 ws=25 | stock=none | sales: 11 lines, qty=79, medPrice=35
+    card 6aca1b293a0c3af4c89f407c | Circular Box | Generic | 32mm | 1 Way | buy=16 sell=45 ws=25 | stock=none | no sales
+    card 6aca1b293a0c3af4c89f407d | Circular Box | Generic | 32mm | 2 Way | buy=16 sell=45 ws=25 | stock=none | no sales
+    card 6aca1b293a0c3af4c89f407e | Circular Box | Generic | 32mm | 3 Way | buy=16 sell=45 ws=25 | stock=none | no sales
+    card 6aca1b293a0c3af4c89f407f | Circular Box | Generic | 32mm | 4 Way | buy=16 sell=45 ws=25 | stock=none | no sales
+    card 6aca1b293a0c3af4c89f4077 | Circular Box | Generic | 20mm | 4 Way | buy=11 sell=25 ws=15 | stock=none | sales: 114 lines, qty=2105, medPrice=25
+
+  Group "Box " (2 cards, 2 with sales)
+    card 6aca1b293a0c3af4c89f4085 | Box | Generic | Double | buy=16 sell=30 ws=20 | stock=none | sales: 101 lines, qty=920, medPrice=30
+    card 6aca1b293a0c3af4c89f4086 | Box | Generic | Single | buy=11 sell=25 ws=15 | stock=none | sales: 177 lines, qty=2068, medPrice=20
+
+  Group "Coupler" (5 cards, 5 with sales)
+    card 6aca1b293a0c3af4c89f4089 | Coupler | Generic | 25mm | buy=4 sell=8 ws=6 | stock=none | sales: 34 lines, qty=498, medPrice=10
+    card 6aca1b293a0c3af4c89f408a | Coupler | Generic | 32mm | buy=10 sell=25 ws=15 | stock=none | sales: 8 lines, qty=64, medPrice=15
+    card 6aca1b293a0c3af4c89f408b | Coupler | Generic | 50mm | buy=30 sell=65 ws=50 | stock=none | sales: 2 lines, qty=5, medPrice=65
+    card 6adc8ca2356d90160f25308f | Coupler | Generic | Half Thread | 20mm | buy=1.5 sell=5 ws=3 | stock=none | sales: 3 lines, qty=155, medPrice=5
+    card 6aca1b293a0c3af4c89f4088 | Coupler | Generic | 20mm | buy=1.5 sell=5 ws=3 | stock=none | sales: 139 lines, qty=4134, medPrice=5
+
+  Group "Bend" (4 cards, 4 with sales)
+    card 6aca1b293a0c3af4c89f408c | Bend | Generic | 50mm | buy=45 sell=70 ws=65 | stock=none | sales: 4 lines, qty=10, medPrice=67.5
+    card 6aca1b293a0c3af4c89f408d | Bend | Generic | 20mm | buy=6 sell=20 ws=15 | stock=none | sales: 29 lines, qty=272, medPrice=20
+    card 6aca1b293a0c3af4c89f408e | Bend | Generic | 25mm | buy=8 sell=25 ws=20 | stock=none | sales: 12 lines, qty=60, medPrice=25
+    card 6aca1b293a0c3af4c89f408f | Bend | Generic | 32mm | buy=15 sell=30 ws=25 | stock=none | sales: 11 lines, qty=68, medPrice=30
+
+  Group "Twin Cable" (38 cards, 26 with sales)
+    card 6aca1b293a0c3af4c89f4090 | Twin Cable | Evin Cable | 2.5mm | buy=103.33 sell=120 ws=108.89 | stock=none | sales: 55 lines, qty=1527, medPrice=120
+    card 6aca1b293a0c3af4c89f4091 | Twin Cable | Evin Cable | 1.5mm | buy=59.44 sell=80 ws=64.44 | stock=none | sales: 65 lines, qty=2512, medPrice=80
+    card 6aca1b293a0c3af4c89f4093 | Twin Cable | High Spend | 2.5mm | buy=80 sell=120 ws=86.67 | stock=none | sales: 12 lines, qty=888, medPrice=91.11
+    card 6aca1b293a0c3af4c89f4094 | Twin Cable | High Spend | 1.5mm | buy=47 sell=70 ws=51.11 | stock=none | sales: 18 lines, qty=1013, medPrice=65
+    card 6aca1b293a0c3af4c89f4095 | Twin Cable | High Spend | 1.0mm | Earth | buy=33.89 sell=50 ws=44.44 | stock=none | sales: 2 lines, qty=126, medPrice=41.39
+    card 6aca1b293a0c3af4c89f4097 | Twin Cable | Matstar Kablo | 2.5mm | buy=42.22 sell=80 ws=50 | stock=none | sales: 44 lines, qty=1936, medPrice=70
+    card 6aca1b293a0c3af4c89f4098 | Twin Cable | Matstar Kablo | 1.5mm | buy=22 sell=45 ws=27.78 | stock=none | sales: 119 lines, qty=6493, medPrice=40
+    card 6aca1b293a0c3af4c89f4099 | Twin Cable | Matstar | 1.0 | Earth | buy=20.67 sell=40 ws=22.22 | stock=none | sales: 37 lines, qty=1772, medPrice=35
+    card 6aca1b293a0c3af4c89f409a | Twin Cable | Matstar | 1.0 | Flat | buy=19.44 sell=30 ws=24.44 | stock=none | sales: 69 lines, qty=2144, medPrice=30
+    card 6aca1b293a0c3af4c89f409c | Twin Cable | RP | 1.0mm | buy=33.33 sell=60 ws=44.44 | stock=none | no sales
+    card 6aca1b293a0c3af4c89f409d | Twin Cable | RP | 1.5mm | buy=0 sell=0 ws=0 | stock=none | no sales
+    card 6aca1b293a0c3af4c89f409e | Twin Cable | RP | 2.5mm | buy=80 sell=120 ws=86.67 | stock=none | sales: 1 lines, qty=3, medPrice=110
+    card 6aca1b293a0c3af4c89f409f | Twin Cable | Powercare | 1.0mm | buy=33.3 sell=60 ws=44.44 | stock=none | no sales
+    card 6aca1b293a0c3af4c89f40a0 | Twin Cable | Prime Power | 1.0mm | buy=33.33 sell=60 ws=44.44 | stock=none | no sales
+    card 6aca1b293a0c3af4c89f40a1 | Twin Cable | Simba | 1.0mm | Flat | buy=66.67 sell=90 ws=80.17 | stock=none | no sales
+    card 6aca1b293a0c3af4c89f40a2 | Twin Cable | Simba | 1.0mm | Earth | buy=86.11 sell=100 ws=97.22 | stock=none | no sales
+    card 6aca1b293a0c3af4c89f40a3 | Twin Cable | Simba | 1.5mm | buy=117 sell=130 ws=122.78 | stock=none | sales: 10 lines, qty=334, medPrice=130
+    card 6aca1b293a0c3af4c89f40a4 | Twin Cable | Simba | 2.5mm | buy=184 sell=200 ws=0 | stock=none | sales: 16 lines, qty=339, medPrice=200
+    card 6aca1b293a0c3af4c89f40a5 | Twin Cable | PPE | 1.5mm | buy=44.44 sell=80 ws=64.44 | stock=none | no sales
+    card 6aca1b293a0c3af4c89f40a6 | Twin Cable | PPE | 2.5mm | buy=80 sell=120 ws=83.33 | stock=none | sales: 17 lines, qty=194, medPrice=110
+    card 6aca1b293a0c3af4c89f40a7 | Twin Cable | Africab | 1.5mm | buy=47.78 sell=70 ws=64.44 | stock=none | no sales
+    card 6aca1b293a0c3af4c89f40a8 | Twin Cable | East Coast | 1.5mm | buy=60.11 sell=80 ws=64.44 | stock=none | no sales
+    card 6aca1b293a0c3af4c89f40a9 | Twin Cable | East Coast | 2.5mm | buy=105.56 sell=115 ws=108.89 | stock=none | sales: 2 lines, qty=13, medPrice=122.5
+    card 6aca1b293a0c3af4c89f40aa | Twin Cable | Top Master | 1.5mm | buy=19.44 sell=40 ws=27.78 | stock=none | sales: 2 lines, qty=188, medPrice=37.22
+    card 6aca1b293a0c3af4c89f40ab | Twin Cable | Tronic | 1.0mm | Earth | buy=90.56 sell=105 ws=96.67 | stock=none | sales: 4 lines, qty=66, medPrice=102.5
+    card 6aca1b293a0c3af4c89f40ac | Twin Cable | Tronic | 1.0mm | Flat | buy=69.06 sell=85 ws=77.39 | stock=none | sales: 9 lines, qty=113, medPrice=80
+    card 6aca1b293a0c3af4c89f40ad | Twin Cable | Tronic | 1.5mm | buy=117.28 sell=130 ws=123.34 | stock=none | sales: 43 lines, qty=1231, medPrice=130
+    card 6aca1b293a0c3af4c89f40ae | Twin Cable | Tronic | 2.5mm | buy=183.22 sell=200 ws=190 | stock=none | sales: 49 lines, qty=1286.5, medPrice=200
+    card 6aca1b293a0c3af4c89f40af | Twin Cable | Cable Connect | 1.0mm | Earth | buy=91.67 sell=91.67 ws=95 | stock=none | no sales
+    card 6aca1b293a0c3af4c89f40b0 | Twin Cable | Cable Connect | 1.0mm | Flat | buy=91.67 sell=100 ws=95 | stock=none | no sales
+    card 6aca1b293a0c3af4c89f40b1 | Twin Cable | Molit | 1.5mm | Earth | buy=22.22 sell=40 ws=27.78 | stock=none | no sales
+    card 6acf4490b3a8d9b1dbcb2c49 | Twin cable | Evin | earth | 1.0 | buy=38.89 sell=70 ws=55 | stock=none | sales: 23 lines, qty=1112, medPrice=55
+    card 6ad22289612d0b48fa20652a | twin cable | power care | with earth | 1.5 | buy=46.68 sell=70 ws=52.22 | stock=none | sales: 4 lines, qty=360, medPrice=51.67
+    card 6ad8a0d727250457f4250032 | TWIN CABLE | EVIN | 4.0 | WITH EART | buy=200 sell=300 ws=244.44 | stock=none | sales: 1 lines, qty=90, medPrice=244.44
+    card 6ae21932947cee6f12dea0c1 | Twin Cable | EAST COAST | 1.5mm | buy=61.11 sell=80 ws=0 | stock=none | sales: 1 lines, qty=1, medPrice=80
+    card 6aeaef7e0b165f3ca484069e | twin cable | eastcoast | earth | 1.5 | buy=55.56 sell=70 ws=61.11 | stock=none | sales: 1 lines, qty=90, medPrice=61.11
+    card 6b00043f823b8210e052abbc | Twin Cable | PPE | 1.5mm | buy=44.44 sell=80 ws=52.22 | stock=none | sales: 17 lines, qty=940, medPrice=70
+    card 6b17f0a2d3c5991ec3544b17 | TWIN CABLE | EVIN | 1.0 | FLAT | buy=38.89 sell=70 ws=42.22 | stock=none | sales: 5 lines, qty=199, medPrice=55
+
+  Group "Meter Box" (11 cards, 7 with sales)
+    card 6aca1b293a0c3af4c89f40b2 | Meter Box | Generic | 12x12 | buy=800 sell=1,300 ws=1,200 | stock=none | sales: 16 lines, qty=18, medPrice=1,200
+    card 6aca1b293a0c3af4c89f40b3 | Meter Box | Generic | 24x24 | buy=2,600 sell=3,000 ws=2,900 | stock=none | no sales
+    card 6aca1b293a0c3af4c89f40b4 | Meter Box | Generic | 13x13 | buy=1,000 sell=1,500 ws=1,350 | stock=none | sales: 7 lines, qty=7, medPrice=1,500
+    card 6aca1b293a0c3af4c89f40b5 | Meter Box | Generic | 14x14 | buy=1,200 sell=1,650 ws=1,450 | stock=none | sales: 3 lines, qty=3, medPrice=1,650
+    card 6aca1b293a0c3af4c89f40b7 | Meter Box | Generic | Generic | buy=180 sell=300 ws=260 | stock=none | sales: 61 lines, qty=149, medPrice=260
+    card 6adc88c3bd799441593639fe | Meter Box | Generic | 14x14 | buy=1,200 sell=1,500 ws=1,450 | stock=none | sales: 1 lines, qty=2, medPrice=1,700
+    card 6aeed4f74f6afdbd0f00bf55 | Meter Box | Generic | 13*13 | buy=1,100 sell=1,550 ws=1,500 | stock=none | sales: 3 lines, qty=3, medPrice=1,800
+    card 6b0697a7cfe5110351be5543 | meterbox | migua | 12*12 | buy=800 sell=1,100 ws=950 | stock=none | sales: 10 lines, qty=13, medPrice=1,050
+    card 6b0e6f39c058ef5ab2d90021 | meterbox | nakumax | 13*13 | buy=1,100 sell=1,350 ws=0 | stock=none | no sales
+    card 6b1d0537d8337625f742ddc2 | meterbox | nakumax | 15*15 | buy=1,200 sell=1,550 ws=0 | stock=none | no sales
+    card 6b1d0538d8337625f742ddc8 | meterbox | nakumax | 18*18 | buy=1,700 sell=2,250 ws=2,000 | stock=none | no sales
+
+  Group "Thread Tape" (2 cards, 1 with sales)
+    card 6aca1b293a0c3af4c89f40b8 | Thread Tape | Big | Generic | buy=50 sell=80 ws=65 | stock=none | sales: 3 lines, qty=3, medPrice=80
+    card 6aca1b293a0c3af4c89f40b9 | Thread Tape | Small | Generic | buy=50 sell=80 ws=60 | stock=none | no sales
+
+  Group "Insulating Tape" (39 cards, 29 with sales)
+    card 6aca1b293a0c3af4c89f40ba | Insulating Tape | Tronic | Blue | Big | buy=98 sell=120 ws=110 | stock=none | sales: 18 lines, qty=22, medPrice=110
+    card 6aca1b293a0c3af4c89f40bb | Insulating Tape | Tronic | Blue | Small | buy=50 sell=70 ws=65 | stock=none | sales: 8 lines, qty=26, medPrice=70
+    card 6aca1b293a0c3af4c89f40bc | Insulating Tape | Tronic | Red | Big | buy=98 sell=120 ws=110 | stock=none | sales: 21 lines, qty=24, medPrice=110
+    card 6aca1b293a0c3af4c89f40bd | Insulating Tape | Tronic | Green | Small | buy=50 sell=70 ws=65 | stock=none | sales: 1 lines, qty=20, medPrice=65
+    card 6aca1b293a0c3af4c89f40be | Insulating Tape | Tronic | Black | Big | buy=98 sell=120 ws=110 | stock=none | sales: 100 lines, qty=133, medPrice=110
+    card 6aca1b293a0c3af4c89f40bf | Insulating Tape | Tronic | Black | Small | buy=50 sell=70 ws=65 | stock=none | sales: 58 lines, qty=79, medPrice=70
+    card 6aca1b293a0c3af4c89f40c0 | Insulating Tape | Tronic | Yellow | Big | buy=98 sell=120 ws=110 | stock=none | sales: 1 lines, qty=1, medPrice=120
+    card 6aca1b293a0c3af4c89f40c1 | Insulating Tape | Tronic | Yellow | Small | buy=50 sell=70 ws=65 | stock=none | sales: 3 lines, qty=3, medPrice=70
+    card 6aca1b293a0c3af4c89f40c2 | Insulating Tape | Tronic | White | Big | buy=98 sell=120 ws=110 | stock=none | sales: 7 lines, qty=8, medPrice=110
+    card 6aca1b293a0c3af4c89f40c3 | Insulating Tape | Tronic | Green | Small | buy=50 sell=70 ws=65 | stock=none | sales: 7 lines, qty=10, medPrice=70
+    card 6aca1b293a0c3af4c89f40c4 | Insulating Tape | Tronic | Green | Big | buy=98 sell=120 ws=110 | stock=none | sales: 14 lines, qty=17, medPrice=110
+    card 6aca1b293a0c3af4c89f40c5 | Insulating Tape | Tronic | White | Small | buy=50 sell=70 ws=65 | stock=none | sales: 4 lines, qty=8, medPrice=70
+    card 6aca1b293a0c3af4c89f40c6 | Insulating Tape | HTG | Black | Big | buy=60 sell=120 ws=110 | stock=none | sales: 16 lines, qty=32, medPrice=100
+    card 6aca1b293a0c3af4c89f40c7 | Insulating Tape | HTG | Black | Small | buy=24 sell=50 ws=65 | stock=none | sales: 28 lines, qty=164, medPrice=50
+    card 6aca1b293a0c3af4c89f40c8 | Insulating Tape | Globe | Black | Big | buy=50 sell=80 ws=65 | stock=none | sales: 7 lines, qty=26, medPrice=65
+    card 6aca1b293a0c3af4c89f40c9 | Insulating Tape | Globe | Black | Small | buy=25 sell=50 ws=35 | stock=none | sales: 68 lines, qty=256, medPrice=50
+    card 6aca1b293a0c3af4c89f40ca | Insulating Tape | CG | Blue | Big | buy=35 sell=50 ws=45 | stock=none | no sales
+    card 6aca1b293a0c3af4c89f40cb | Insulating Tape | CG | Blue | Small | buy=35 sell=50 ws=45 | stock=none | sales: 1 lines, qty=1, medPrice=50
+    card 6aca1b293a0c3af4c89f40cc | Insulating Tape | CG | Red | Big | buy=55 sell=100 ws=80 | stock=none | sales: 10 lines, qty=13, medPrice=100
+    card 6aca1b293a0c3af4c89f40cd | Insulating Tape | CG | Red | Small | buy=35 sell=50 ws=45 | stock=none | sales: 10 lines, qty=11, medPrice=50
+    card 6aca1b293a0c3af4c89f40ce | Insulating Tape | CG | Black | Big | buy=55 sell=100 ws=80 | stock=none | sales: 5 lines, qty=16, medPrice=80
+    card 6aca1b293a0c3af4c89f40cf | Insulating Tape | CG | Yellow | Small | buy=55 sell=100 ws=80 | stock=none | no sales
+    card 6aca1b293a0c3af4c89f40d0 | Insulating Tape | CG | Yellow | Big | buy=55 sell=100 ws=80 | stock=none | sales: 4 lines, qty=5, medPrice=100
+    card 6aca1b293a0c3af4c89f40d1 | Insulating Tape | CG | Black | Small | buy=35 sell=50 ws=45 | stock=none | no sales
+    card 6aca1b293a0c3af4c89f40d2 | Insulating Tape | CG | White | Big | buy=55 sell=100 ws=80 | stock=none | no sales
+    card 6aca1b293a0c3af4c89f40d3 | Insulating Tape | CG | White | Small | buy=35 sell=50 ws=456 | stock=none | sales: 1 lines, qty=2, medPrice=50
+    card 6aca1b293a0c3af4c89f40d4 | Insulating Tape | CG | Green | Big | buy=55 sell=100 ws=80 | stock=none | sales: 4 lines, qty=7, medPrice=90
+    card 6aca1b293a0c3af4c89f40d5 | Insulating Tape | CG | Green | Small | buy=35 sell=50 ws=45 | stock=none | sales: 6 lines, qty=6, medPrice=50
+    card 6aca1b293a0c3af4c89f40d6 | Insulating Tape | Budget | Blue | Big | buy=50 sell=100 ws=70 | stock=none | no sales
+    card 6aca1b293a0c3af4c89f40d7 | Insulating Tape | Budget | Blue | Small | buy=30 sell=70 ws=50 | stock=none | no sales
+    card 6aca1b293a0c3af4c89f40d8 | Insulating Tape | tronic | Red | small | buy=50 sell=70 ws=65 | stock=none | no sales
+    card 6aca1b293a0c3af4c89f40d9 | Insulating Tape | Budget | White | Small | buy=30 sell=50 ws=40 | stock=none | no sales
+    card 6aca1b293a0c3af4c89f40db | Insulating Tape | Budget | Black | Small | buy=30 sell=50 ws=40 | stock=none | sales: 5 lines, qty=5, medPrice=50
+    card 6aca1b293a0c3af4c89f40dd | Insulating Tape | Budget | Yellow | Small | buy=30 sell=50 ws=40 | stock=none | sales: 2 lines, qty=3, medPrice=52.5
+    card 6aca1b293a0c3af4c89f40e1 | Insulating Tape | Budget | Red | Small | buy=30 sell=70 ws=50 | stock=none | no sales
+    card 6aca1b293a0c3af4c89f40e2 | Insulating Tape | Sunup | Black | Big | buy=98 sell=120 ws=110 | stock=none | no sales
+    card 6aca1b293a0c3af4c89f40e3 | Insulating Tape | Sunup | Small | buy=9 sell=30 ws=14 | stock=none | sales: 27 lines, qty=54, medPrice=30
+    card 6adc961190adf058b57371bb | Insulating Tape | Windsor | Black | Small | buy=35 sell=50 ws=45 | stock=none | sales: 18 lines, qty=39, medPrice=50
+    card 6adc961290adf058b57371c1 | Insulating Tape | Windsor | Black | Big | buy=35 sell=50 ws=45 | stock=none | sales: 19 lines, qty=30, medPrice=100
+
+  Group "Tangit Glue" (3 cards, no sales)
+    card 6aca1b293a0c3af4c89f40e4 | Tangit Glue | Tangit | 50m | buy=150 sell=200 ws=0 | stock=none | no sales
+    card 6aca1b293a0c3af4c89f40e5 | Tangit Glue | Tangit | 250m | buy=430 sell=550 ws=0 | stock=none | no sales
+    card 6aca1b293a0c3af4c89f40e6 | Tangit Glue | Tangit | 500ml | buy=430 sell=550 ws=500 | stock=none | no sales
+
+  Group "Padlock" (15 cards, 10 with sales)
+    card 6aca1b293a0c3af4c89f40e7 | Padlock | Steler | 70mm | buy=290 sell=400 ws=340 | stock=none | sales: 1 lines, qty=1, medPrice=350
+    card 6aca1b293a0c3af4c89f40e8 | Padlock | Steler | 50mm | buy=190 sell=300 ws=240 | stock=none | no sales
+    card 6aca1b293a0c3af4c89f40e9 | Padlock | Steler | 40mm | buy=170 sell=270 ws=220 | stock=none | sales: 5 lines, qty=5, medPrice=200
+    card 6aca1b293a0c3af4c89f40ea | Padlock | Rollinson | 70mm | buy=360 sell=410 ws=0 | stock=none | no sales
+    card 6aca1b293a0c3af4c89f40eb | Padlock | Rollinson | 40mm | buy=160 sell=300 ws=210 | stock=none | no sales
+    card 6adc98f866cfc5bac892e848 | Padlock | Mindy | Big | buy=480 sell=850 ws=580 | stock=none | sales: 1 lines, qty=1, medPrice=850
+    card 6adc98f966cfc5bac892e84e | Padlock | Yongly | 363 | buy=40 sell=80 ws=60 | stock=none | sales: 2 lines, qty=7, medPrice=67.5
+    card 6aded207ab231d83c5edb9b8 | Padlock | Yongli | 365 | buy=55 sell=120 ws=100 | stock=none | sales: 1 lines, qty=1, medPrice=100
+    card 6aded209ab231d83c5edb9be | Padlock | Yongli | 364 | buy=45 sell=65 ws=100 | stock=none | sales: 3 lines, qty=8, medPrice=100
+    card 6aded20aab231d83c5edb9c5 | Padlock | Yongli | 363 | buy=40 sell=100 ws=60 | stock=none | no sales
+    card 6aded9293a03567f65dbad62 | Padlock | Rollinson | 60mm | SILVER | buy=190 sell=300 ws=240 | stock=none | no sales
+    card 6ae9e07303734c54430445b4 | Padlock | Mindy | 40mm | Small | buy=310 sell=450 ws=410 | stock=none | sales: 9 lines, qty=14, medPrice=450
+    card 6b0e71fa1e16277e61a7547a | padlock | yonglee | 363 | buy=40 sell=100 ws=60 | stock=none | sales: 1 lines, qty=5, medPrice=60
+    card 6b0e72011e16277e61a7549c | padlock | yonglee | 364 | buy=45 sell=100 ws=65 | stock=none | sales: 1 lines, qty=10, medPrice=65
+    card 6b1c1455631dbe44b64a3904 | Padlock | Mindy | 40mm | medium | buy=450 sell=800 ws=650 | stock=none | sales: 1 lines, qty=1, medPrice=600
+
+  Group "Gypsum Screws" (6 cards, 6 with sales)
+    card 6aca1b293a0c3af4c89f40ed | Gypsum Screws | Gypsum Screw | 3 Inch | buy=1.07 sell=5 ws=0 | stock=none | sales: 5 lines, qty=24, medPrice=5
+    card 6aca1b293a0c3af4c89f40ee | Gypsum Screws | ETNSTAR | 1.5 Inch | buy=0.55 sell=2.5 ws=1 | stock=none | sales: 34 lines, qty=1091, medPrice=2.5
+    card 6aca1b293a0c3af4c89f40ef | Gypsum Screws | Nguvu | 2 Inch | buy=5 sell=10 ws=0 | stock=none | sales: 2 lines, qty=55, medPrice=7.5
+    card 6aca1b293a0c3af4c89f40f0 | Gypsum Screws | Generic | 0.5 Inch | buy=0.55 sell=1 ws=0.61 | stock=none | sales: 1 lines, qty=10, medPrice=2.5
+    card 6adf0017872ee85a1f1c7d0b | Gypsum Screws | Gypsum Screw | 1.5 Inch | buy=1.5 sell=5 ws=1.25 | stock=none | sales: 10 lines, qty=458, medPrice=5
+    card 6aca1b293a0c3af4c89f40ec | Gypsum Screws | Gypsum Screw | 1 Inch | buy=55 sell=1.5 ws=1 | stock=none | sales: 157 lines, qty=13894, medPrice=1.2
+
+  Group "Cable Ties" (18 cards, 14 with sales)
+    card 6aca1b293a0c3af4c89f40f1 | Cable Ties | Nylon | 350mm | White | buy=170 sell=250 ws=220 | stock=none | sales: 2 lines, qty=2, medPrice=325
+    card 6aca1b293a0c3af4c89f40f2 | Cable Ties | Nylon | 350mm | Black | buy=170 sell=250 ws=220 | stock=none | sales: 3 lines, qty=47, medPrice=300
+    card 6aca1b293a0c3af4c89f40f3 | Cable Ties | Nylon | 400mm | Black | buy=2 sell=10 ws=4 | stock=none | sales: 7 lines, qty=288, medPrice=10
+    card 6aca1b293a0c3af4c89f40f4 | Cable Ties | Nylon | 450mm | white | buy=1 sell=15 ws=5 | stock=none | sales: 1 lines, qty=100, medPrice=4
+    card 6aca1b293a0c3af4c89f40f5 | Cable Ties | Nylon | 150mm | Black | buy=1.8 sell=2.5 ws=1.33 | stock=none | sales: 5 lines, qty=334, medPrice=1.8
+    card 6aca1b293a0c3af4c89f40f6 | Cable Ties | Generic | 250mm | Black | buy=1.2 sell=5 ws=2.5 | stock=none | sales: 8 lines, qty=422, medPrice=5
+    card 6ad0d8fc98c1d989d1982836 | Cable Ties | Nylon | 400mm | White | buy=2.5 sell=10 ws=4 | stock=none | sales: 3 lines, qty=182, medPrice=5
+    card 6ad2290619d01191689d15fe | cable ties | nylon | 150mm | white | buy=1.8 sell=5 ws=0.96 | stock=none | sales: 5 lines, qty=570, medPrice=1.6
+    card 6ad22a66dce2cb6f43379334 | cable ties | nylon | 250mm | white | buy=0.8 sell=5 ws=1.7 | stock=none | sales: 10 lines, qty=717, medPrice=5
+    card 6ad229e0dce2cb6f43379225 | cable ties | nylon | 200mm | white | buy=1 sell=5 ws=0 | stock=none | sales: 12 lines, qty=617, medPrice=5
+    card 6afc595559d48645947409f2 | Cable Ties | Generic | 200mm | White | buy=1.2 sell=5 ws=2.5 | stock=none | sales: 4 lines, qty=306, medPrice=2
+    card 6b00511ce6d4417459bc5d03 | Cable Ties | Generic | 300mm | black | buy=1.5 sell=5 ws=2.5 | stock=none | sales: 4 lines, qty=289, medPrice=2.83
+    card 6b00511de6d4417459bc5d09 | Cable Ties | generic | 300mm | white | buy=1.5 sell=5 ws=2.5 | stock=none | no sales
+    card 6b140432f7749bcb13a969e4 | Cable Ties | generic | 250mm | white | buy=1.5 sell=5 ws=2.5 | stock=none | sales: 1 lines, qty=100, medPrice=2.5
+    card 6b2cd2eb2b6d955d1fe77870 | cable ties | 400mm | black | buy=2 sell=10 ws=4 | stock=none | no sales
+    card 6b2cd2ec2b6d955d1fe7787b | cable ties | 300mm | black | buy=1.5 sell=5 ws=3 | stock=none | no sales
+    card 6b2cd2ee2b6d955d1fe77885 | cable ties | 250mm | black | buy=1.5 sell=5 ws=3 | stock=none | no sales
+    card 6b2cd2f02b6d955d1fe7788f | cable ties | 200mm | black | buy=1.2 sell=5 ws=3 | stock=none | sales: 1 lines, qty=14, medPrice=5
+
+  Group "Tv Mount" (5 cards, 5 with sales)
+    card 6aca1b293a0c3af4c89f40f9 | Tv Mount | Skil Tech | 42T | buy=500 sell=650 ws=750 | stock=none | sales: 3 lines, qty=4, medPrice=600
+    card 6aded9323a03567f65dbad87 | Tv Mount | Skil Tech | SH-35P | buy=550 sell=950 ws=750 | stock=none | sales: 1 lines, qty=1, medPrice=1,000
+    card 6adf20efa751b5b9409c6bd8 | Tv Mount | Skil Tech | SH-75T | buy=1,800 sell=2,500 ws=2,300 | stock=none | sales: 1 lines, qty=1, medPrice=2,500
+    card 6ae05f1f002a598440bca2bb | tv mount | generic | fixed | 14-43 | buy=130 sell=250 ws=200 | stock=none | sales: 6 lines, qty=30, medPrice=170
+    card 6aca1b293a0c3af4c89f40f8 | Tv Mount | Skil Tech | SH-44T | buy=0 sell=750 ws=0 | stock=none | sales: 4 lines, qty=4, medPrice=750
+
+  Group "TV Jack" (5 cards, 3 with sales)
+    card 6aca1b293a0c3af4c89f40fb | TV Jack | Metallic | Female | Big | buy=5 sell=30 ws=15 | stock=none | no sales
+    card 6aca1b293a0c3af4c89f40fc | TV Jack | Metallic | Female | Small | buy=4 sell=20 ws=10 | stock=none | sales: 12 lines, qty=105, medPrice=20
+    card 6aca1b293a0c3af4c89f40fe | TV Jack | Plastic | Female | buy=8 sell=25 ws=15 | stock=none | no sales
+    card 6aca1b293a0c3af4c89f40fd | TV Jack | Plastic | Male | buy=5 sell=20 ws=10 | stock=none | sales: 8 lines, qty=41, medPrice=17.5
+    card 6b097ad951c29d775f990695 | TV JACK | METALLIC | MALE | buy=4 sell=20 ws=10 | stock=none | sales: 7 lines, qty=98, medPrice=20
+
+  Group "Connecter" (2 cards, 1 with sales)
+    card 6aca1b293a0c3af4c89f40ff | Connecter | UKK | 30A | buy=30 sell=50 ws=40 | stock=none | sales: 1 lines, qty=2, medPrice=20
+    card 6aca1b293a0c3af4c89f4100 | Connecter | UKK | 60A | buy=53 sell=80 ws=79 | stock=none | no sales
+
+  Group "Phone Screws" (2 cards, 1 with sales)
+    card 6aca1b293a0c3af4c89f4105 | Phone Screws | Generic | 13 Set | buy=180 sell=230 ws=280 | stock=none | sales: 1 lines, qty=1, medPrice=450
+    card 6aca1b293a0c3af4c89f4106 | Phone Screws | Generic | 6 Set | buy=100 sell=150 ws=150 | stock=none | no sales
+
+  Group "Super Glue" (4 cards, 3 with sales)
+    card 6aca1b293a0c3af4c89f4107 | Super Glue | Sparko | 3ml | buy=10 sell=50 ws=15 | stock=none | sales: 1 lines, qty=1, medPrice=50
+    card 6aca1b293a0c3af4c89f4108 | Super Glue | Alteco | 3ml | buy=10.83 sell=50 ws=15 | stock=none | sales: 1 lines, qty=1, medPrice=50
+    card 6aded204ab231d83c5edb9ac | Super Glue | Sparco | buy=20 sell=100 ws=35 | stock=none | sales: 1 lines, qty=11, medPrice=35
+    card 6aded206ab231d83c5edb9b2 | Super Glue | Luigel | buy=20 sell=30 ws=25 | stock=none | no sales
+
+  Group "Screw" (2 cards, 2 with sales)
+    card 6aca1b293a0c3af4c89f410a | Screw | 2BA | Generic | buy=1.5 sell=5 ws=2.5 | stock=none | sales: 38 lines, qty=1726, medPrice=5
+    card 6aca1b293a0c3af4c89f410b | Screw | 4BA | Generic | buy=1.5 sell=5 ws=2.5 | stock=none | sales: 4 lines, qty=230, medPrice=2.5
+
+  Group "Oxygen Free Cable" (9 cards, 7 with sales)
+    card 6aca1b293a0c3af4c89f410e | Oxygen Free Cable | Phelister | 100T | Generic | buy=6 sell=20 ws=7 | stock=none | sales: 29 lines, qty=1206, medPrice=7
+    card 6aca1b293a0c3af4c89f4113 | Oxygen Free Cable | Phelister | 300T | Generic | buy=11 sell=35 ws=15 | stock=none | sales: 6 lines, qty=80, medPrice=25
+    card 6aca1b293a0c3af4c89f4117 | Oxygen Free Cable | Phelister | 400T | buy=15 sell=40 ws=19 | stock=none | sales: 7 lines, qty=217, medPrice=19
+    card 6aca1b293a0c3af4c89f411a | Oxygen Free Cable | Phelister | 500T | Generic | buy=17 sell=45 ws=22 | stock=none | sales: 1 lines, qty=50, medPrice=19
+    card 6aca1b293a0c3af4c89f4111 | Oxygen Free Cable | Phelister | 200T | buy=10 sell=30 ws=12 | stock=none | sales: 8 lines, qty=231, medPrice=22
+    card 6b11652c13ef0eb2bb56b9c0 | Oxygen Free Cable | Phelister | 700T | buy=26 sell=40 ws=33 | stock=none | sales: 1 lines, qty=50, medPrice=33
+    card 6b11652d13ef0eb2bb56b9c6 | Oxygen Free Cable | PHELISTER | 400T | buy=15 sell=30 ws=19 | stock=none | no sales
+    card 6b2503de7f350ff1cf673d4f | Oxygen Free Cable | phelister | 800 | buy=28 sell=50 ws=32 | stock=none | sales: 1 lines, qty=50, medPrice=28
+    card 6b2503df7f350ff1cf673d55 | Oxygen Free Cable | phelist | 600 | buy=22 sell=50 ws=34 | stock=none | no sales
+
+  Group "Single Cable" (98 cards, 57 with sales)
+    card 6aca1b293a0c3af4c89f411b | Single Cable | Tronic | 4.0mm | Black | buy=104.06 sell=115 ws=107.39 | stock=none | sales: 45 lines, qty=671, medPrice=115
+    card 6aca1b293a0c3af4c89f411c | Single Cable | Tronic | 4.0mm | Green | buy=104.05 sell=115 ws=107.39 | stock=none | sales: 51 lines, qty=471, medPrice=115
+    card 6aca1b293a0c3af4c89f411d | Single Cable | Tronic | 4.0mm | Red | buy=104.06 sell=115 ws=107.39 | stock=none | sales: 43 lines, qty=788, medPrice=115
+    card 6aca1b293a0c3af4c89f411e | Single Cable | Tronic | 1.5mm | Red | buy=39.17 sell=45 ws=41.39 | stock=none | sales: 53 lines, qty=4661.5, medPrice=42.22
+    card 6aca1b293a0c3af4c89f411f | Single Cable | Tronic | 1.5mm | Black | buy=39.17 sell=45 ws=41.39 | stock=none | sales: 39 lines, qty=2934, medPrice=42.22
+    card 6aca1b293a0c3af4c89f4120 | Single Cable | Tronic | 1.5mm | Green | buy=39.17 sell=45 ws=41.39 | stock=none | sales: 10 lines, qty=950, medPrice=42.22
+    card 6aca1b293a0c3af4c89f4121 | Single Cable | Tronic | 2.5mm | Red | buy=55.56 sell=75 ws=68.67 | stock=none | sales: 51 lines, qty=2537, medPrice=70
+    card 6aca1b293a0c3af4c89f4122 | Single Cable | Tronic | 2.5mm | Black | buy=65.33 sell=75 ws=68.67 | stock=none | sales: 46 lines, qty=2407, medPrice=70
+    card 6aca1b293a0c3af4c89f4123 | Single Cable | Tronic | 2.5mm | Green | buy=55.56 sell=75 ws=68.67 | stock=none | sales: 45 lines, qty=2220.5, medPrice=75
+    card 6aca1b293a0c3af4c89f4124 | Single Cable | Energya | 1.5mm | Red | buy=38.89 sell=45 ws=41.11 | stock=none | sales: 5 lines, qty=92, medPrice=45
+    card 6aca1b293a0c3af4c89f4125 | Single Cable | Energya | 1.5mm | Black | buy=38.89 sell=45 ws=41.11 | stock=none | no sales
+    card 6aca1b293a0c3af4c89f4126 | Single Cable | Energya | 2.5mm | Red | buy=65.33 sell=75 ws=68.67 | stock=none | sales: 2 lines, qty=15, medPrice=75
+    card 6aca1b293a0c3af4c89f4127 | Single Cable | Cable Connect | 1.5mm | Red | buy=38.89 sell=45 ws=41.11 | stock=none | no sales
+    card 6aca1b293a0c3af4c89f4128 | Single Cable | Cable Connect | 1.5mm | Black | buy=38.89 sell=45 ws=41.11 | stock=none | sales: 4 lines, qty=61, medPrice=47.5
+    card 6aca1b293a0c3af4c89f4129 | Single Cable | Cable Connect | 1.5mm | Green | buy=38.89 sell=45 ws=41.11 | stock=none | no sales
+    card 6aca1b293a0c3af4c89f412a | Single Cable | Cable Connect | 2.5mm | Red | buy=66.67 sell=75 ws=68.89 | stock=none | sales: 4 lines, qty=37, medPrice=70
+    card 6aca1b293a0c3af4c89f412b | Single Cable | Cable Connect | 2.5mm | Black | buy=66.67 sell=75 ws=68.89 | stock=none | sales: 6 lines, qty=90, medPrice=75
+    card 6aca1b293a0c3af4c89f412c | Single Cable | Cable Connect | 2.5mm | Green | buy=66.67 sell=75 ws=68.89 | stock=none | sales: 9 lines, qty=377, medPrice=75
+    card 6aca1b293a0c3af4c89f412d | Single Cable | Matsec | 1.5mm | Green | buy=39.17 sell=45 ws=41.39 | stock=none | sales: 2 lines, qty=270, medPrice=40.94
+    card 6aca1b293a0c3af4c89f412e | Single Cable | MCL | 1.5mm | Black | buy=39.17 sell=45 ws=41.39 | stock=none | no sales
+    card 6aca1b293a0c3af4c89f412f | Single Cable | Simba | 1.5mm | Black | buy=39.17 sell=45 ws=41.39 | stock=none | sales: 2 lines, qty=97, medPrice=41.94
+    card 6aca1b293a0c3af4c89f4130 | Single Cable | Simba | 1.5mm | Green | buy=39.17 sell=45 ws=41.39 | stock=none | sales: 1 lines, qty=11, medPrice=45
+    card 6aca1b293a0c3af4c89f4131 | Single Cable | Simba | 6.0mm | Green | buy=154.78 sell=165 ws=160.33 | stock=none | no sales
+    card 6aca1b293a0c3af4c89f4132 | Single Cable | Simba | 4.0mm | Black | buy=104.05 sell=115 ws=107.78 | stock=none | sales: 3 lines, qty=9, medPrice=115
+    card 6aca1b293a0c3af4c89f4133 | Single Cable | Simba | 4.0mm | Red | buy=105 sell=115 ws=107.78 | stock=none | sales: 1 lines, qty=90, medPrice=106.67
+    card 6aca1b293a0c3af4c89f4134 | Single Cable | Simba | 4.0mm | Green | buy=104.05 sell=115 ws=107.78 | stock=none | no sales
+    card 6aca1b293a0c3af4c89f4135 | Single Cable | Simba | 2.5mm | Red | buy=65.33 sell=75 ws=68.67 | stock=none | sales: 1 lines, qty=2, medPrice=75
+    card 6aca1b293a0c3af4c89f4136 | Single Cable | Simba | 2.5mm | Green | buy=65.33 sell=75 ws=68.67 | stock=none | no sales
+    card 6aca1b293a0c3af4c89f4137 | Single Cable | Simba | 2.5mm | Black | buy=65.33 sell=75 ws=68.67 | stock=none | no sales
+    card 6aca1b293a0c3af4c89f4138 | Single Cable | Power Care | 2.5mm | Red | buy=25.56 sell=40 ws=29.44 | stock=none | sales: 2 lines, qty=100, medPrice=33.89
+    card 6aca1b293a0c3af4c89f4139 | Single Cable | Power Care | 2.5mm | Black | buy=25.56 sell=40 ws=29.44 | stock=none | sales: 1 lines, qty=10, medPrice=40
+    card 6aca1b293a0c3af4c89f413a | Single Cable | High Spend | 4.0mm | Red | buy=44.44 sell=80 ws=46.67 | stock=none | sales: 3 lines, qty=7, medPrice=80
+    card 6aca1b293a0c3af4c89f413b | Single Cable | High Spend | 4.0mm | Green | buy=44.44 sell=80 ws=46.67 | stock=none | sales: 7 lines, qty=49, medPrice=60
+    card 6aca1b293a0c3af4c89f413c | Single Cable | High Spend | 4.0mm | Black | buy=44.44 sell=80 ws=46.67 | stock=none | sales: 5 lines, qty=99, medPrice=80
+    card 6aca1b293a0c3af4c89f413d | Single Cable | High Spend | 2.5mm | Red | buy=20.56 sell=40 ws=27.78 | stock=none | sales: 2 lines, qty=360, medPrice=28.89
+    card 6aca1b293a0c3af4c89f413e | Single Cable | High Spend | 2.5mm | Black | buy=20.56 sell=40 ws=27.78 | stock=none | sales: 3 lines, qty=361, medPrice=30
+    card 6aca1b293a0c3af4c89f413f | Single Cable | High Spend | 2.5mm | Green | buy=20.56 sell=40 ws=27.78 | stock=none | sales: 4 lines, qty=453, medPrice=30
+    card 6aca1b293a0c3af4c89f4140 | Single Cable | High Spend | 6.0mm | Red | buy=46.67 sell=90 ws=61.11 | stock=none | no sales
+    card 6aca1b293a0c3af4c89f4141 | Single Cable | High Spend | 6.0mm | Black | buy=46.67 sell=90 ws=27.78 | stock=none | no sales
+    card 6aca1b293a0c3af4c89f4142 | Single Cable | High Spend | 6.0mm | Green | buy=46.67 sell=90 ws=61.11 | stock=none | sales: 2 lines, qty=93, medPrice=70.56
+    card 6aca1b293a0c3af4c89f4143 | Single Cable | High Spend | 1.5mm | Green | buy=14.44 sell=30 ws=21.11 | stock=none | sales: 2 lines, qty=180, medPrice=20
+    card 6aca1b293a0c3af4c89f4144 | Single Cable | High Spend | 1.5mm | Black | buy=15 sell=30 ws=21.11 | stock=none | sales: 1 lines, qty=360, medPrice=21.11
+    card 6aca1b293a0c3af4c89f4145 | Single Cable | High Spend | 1.5mm | Red | buy=15 sell=3 ws=22.22 | stock=none | sales: 2 lines, qty=363, medPrice=28.06
+    card 6aca1b293a0c3af4c89f4146 | Single Cable | High Spend | 1.0mm | Red | buy=10 sell=20 ws=0 | stock=none | no sales
+    card 6aca1b293a0c3af4c89f4147 | Single Cable | Powercable | 1.5mm | Black | buy=17.78 sell=25 ws=22.22 | stock=none | no sales
+    card 6aca1b293a0c3af4c89f4148 | Single Cable | Tronic | 6.0mm | Red | buy=154.78 sell=170 ws=160.33 | stock=none | sales: 33 lines, qty=344, medPrice=170
+    card 6aca1b293a0c3af4c89f4149 | Single Cable | Tronic | 6.0mm | Black | buy=154.78 sell=170 ws=160.33 | stock=none | sales: 27 lines, qty=283, medPrice=170
+    card 6aca1b293a0c3af4c89f414a | Single Cable | Tronic | 6.0mm | Green | buy=154.78 sell=170 ws=160.33 | stock=none | sales: 22 lines, qty=190, medPrice=170
+    card 6aca1b293a0c3af4c89f414b | Single Cable | Simba | 6.0mm | Black | buy=154.78 sell=165 ws=160.33 | stock=none | sales: 1 lines, qty=20, medPrice=165
+    card 6aca1b293a0c3af4c89f414c | Single Cable | East Cos Kable | 1.5mm | Red | buy=17.78 sell=30 ws=22.22 | stock=none | no sales
+    card 6aca1b293a0c3af4c89f414d | Single Cable | East Cos Kable | 1.5mm | Black | buy=17.78 sell=30 ws=22.22 | stock=none | no sales
+    card 6aca1b293a0c3af4c89f414e | Single Cable | East Cos Kable | 4.0mm | Black | buy=55.56 sell=70 ws=61.11 | stock=none | no sales
+    card 6aca1b293a0c3af4c89f414f | Single Cable | East Cos Kable | 4.0mm | Red | buy=55.56 sell=70 ws=61.11 | stock=none | no sales
+    card 6aca1b293a0c3af4c89f4150 | Single Cable | East Cos Kable | 6.0mm | Green | buy=66.67 sell=90 ws=72.22 | stock=none | sales: 1 lines, qty=20, medPrice=70
+    card 6aca1b293a0c3af4c89f4151 | Single Cable | East Cos Kable | 6.0mm | Red | buy=66.67 sell=90 ws=72.22 | stock=none | no sales
+    card 6aca1b293a0c3af4c89f4152 | Single Cable | GX | 1.5mm | Black | buy=39.17 sell=45 ws=41.39 | stock=none | sales: 1 lines, qty=180, medPrice=38.89
+    card 6aca1b293a0c3af4c89f4153 | Single Cable | GX | 1.5mm | Red | buy=39.17 sell=45 ws=41.39 | stock=none | sales: 1 lines, qty=2, medPrice=45
+    card 6aca1b293a0c3af4c89f4154 | Single Cable | GX | 2.5mm | Green | buy=65.33 sell=75 ws=65.33 | stock=none | no sales
+    card 6aca1b293a0c3af4c89f4155 | Single Cable | High Spend | 1.5mm | Black | buy=19.44 sell=30 ws=22.22 | stock=none | sales: 1 lines, qty=90, medPrice=20
+    card 6aca1b293a0c3af4c89f4156 | Single Cable | Evin Cable | 1.5mm | Black | buy=21.11 sell=35 ws=25 | stock=none | no sales
+    card 6aca1b293a0c3af4c89f4157 | Single Cable | Evin Cable | 1.5mm | Green | buy=22 sell=35 ws=25 | stock=none | sales: 2 lines, qty=72, medPrice=37.5
+    card 6aca1b293a0c3af4c89f4158 | Single Cable | Evin Cable | 2.5mm | Black | buy=30 sell=40 ws=34.44 | stock=none | sales: 2 lines, qty=95, medPrice=38.33
+    card 6aca1b293a0c3af4c89f4159 | Single Cable | Evin Cable | 2.5mm | Green | buy=27 sell=40 ws=34.44 | stock=none | sales: 1 lines, qty=90, medPrice=36.67
+    card 6aca1b293a0c3af4c89f415a | Single Cable | Evin Cable | 2.5mm | Red | buy=27 sell=40 ws=34.44 | stock=none | sales: 4 lines, qty=97, medPrice=40
+    card 6aca1b293a0c3af4c89f415b | Single Cable | Evin Cable | 4.0mm | Black | buy=55 sell=80 ws=66.67 | stock=none | sales: 2 lines, qty=17, medPrice=80
+    card 6aca1b293a0c3af4c89f415c | Single Cable | Evin Cable | 4.0mm | Red | buy=55 sell=80 ws=66.67 | stock=none | sales: 4 lines, qty=21, medPrice=75
+    card 6aca1b293a0c3af4c89f415d | Single Cable | Evin Cable | 4.0mm | Green | buy=55 sell=80 ws=66.67 | stock=none | no sales
+    card 6aca1b293a0c3af4c89f415e | Single Cable | Evin Cable | 6.0mm | Black | buy=66.67 sell=90 ws=77.78 | stock=none | sales: 1 lines, qty=1, medPrice=90
+    card 6aca1b293a0c3af4c89f415f | Single Cable | Evin Cable | 6.0mm | Green | buy=66.67 sell=90 ws=77.78 | stock=none | sales: 1 lines, qty=16, medPrice=80
+    card 6aca1b293a0c3af4c89f4160 | Single Cable | Evin Cable | 6.0mm | Red | buy=66.67 sell=90 ws=77.78 | stock=none | no sales
+    card 6aca1b293a0c3af4c89f4161 | Single Cable | H.T.G | 4.0mm | Black | buy=104.05 sell=115 ws=107.78 | stock=none | no sales
+    card 6aca1b293a0c3af4c89f4162 | Single Cable | H.T.G | 4.0mm | Red | buy=115 sell=115 ws=107.78 | stock=none | sales: 2 lines, qty=30, medPrice=115
+    card 6aca1b293a0c3af4c89f4163 | Single Cable | H.T.G | 1.5mm | Red | buy=39.17 sell=45 ws=41.39 | stock=none | sales: 1 lines, qty=90, medPrice=38.89
+    card 6aca1b293a0c3af4c89f4164 | Single Cable | H.T.G | 1.5mm | Black | buy=39.17 sell=45 ws=41.39 | stock=none | no sales
+    card 6aca1b293a0c3af4c89f4165 | Single Cable | H.T.G | 2.5mm | Red | buy=65.33 sell=75 ws=68.67 | stock=none | no sales
+    card 6aca1b293a0c3af4c89f4166 | Single Cable | H.T.G | 2.5mm | Black | buy=65.33 sell=75 ws=68.67 | stock=none | sales: 1 lines, qty=1, medPrice=75
+    card 6aca1b293a0c3af4c89f4167 | Single Cable | H.T.G | 2.5mm | Green | buy=65.33 sell=75 ws=68.67 | stock=none | sales: 2 lines, qty=4, medPrice=75
+    card 6aca1b293a0c3af4c89f4169 | Single Cable | H.T.G | 1.0mm | Red | buy=11 sell=25 ws=0 | stock=none | no sales
+    card 6aca1b293a0c3af4c89f416a | Single Cable | A.S.L | 2.5mm | Black | buy=50 sell=75 ws=68.67 | stock=none | sales: 2 lines, qty=102, medPrice=69.17
+    card 6aca1b293a0c3af4c89f416b | Single Cable | A.S.L | 1.5mm | Black | buy=21.11 sell=45 ws=41.39 | stock=none | no sales
+    card 6aca1b293a0c3af4c89f416c | Single Cable | A.S.L | 2.5mm | Red | buy=65.33 sell=75 ws=68.67 | stock=none | no sales
+    card 6aca1b293a0c3af4c89f416d | Single Cable | A.S.L | 2.5mm | Green | buy=65.33 sell=75 ws=68.67 | stock=none | no sales
+    card 6aca1b293a0c3af4c89f416e | Single Cable | A.S.L | 4.0mm | Red | buy=104.06 sell=115 ws=107.78 | stock=none | no sales
+    card 6aca1b293a0c3af4c89f416f | Single Cable | A.S.L | 6.0mm | Green | buy=154.78 sell=170 ws=160.33 | stock=none | no sales
+    card 6aca1b293a0c3af4c89f4170 | Single Cable | SBL | 1.5mm | Black | buy=21.11 sell=30 ws=26.67 | stock=none | no sales
+    card 6aca1b293a0c3af4c89f4171 | Single Cable | KPL | 6.0mm | Black | buy=46.67 sell=70 ws=61.11 | stock=none | no sales
+    card 6aca1b293a0c3af4c89f4172 | Single Cable | Matstar | 2.5mm | Red | buy=9.44 sell=20 ws=12.22 | stock=none | no sales
+    card 6aca1b293a0c3af4c89f4173 | Single Cable | Matstar | 2.5mm | Black | buy=9.44 sell=25 ws=12.22 | stock=none | no sales
+    card 6aca1b293a0c3af4c89f4174 | Single Cable | RPower | 6.0mm | Red | buy=46.67 sell=70 ws=61.11 | stock=none | sales: 2 lines, qty=6, medPrice=117.5
+    card 6aca1b293a0c3af4c89f4175 | Single Cable | Prime Power | 2.5mm | Green | buy=19.44 sell=30 ws=22.22 | stock=none | no sales
+    card 6aca1b293a0c3af4c89f4176 | Single Cable | FKC | 6.0mm | Red | buy=46.67 sell=70 ws=61.11 | stock=none | no sales
+    card 6aca1b293a0c3af4c89f4177 | Single Cable | Velani Cables | 2.5mm | Red | buy=65.33 sell=75 ws=67.56 | stock=none | no sales
+    card 6aca1b293a0c3af4c89f4178 | Single Cable | Velani Cables | 2.5mm | Black | buy=65.33 sell=75 ws=67.56 | stock=none | no sales
+    card 6aca1b293a0c3af4c89f4179 | Single Cable | Velani Cables | 4.0mm | Red | buy=104.06 sell=115 ws=107.94 | stock=none | sales: 1 lines, qty=3, medPrice=115
+    card 6aca1b293a0c3af4c89f417a | Single Cable | West Cable | 6.0mm | Black | buy=154.78 sell=165 ws=160.33 | stock=none | sales: 1 lines, qty=1, medPrice=180
+    card 6aca1b293a0c3af4c89f417b | Single Cable | West Cable | 6.0mm | Red | buy=154.78 sell=165 ws=160.33 | stock=none | no sales
+    card 6aca1b293a0c3af4c89f417c | Single Cable | Beta Power | 2.5mm | Black | buy=19.44 sell=25 ws=22.22 | stock=none | no sales
+    card 6ad0856baa85f71c0a5e477a | single cable | Evin | 1.5 | red | buy=21.11 sell=30 ws=23.33 | stock=none | no sales
+
+  Group "Flex Cable" (9 cards, 5 with sales)
+    card 6aca1b293a0c3af4c89f417d | Flex Cable | KTK (EKTK) | 1.5mm | Black | buy=14.88 sell=50 ws=25.51 | stock=none | sales: 3 lines, qty=40, medPrice=70
+    card 6aca1b293a0c3af4c89f417e | Flex Cable | TrimStar | 1.5mm | Green | buy=14.88 sell=50 ws=25.51 | stock=none | no sales
+    card 6aca1b293a0c3af4c89f417f | Flex Cable | KPL | 1.5mm | White | buy=21 sell=50 ws=25.51 | stock=none | sales: 9 lines, qty=36, medPrice=60
+    card 6aca1b293a0c3af4c89f4180 | Flex Cable | PVC | 1.5mm | Black | buy=21 sell=50 ws=25.51 | stock=none | sales: 4 lines, qty=37, medPrice=60
+    card 6aca1b293a0c3af4c89f4181 | Flex Cable | PVC | 2.5mm | white | buy=31.88 sell=70 ws=31.89 | stock=none | sales: 2 lines, qty=16, medPrice=85
+    card 6aca1b293a0c3af4c89f4182 | Flex Cable | PVC | 2.5mm | Red | buy=31.88 sell=70 ws=31.89 | stock=none | no sales
+    card 6afebc649ab68315794d6621 | Flex cable | EKTK | 1.5 | black | buy=31 sell=50 ws=41.76 | stock=none | no sales
+    card 6afebc669ab68315794d6627 | Flex cable | EKTK | 1.5 | white | buy=31 sell=50 ws=41.76 | stock=none | no sales
+    card 6afebc679ab68315794d662d | Flex Cable | EKTK | 2.5 | white | buy=42 sell=80 ws=52.74 | stock=none | sales: 1 lines, qty=15, medPrice=70
+
+  Group "Coaxial Cable" (3 cards, 3 with sales)
+    card 6aca1b293a0c3af4c89f4183 | Coaxial Cable | Astel | Generic | buy=12.21 sell=35 ws=15.93 | stock=none | sales: 4 lines, qty=141, medPrice=25
+    card 6aca1b293a0c3af4c89f4184 | Coaxial Cable | Generic | Small-35m | buy=8 sell=20 ws=10 | stock=none | sales: 29 lines, qty=872, medPrice=11.43
+    card 6aca1b293a0c3af4c89f4185 | Coaxial Cable | Generic | Big-70m | buy=9.29 sell=20 ws=70 | stock=none | sales: 3 lines, qty=137, medPrice=12.73
+
+  Group "CAT 6" (3 cards, 3 with sales)
+    card 6aca1b293a0c3af4c89f4186 | CAT 6 | Scoop | Indoor | buy=11.8 sell=35 ws=15.08 | stock=none | sales: 15 lines, qty=619, medPrice=30
+    card 6ad7902d47ce36e7e1323908 | CAT 6 | RDCOM | out door | buy=17.38 sell=30 ws=20 | stock=none | sales: 3 lines, qty=343, medPrice=25
+    card 6b0abba1ffc86ff292f4183b | CAT 6 | Scoop | Indoor | buy=17.38 sell=30 ws=15.08 | stock=none | sales: 1 lines, qty=45, medPrice=25
+
+  Group "Cable" (2 cards, 2 with sales)
+    card 6aca1b293a0c3af4c89f418b | Cable | Amka | 10mm | buy=60 sell=75 ws=70 | stock=none | sales: 152 lines, qty=7688, medPrice=75
+    card 6aca1b293a0c3af4c89f3fe0 | Cable | Jack to Jack | buy=25 sell=50 ws=35 | stock=none | sales: 5 lines, qty=9, medPrice=50
+
+  Group "Conduit Pipe" (5 cards, 5 with sales)
+    card 6aca1b293a0c3af4c89f418d | Conduit Pipe | Generic | PVC | 50mm | buy=280 sell=450 ws=400 | stock=none | sales: 4 lines, qty=17, medPrice=450
+    card 6aca1b293a0c3af4c89f418e | Conduit Pipe | Generic | PVC | 32mm | buy=170 sell=210 ws=200 | stock=none | sales: 15 lines, qty=119, medPrice=200
+    card 6aca1b293a0c3af4c89f418f | Conduit Pipe | Generic | PVC | 25mm | buy=130 sell=170 ws=164.98 | stock=none | sales: 57 lines, qty=367, medPrice=160
+    card 6aca1b293a0c3af4c89f4190 | Conduit Pipe | Generic | PVC | 20mm | buy=68 sell=85 ws=95 | stock=none | sales: 358 lines, qty=4130, medPrice=90
+    card 6b07fd32e22692b3094342bf | Conduit Pipe | Generic | white | 20mm | buy=90 sell=120 ws=0 | stock=none | sales: 3 lines, qty=19, medPrice=120
+
+  Group "Trunking" (3 cards, 3 with sales)
+    card 6aca1b293a0c3af4c89f4192 | Trunking | Generic | 2x1 | buy=120 sell=200 ws=180 | stock=none | sales: 13 lines, qty=20, medPrice=200
+    card 6aca1b293a0c3af4c89f4193 | Trunking | Generic | 2x2 | buy=250 sell=350 ws=300 | stock=none | sales: 1 lines, qty=1, medPrice=300
+    card 6adee86a756f6b60d22cd4fc | Trunking | Generic | 1x1 | buy=60 sell=100 ws=85 | stock=none | sales: 77 lines, qty=365, medPrice=100
+
+  Group "Steel Nails" (7 cards, 7 with sales)
+    card 6aca1b293a0c3af4c89f4198 | Steel Nails | HT | 3.0 Inch (100) | buy=1.4 sell=10 ws=2.5 | stock=none | sales: 1 lines, qty=97, medPrice=3.61
+    card 6aca1b293a0c3af4c89f4199 | Steel Nails | HT | 4 Inch | buy=1.4 sell=10 ws=2.5 | stock=none | sales: 4 lines, qty=30, medPrice=10
+    card 6aca1b293a0c3af4c89f419a | Steel Nails | HT | 1 Inch (300) | buy=0.4 sell=3 ws=0.71 | stock=none | sales: 15 lines, qty=234, medPrice=2.5
+    card 6aca1b293a0c3af4c89f419b | Steel Nails | HT | 1.5 Inch | buy=0.61 sell=5 ws=1.09 | stock=none | sales: 13 lines, qty=225, medPrice=2.5
+    card 6aca1b293a0c3af4c89f419c | Steel Nails | HT | 2 Inch (150) | Small | buy=2 sell=5 ws=1.09 | stock=none | sales: 21 lines, qty=785, medPrice=5
+    card 6aca1b293a0c3af4c89f419d | Steel Nails | HT | 3 Inch (150) | Big | buy=1.5 sell=10 ws=5 | stock=none | sales: 11 lines, qty=163, medPrice=5
+    card 6aca1b293a0c3af4c89f419e | Steel Nails | HT | 2.5 Inch | buy=140 sell=190 ws=0 | stock=none | sales: 6 lines, qty=579, medPrice=5
+
+  Group "Flex Conduit 20mm" (4 cards, 4 with sales)
+    card 6aca1b293a0c3af4c89f419f | Flex Conduit 20mm | Generic | 20mm | White | buy=18 sell=50 ws=25 | stock=none | sales: 37 lines, qty=291, medPrice=50
+    card 6aca1b293a0c3af4c89f41a0 | Flex Conduit 20mm | Generic | 20mm | Black | buy=17 sell=50 ws=25.51 | stock=none | sales: 22 lines, qty=174, medPrice=50
+    card 6b06d2962c23e63424c4f515 | Flex Conduit 20mm | Generic | 25mm | Black | buy=20 sell=70 ws=0 | stock=none | sales: 3 lines, qty=7, medPrice=70
+    card 6b0834ba539ab12a5776350c | Flex Conduit 20mm | Generic | 25mm | white | buy=20 sell=70 ws=0 | stock=none | sales: 1 lines, qty=1, medPrice=70
+
+  Group "Flex Conduit 25mm" (2 cards, 2 with sales)
+    card 6aca1b293a0c3af4c89f41a1 | Flex Conduit 25mm | Generic | 25mm | WHITE | buy=20 sell=70 ws=28 | stock=none | sales: 4 lines, qty=8, medPrice=70
+    card 6ae44b16a135bc5a1fa79bb7 | Flex Conduit 25mm | Generic | 25mm | black | buy=20 sell=70 ws=28 | stock=none | sales: 1 lines, qty=6, medPrice=70
+
+  Group "Circular Cover" (2 cards, 2 with sales)
+    card 6ace30111b3e701cd639ce2f | Circular Cover | Krona | white | 20mm | buy=4 sell=15 ws=10 | stock=none | sales: 32 lines, qty=304, medPrice=15
+    card 6ace30121b3e701cd639ce37 | Circular Cover | Krona | 25mm | buy=8 sell=20 ws=15 | stock=none | sales: 12 lines, qty=80, medPrice=20
+
+  Group "Bulkhead Fitting" (2 cards, 1 with sales)
+    card 6ace31110c58f9764328db93 | Bulkhead Fitting | Belmax | 100W | buy=240 sell=300 ws=290 | stock=none | sales: 1 lines, qty=1, medPrice=350
+    card 6ace3112ccf07151fcac3e3e | Bulkhead Fitting | T&X uk | 100W | buy=240 sell=300 ws=290 | stock=none | no sales
+
+  Group "fllodlight solar" (2 cards, 2 with sales)
+    card 6ace77c3ae8ee0474441c6eb | fllodlight solar | dp | solar | 100w | buy=1,700 sell=2,500 ws=2,300 | stock=none | sales: 4 lines, qty=4, medPrice=2,300
+    card 6af6be8ea282315dca000102 | fllodlight solar | vellmax | solar | 100w | buy=2,500 sell=4,000 ws=3,800 | stock=none | sales: 1 lines, qty=5, medPrice=1,500
+
+  Group "coil" (3 cards, 3 with sales)
+    card 6acf2afd37675804982f5743 | coil | coil | black | buy=150 sell=250 ws=200 | stock=none | sales: 7 lines, qty=24, medPrice=180
+    card 6acf2b1a54769386a5a32035 | Coil | coil | Green | buy=150 sell=250 ws=200 | stock=none | sales: 8 lines, qty=21, medPrice=190
+    card 6b0859c3e411664b02952136 | coil | generic | black | buy=150 sell=250 ws=200 | stock=none | sales: 6 lines, qty=9, medPrice=240
+
+  Group "rooter" (4 cards, 3 with sales)
+    card 6acf357245b7ad19233a657e | rooter | tplink | buy=1,500 sell=2,000 ws=1,800 | stock=none | sales: 1 lines, qty=1, medPrice=1,700
+    card 6acf357445b7ad19233a6583 | rooter | tenda | buy=1,350 sell=1,650 ws=1,500 | stock=none | sales: 2 lines, qty=2, medPrice=1,500
+    card 6b103f05205bafb222f1587a | Rooter | Tenda | General | buy=1,350 sell=1,550 ws=0 | stock=none | sales: 2 lines, qty=2, medPrice=1,550
+    card 6b103f07205bafb222f15880 | Rooter | Tplink | General | buy=1,500 sell=1,800 ws=0 | stock=none | no sales
+
+  Group "blank cover" (2 cards, 2 with sales)
+    card 6acf4777b1bde85df76bd0da | blank cover | krona | single | buy=15 sell=25 ws=20 | stock=none | sales: 33 lines, qty=215, medPrice=25
+    card 6acf479cb1bde85df76bd0ea | blank cover | krona | double | buy=25 sell=35 ws=30 | stock=none | sales: 21 lines, qty=75, medPrice=30
+
+  Group "Ball Fitting" (4 cards, 2 with sales)
+    card 6addd0c6f29c90cfebc577fc | Ball Fitting | Windsor | Bronze | buy=670 sell=850 ws=820 | stock=none | no sales
+    card 6addd0c8f29c90cfebc57802 | Ball Fitting | Windsor | Clear | buy=670 sell=850 ws=820 | stock=none | no sales
+    card 6addd0c9f29c90cfebc57808 | Ball Fitting | Windsor | Milky/White | buy=670 sell=850 ws=820 | stock=none | sales: 2 lines, qty=3, medPrice=850
+    card 6adf20fba751b5b9409c6c16 | Ball Fitting | Africab | Small | buy=280 sell=400 ws=350 | stock=none | sales: 11 lines, qty=20, medPrice=380
+
+  Group "Triple Pole" (2 cards, 2 with sales)
+    card 6addd1005ce543c966e792d8 | Triple Pole | Andeli | 63A | buy=600 sell=700 ws=650 | stock=none | sales: 1 lines, qty=1, medPrice=850
+    card 6aca1b293a0c3af4c89f3ef7 | Triple Pole | Windsor | 63A | buy=480 sell=750 ws=0 | stock=none | sales: 1 lines, qty=1, medPrice=700
+
+  Group "Tester" (3 cards, 2 with sales)
+    card 6addd1025ce543c966e792de | Tester | Generic | Small | buy=24 sell=50 ws=35 | stock=none | sales: 15 lines, qty=34, medPrice=50
+    card 6af6d2218d16ed50896e935f | tester | dupro | small | buy=24 sell=50 ws=35 | stock=none | sales: 38 lines, qty=246, medPrice=50
+    card 6b1c1454631dbe44b64a38fe | tester | dupro | big | buy=50 sell=100 ws=0 | stock=none | no sales
+
+  Group "Torch" (2 cards, 1 with sales)
+    card 6aded20cab231d83c5edb9cb | Torch | Caston | 2 in 1 | buy=120 sell=150 ws=120 | stock=none | no sales
+    card 6aded20eab231d83c5edb9d1 | Torch | Caston | buy=120 sell=200 ws=170 | stock=none | sales: 2 lines, qty=2, medPrice=200
+
+  Group "Wall Plug" (4 cards, 3 with sales)
+    card 6aded91e3a03567f65dbad32 | Wall Plug | Generic | 8mm | buy=150 sell=250 ws=200 | stock=none | sales: 1 lines, qty=5, medPrice=10
+    card 6ae8ad4cecbbfc7e9b0b4d2f | WALL PLUG | G | 8MM | buy=1 sell=10 ws=0 | stock=none | no sales
+    card 6ae8ad4decbbfc7e9b0b4d36 | WALL PLUG | NGUVU | 10MM | buy=1 sell=5 ws=0 | stock=none | sales: 2 lines, qty=8, medPrice=5
+    card 6b191928c59f10868beb8e75 | Wall Plug | Generic | 10mm | buy=5 sell=10 ws=10 | stock=none | sales: 1 lines, qty=4, medPrice=10
+
+  Group "Data Cable" (2 cards, 2 with sales)
+    card 6aded9203a03567f65dbad3e | Data Cable | Oraimo | Normal | buy=25 sell=100 ws=30 | stock=none | sales: 2 lines, qty=15, medPrice=25
+    card 6aded9223a03567f65dbad44 | Data Cable | Oraimo | Type C | buy=55 sell=100 ws=75 | stock=none | sales: 7 lines, qty=35, medPrice=30
+
+  Group "coaxial " (4 cards, 3 with sales)
+    card 6adf2a40781447a133fc7570 | coaxial | generic | with power | buy=22.5 sell=30 ws=27.5 | stock=none | sales: 1 lines, qty=200, medPrice=30
+    card 6af6c4f8c2142d4de56c5262 | coaxial | phelister | (54) meters) | 60yards | buy=580 sell=750 ws=0 | stock=none | sales: 4 lines, qty=173, medPrice=12.43
+    card 6b2941537f10f81488e38245 | coaxial | phelister | 35mtrs | buy=280 sell=20 ws=350 | stock=none | sales: 2 lines, qty=38, medPrice=20
+    card 6b2941547f10f81488e3824b | coaxial | phelister | 54mtrs | 60yrsd | buy=650 sell=20 ws=750 | stock=none | no sales
+
+  Group "STEEL NAIL" (4 cards, 4 with sales)
+    card 6ae0b009becea7a82e1822a2 | STEEL NAIL | HT | (230) | 1.5 | buy=0.61 sell=5 ws=1.09 | stock=none | sales: 10 lines, qty=1028, medPrice=2.75
+    card 6ae1a2636c27307d4b59b999 | STEEL NAIL | HT | 2 | buy=1 sell=2.5 ws=3 | stock=none | sales: 3 lines, qty=19, medPrice=5
+    card 6ae4a271de6ecb333d321a55 | STEEL NAIL | HT | (350) | 1 | buy=0.4 sell=3 ws=0.71 | stock=none | sales: 9 lines, qty=128, medPrice=3
+    card 6ae4a273de6ecb333d321a5d | STEEL NAIL | HT | (86) | 2.5 | buy=0.62 sell=5 ws=1.09 | stock=none | sales: 7 lines, qty=122, medPrice=5
+
+  Group "TANGIT" (2 cards, 2 with sales)
+    card 6ae0b8f92a432f661362db7e | TANGIT | TANGIT | 500ML | buy=430 sell=550 ws=0 | stock=none | sales: 1 lines, qty=1, medPrice=550
+    card 6ae0bb0bd3ff3a59e99ed5f2 | TANGIT | TANGIT | 50ML | buy=250 sell=200 ws=0 | stock=none | sales: 4 lines, qty=4, medPrice=250
+
+  Group "socket" (4 cards, 4 with sales)
+    card 6ae1df5f734b54f87eee9a46 | socket | scanford | double | buy=170 sell=250 ws=220 | stock=none | sales: 44 lines, qty=176, medPrice=250
+    card 6b015088aafe05e35eac3d4f | socket | Cg | With usb | Double | buy=550 sell=600 ws=650 | stock=none | sales: 2 lines, qty=7, medPrice=615
+    card 6b07f40aee4fb598390223d5 | socket | kpl | with usb | single | buy=200 sell=300 ws=0 | stock=none | sales: 1 lines, qty=1, medPrice=300
+    card 6b13c4408fb9e1f3a8ce63d5 | socket | scanford | single | buy=90 sell=150 ws=120 | stock=none | sales: 5 lines, qty=9, medPrice=150
+
+  Group "ring light" (2 cards, no sales)
+    card 6ae4789f8f2361f0f33bec4f | ring light | generic | 12 inch | buy=800 sell=1,500 ws=1,250 | stock=none | no sales
+    card 6ae478a08f2361f0f33bec55 | ring light | generic | 10 inch | buy=1,000 sell=1,300 ws=1,050 | stock=none | no sales
+
+  Group "single" (14 cards, 11 with sales)
+    card 6aeaef760b165f3ca4840685 | single | evin | 1.5 | red | buy=1,800 sell=2,000 ws=2,000 | stock=none | sales: 2 lines, qty=180, medPrice=21.67
+    card 6aeaef780b165f3ca484068b | single | evin | 1.5 | black | buy=1,800 sell=2,000 ws=2,000 | stock=none | sales: 2 lines, qty=360, medPrice=21.67
+    card 6aeaef790b165f3ca4840691 | single | evin | 1.5 | green | buy=1,800 sell=2,000 ws=2,000 | stock=none | sales: 1 lines, qty=180, medPrice=21.11
+    card 6af5c3e57a0ad70c4265e23d | SINGLE | TRONIC | 10.0 | buy=290 sell=290 ws=290 | stock=none | sales: 1 lines, qty=7, medPrice=290
+    card 6af71cac0aa28771e0e79bd9 | single | tronic | red | 10.0mm | buy=261.5 sell=300 ws=280 | stock=none | sales: 3 lines, qty=41, medPrice=300
+    card 6af72eca3ee6103ebd74d2f4 | single | tronic | green | 10.0mm | buy=261.5 sell=300 ws=280 | stock=none | sales: 3 lines, qty=19, medPrice=300
+    card 6af80876265e9031aa2c4270 | single | tronic | 4.0 | buy=104.05 sell=115 ws=0 | stock=none | no sales
+    card 6af80fdd640e0b5dd746d885 | single | asl | green | 4.0 | buy=104.05 sell=115 ws=0 | stock=none | no sales
+    card 6b045d0a87c62c6a90214f68 | single | tronic | black | 10.0mm | buy=261.5 sell=300 ws=280 | stock=none | sales: 1 lines, qty=15, medPrice=280
+    card 6b23e8ad5c8dd130d1f8be2b | SINGLE | ASL | 4.0mm | twin | buy=90 sell=115 ws=0 | stock=none | no sales
+    card 6b23e8c28989fe9c76b3e4b5 | SINGLE | ASL | 4.0mm | RED | buy=90 sell=115 ws=0 | stock=none | sales: 1 lines, qty=2, medPrice=115
+    card 6b2c215fb7f9ff4ff01ecf5c | Single | Evin | Red | 1.5 | buy=22 sell=35 ws=30 | stock=none | sales: 1 lines, qty=90, medPrice=24.44
+    card 6b33b9ec17b16014cba06384 | Single | Evin | Black | 1.5mm | buy=22 sell=35 ws=24 | stock=none | sales: 1 lines, qty=90, medPrice=24.44
+    card 6b350372c7611a41ac037856 | SINGLE | SIMBA | RED | 6.0 | buy=155 sell=170 ws=0 | stock=none | sales: 1 lines, qty=7, medPrice=170
+
+  Group "twin" (2 cards, 2 with sales)
+    card 6aeaef7c0b165f3ca4840697 | twin | eastcoast | 2.5 | buy=88.89 sell=100 ws=94.44 | stock=none | sales: 1 lines, qty=180, medPrice=94.44
+    card 6b329a9f36191b30a84cc881 | Twin | Tronic | 6.0 | buy=480 sell=480 ws=0 | stock=none | sales: 1 lines, qty=18, medPrice=480
+
+  Group "Tape" (8 cards, 2 with sales)
+    card 6aec357a2895678768b91400 | Tape | Htg | black | buy=24 sell=50 ws=35 | stock=none | no sales
+    card 6af73d2f26f40818b03e76c0 | tape | cg | small | black | buy=35 sell=50 ws=50 | stock=none | sales: 11 lines, qty=26, medPrice=50
+    card 6b2667ef704a71c4b84dba79 | tape | TRONIC | small | RED | buy=50 sell=70 ws=65 | stock=none | sales: 6 lines, qty=7, medPrice=70
+    card 6b2667fd704a71c4b84dba83 | tape | TRONIC | small | RED | buy=50 sell=70 ws=65 | stock=none | no sales
+    card 6b26680b704a71c4b84dba8a | tape | TRONIC | small | RED | buy=50 sell=70 ws=65 | stock=none | no sales
+    card 6b266820704a71c4b84dba92 | tape | TRONIC | small | RED | buy=50 sell=70 ws=65 | stock=none | no sales
+    card 6b266832704a71c4b84dba9b | tape | TRONIC | small | RED | buy=50 sell=70 ws=65 | stock=none | no sales
+    card 6b26684c704a71c4b84dbaa3 | tape | budget | small | black | buy=50 sell=70 ws=65 | stock=none | no sales
+
+  Group "RCA Cable" (4 cards, 3 with sales)
+    card 6aca1b293a0c3af4c89f3fdd | RCA Cable | PBS Royalty | 2x1 | buy=25 sell=50 ws=35 | stock=none | sales: 5 lines, qty=18, medPrice=50
+    card 6aca1b293a0c3af4c89f3fde | RCA Cable | PBS Royalty | 3x1 | buy=25 sell=50 ws=35 | stock=none | sales: 2 lines, qty=13, medPrice=35
+    card 6aca1b293a0c3af4c89f3fdf | RCA Cable | PBS Royalty | 3x3 | buy=25 sell=50 ws=35 | stock=none | sales: 3 lines, qty=21, medPrice=35
+    card 6b1806622b4830c4b7c9f9af | RCA Cable | GENERIC | 3x1 | buy=25 sell=50 ws=35 | stock=none | no sales
+
+  Group "string light" (6 cards, 4 with sales)
+    card 6af3211c6be7f31512ee13c7 | string light | glolit | 10 bulbs | 5mtrs | buy=1,000 sell=1,500 ws=0 | stock=none | sales: 1 lines, qty=1, medPrice=1,500
+    card 6af321aff4a3a3a6d134f803 | string light | glolit | 10 bulbs | 10mtrs | buy=1,500 sell=2,800 ws=0 | stock=none | sales: 1 lines, qty=1, medPrice=2,300
+    card 6af321d8f4a3a3a6d134f818 | string light | glolit | 20 bulbs | 10mtrs | buy=2,000 sell=3,300 ws=0 | stock=none | no sales
+    card 6af322040aae24c609d28042 | string light | glolit | 20 bulbs | 20mtrs | buy=2,500 sell=3,800 ws=0 | stock=none | sales: 1 lines, qty=1, medPrice=3,200
+    card 6af322680aae24c609d2805b | string light | glolit | 40 bulbs | 20mtrs | buy=3,000 sell=4,300 ws=0 | stock=none | no sales
+    card 6af322b80aae24c609d28073 | string light | glolit | 100 bulbs | 50mtrs | buy=6,500 sell=6,000 ws=0 | stock=none | sales: 1 lines, qty=1, medPrice=6,500
+
+  Group "panel" (12 cards, 2 with sales)
+    card 6af328540b9220d2ba1497fb | panel | glolit | 6+3w | w.green | buy=250 sell=500 ws=450 | stock=none | sales: 1 lines, qty=7, medPrice=350
+    card 6af328550b9220d2ba149801 | panel | glolit | 6+3w | w.pink | buy=250 sell=500 ws=450 | stock=none | no sales
+    card 6af328570b9220d2ba149808 | panel | glolit | 6+3w | w.ww | buy=250 sell=500 ws=450 | stock=none | no sales
+    card 6af3323c1bba0fe8a900949d | panel | coslight | 3w | red | buy=105 sell=250 ws=200 | stock=none | no sales
+    card 6af3323e1bba0fe8a90094a3 | panel | coslight | 3w | green | buy=105 sell=250 ws=200 | stock=none | no sales
+    card 6af3323f1bba0fe8a90094a9 | panel | coslight | 3w | pink | buy=105 sell=250 ws=200 | stock=none | no sales
+    card 6af332411bba0fe8a90094af | panel | coslight | 3w | blue | buy=105 sell=250 ws=200 | stock=none | no sales
+    card 6af332421bba0fe8a90094b5 | panel | coslight | 3w | yellow | buy=105 sell=250 ws=200 | stock=none | no sales
+    card 6af334a41bba0fe8a90094fd | panel | glolit | 12+4w | w.ww | buy=480 sell=700 ws=650 | stock=none | no sales
+    card 6b07f883e22692b3094341e4 | panel | generic | bluetooth | buy=2,500 sell=2,800 ws=0 | stock=none | sales: 2 lines, qty=2, medPrice=3,050
+    card 6b16641aee7b5eba15434356 | panel | avc | red | 3+2 | buy=250 sell=350 ws=0 | stock=none | no sales
+    card 6b166938bed33f15fd33726f | panel | coslight | green | 3+3 | buy=150 sell=300 ws=250 | stock=none | no sales
+
+  Group "Camera bulb" (2 cards, 1 with sales)
+    card 6af80ed670730e3876839839 | Camera bulb | jsot | cctv | buy=1,200 sell=2,000 ws=1,800 | stock=none | sales: 3 lines, qty=3, medPrice=2,000
+    card 6b0d604c64c1c2fc9fb49e34 | CAMERA BULB | PANORA | CAMERA | buy=1 sell=1 ws=1 | stock=none | no sales
+
+  Group "Chaser remote" (2 cards, no sales)
+    card 6afc57c52e0028bb751d657e | Chaser remote | Vellmax | buy=550 sell=650 ws=0 | stock=none | no sales
+    card 6afc57c72e0028bb751d6584 | Chaser remote | Led controller | buy=550 sell=650 ws=650 | stock=none | no sales
+
+  Group "garden light" (3 cards, 2 with sales)
+    card 6b06b2f9f6163d692ac9c0de | garden light | europlus | ac | buy=1,300 sell=1,800 ws=1,700 | stock=none | no sales
+    card 6b06b2faf6163d692ac9c0e4 | garden light | narobstar | ac | buy=1,300 sell=1,800 ws=1,700 | stock=none | sales: 1 lines, qty=1, medPrice=1,800
+    card 6b06b2fcf6163d692ac9c0ea | garden light | narobster | black | ac | buy=780 sell=1,800 ws=1,700 | stock=none | sales: 1 lines, qty=1, medPrice=1,800
+
+  Group "XMAS LIGHT" (2 cards, 1 with sales)
+    card 6b1a783418ec4892a79a573a | XMAS LIGHT | GENERIC | buy=170 sell=250 ws=250 | stock=none | no sales
+    card 6b1a865ce9ff1cb1e4aca9a2 | X-MAS LIGHT | DECORATIVE | buy=170 sell=300 ws=250 | stock=none | sales: 6 lines, qty=12, medPrice=225
+
+  Group "Switch" (2 cards, 1 with sales)
+    card 6b24fe5872ec75d44bfe7b1b | Switch | high view | Generic | 1 Gang | buy=43 sell=90 ws=70 | stock=none | sales: 3 lines, qty=24, medPrice=60
+    card 6b266e32a03e4bedc54e077a | Switch | modi | Generic | 1 gang | buy=60 sell=100 ws=80 | stock=none | no sales
+
+  Group "Firewax" (3 cards, no sales)
+    card 6b32457031219e2cb16faebf | Firewax | Generic | Big | buy=350 sell=550 ws=500 | stock=none | no sales
+    card 6b32457231219e2cb16faec6 | Firewax | Generic | Medium | buy=150 sell=550 ws=500 | stock=none | no sales
+    card 6b32457431219e2cb16faecd | Firewax | Generic | Small | buy=4 sell=550 ws=500 | stock=none | no sales
+
+════ C. SALE LINES WITH NO CATALOG CARD (21) ════
+  MCB [deleted/merged card 9f3eef] — 30 line(s), qty=74, unitPrice=150, lastBranch=KUTUS
+  Trunking [deleted/merged card 9f4191] — 15 line(s), qty=106, unitPrice=100, lastBranch=KUTUS
+  Voltage Tester [deleted/merged card 9f3f35] — 14 line(s), qty=71, unitPrice=50, lastBranch=KUTUS
+  TV Jack [deleted/merged card 9f40fa] — 7 line(s), qty=27, unitPrice=10, lastBranch=KUTUS
+  Coil [deleted/merged card 9f3ed5] — 5 line(s), qty=8, unitPrice=250, lastBranch=KUTUS
+  Coil [deleted/merged card 9f3ed6] — 4 line(s), qty=8, unitPrice=220, lastBranch=KUTUS
+  Meter Box [deleted/merged card 9f40b6] — 4 line(s), qty=5, unitPrice=1,250, lastBranch=KUTUS
+  Twin Cable [deleted/merged card 9f409b] — 4 line(s), qty=65, unitPrice=80, lastBranch=KUTUS
+  PVC Pipe [deleted/merged card 9f4194] — 1 line(s), qty=10, unitPrice=95, lastBranch=KUTUS
+  Twin Cable [deleted/merged card 0432b9] — 1 line(s), qty=90, unitPrice=23.4, lastBranch=KUTUS
+  Meter Box [deleted/merged card 2cd4f6] — 1 line(s), qty=1, unitPrice=300, lastBranch=MURANGA
+  Single Cable [deleted/merged card 9f4168] — 1 line(s), qty=48, unitPrice=30, lastBranch=KUTUS
+  ariel [deleted/merged card 454509] — 1 line(s), qty=4, unitPrice=800, lastBranch=KUTUS
+  Conduit Pipe [deleted/merged card a26208] — 1 line(s), qty=7, unitPrice=160, lastBranch=KUTUS
+  floodlight [deleted/merged card ed364a] — 1 line(s), qty=1, unitPrice=300, lastBranch=Mobile
+  twin [deleted/merged card edbeb8] — 1 line(s), qty=8, unitPrice=250, lastBranch=Mobile
+  single [deleted/merged card 74d2ed] — 1 line(s), qty=7, unitPrice=300, lastBranch=Mobile
+  single [deleted/merged card 74d2e7] — 1 line(s), qty=7, unitPrice=300, lastBranch=Mobile
+  ariel jack [deleted/merged card bf70fd] — 1 line(s), qty=10, unitPrice=15, lastBranch=MURANGA
+  ariel jack [deleted/merged card bf70f7] — 1 line(s), qty=5, unitPrice=10, lastBranch=MURANGA
+  metallic socket [deleted/merged card 63f31f] — 1 line(s), qty=1, unitPrice=1,050, lastBranch=MURANGA
+
+Done.

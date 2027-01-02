@@ -56,6 +56,31 @@ interface LedgerEntry {
   lotLabel?: string
 }
 
+// Sale-price join returned by /api/inventory/stock-ledger for single-product
+// queries — powers the "Sold at" line on SALE rows and the price summary strip.
+interface SaleJoin {
+  byOrder: Record<string, Array<{ unitPrice: number; saleType?: string }>>
+  stats: { count: number; min: number; median: number; max: number } | null
+  product: {
+    sellingPrice: number | null
+    wholeSale: number | null
+    buyingPrice: number | null   // null when the caller lacks buying-price permission
+    lotUnit: string
+  } | null
+}
+
+// Movement-type filter pills. Keys map 1:1 to StockLedger `type` values.
+const TYPE_FILTERS: Array<{ key: string; label: string }> = [
+  { key: 'all',       label: 'All' },
+  { key: 'SALE',      label: 'Sales' },
+  { key: 'STOCK_IN',  label: 'Stock In' },
+  { key: 'RETURN',    label: 'Returns' },
+  { key: 'ADJUSTMENT', label: 'Adjustments' },
+  { key: 'TRANSFER_IN',  label: 'Transfers In' },
+  { key: 'TRANSFER_OUT', label: 'Transfers Out' },
+  { key: 'DAMAGE',    label: 'Damage' },
+]
+
 interface Cursor {
   timestamp: string
   id: string
@@ -159,6 +184,12 @@ export function ProductHistorySheet({ open, onOpenChange, initialProduct }: Prop
   // Ordering — default oldest-first (chronological story)
   const [newestFirst, setNewestFirst]       = useState(false)
 
+  // Movement-type filter (SALE / STOCK_IN / …). 'all' shows every type.
+  const [activeType, setActiveType]         = useState<string>('all')
+
+  // Sale-price join for the selected product ("Sold at" + price summary)
+  const [saleJoin, setSaleJoin]             = useState<SaleJoin | null>(null)
+
   // Paginated ledger data
   // All entries are stored newest-first (the DB sort order).
   // We flip the array for display when newestFirst === false.
@@ -180,6 +211,8 @@ export function ProductHistorySheet({ open, onOpenChange, initialProduct }: Prop
       setEndDate('')
       setShowDateFilter(false)
       setNewestFirst(false)
+      setActiveType('all')
+      setSaleJoin(null)
     }
   }, [open, initialProduct])
 
@@ -190,11 +223,13 @@ export function ProductHistorySheet({ open, onOpenChange, initialProduct }: Prop
     setEntries([])
     setHasMore(false)
     setNextCursor(null)
+    setSaleJoin(null)
     try {
       const params = new URLSearchParams({
         productId: product._id,
         pageSize:  String(PAGE_SIZE),
       })
+      if (activeType !== 'all') params.append('type', activeType)
       if (startDate) params.append('startDate', startDate)
       if (endDate)   params.append('endDate', endDate + 'T23:59:59')
 
@@ -204,9 +239,10 @@ export function ProductHistorySheet({ open, onOpenChange, initialProduct }: Prop
         setEntries(data.ledger || [])
         setHasMore(data.hasMore ?? false)
         setNextCursor(data.nextCursor ?? null)
+        setSaleJoin(data.saleJoin ?? null)
       }
     } catch { /* network — keep empty */ } finally { setLoading(false) }
-  }, [startDate, endDate])
+  }, [startDate, endDate, activeType])
 
   useEffect(() => {
     if (selectedProduct) fetchFirstPage(selectedProduct)
@@ -224,6 +260,7 @@ export function ProductHistorySheet({ open, onOpenChange, initialProduct }: Prop
         beforeTimestamp: nextCursor.timestamp,
         beforeId:        nextCursor.id,
       })
+      if (activeType !== 'all') params.append('type', activeType)
       if (startDate) params.append('startDate', startDate)
       if (endDate)   params.append('endDate', endDate + 'T23:59:59')
 
@@ -294,6 +331,25 @@ export function ProductHistorySheet({ open, onOpenChange, initialProduct }: Prop
                     </span>
                   </p>
                 )}
+                {saleJoin?.product && (
+                  <p className="text-xs text-muted-foreground">
+                    List{' '}
+                    <span className="font-semibold text-foreground">
+                      {saleJoin.product.sellingPrice != null ? `KES ${saleJoin.product.sellingPrice.toLocaleString()}` : '—'}
+                    </span>
+                    {saleJoin.product.wholeSale ? ` · Wholesale KES ${saleJoin.product.wholeSale.toLocaleString()}` : ''}
+                    {saleJoin.product.buyingPrice != null && ` · Cost KES ${saleJoin.product.buyingPrice.toLocaleString()}`}
+                  </p>
+                )}
+                {saleJoin?.stats && (
+                  <p className="text-xs text-muted-foreground">
+                    Sold at:{' '}
+                    <span className="font-semibold text-foreground">
+                      min KES {saleJoin.stats.min.toLocaleString()} · typical KES {saleJoin.stats.median.toLocaleString()} · max KES {saleJoin.stats.max.toLocaleString()}
+                    </span>
+                    {' '}across {saleJoin.stats.count} sale line{saleJoin.stats.count !== 1 ? 's' : ''}
+                  </p>
+                )}
               </div>
               <button
                 onClick={clearProduct}
@@ -361,6 +417,25 @@ export function ProductHistorySheet({ open, onOpenChange, initialProduct }: Prop
             )}
           </div>
 
+          {selectedProduct && (
+            <div className="flex gap-1.5 flex-wrap">
+              {TYPE_FILTERS.map(f => (
+                <button
+                  key={f.key}
+                  onClick={() => setActiveType(f.key)}
+                  className={cn(
+                    'rounded-full px-2.5 py-0.5 text-[11px] font-medium border transition-colors',
+                    activeType === f.key
+                      ? 'bg-primary text-primary-foreground border-primary'
+                      : 'bg-background text-muted-foreground border-border hover:border-muted-foreground/40'
+                  )}
+                >
+                  {f.label}
+                </button>
+              ))}
+            </div>
+          )}
+
           {showDateFilter && (
             <div className="flex gap-2 items-end">
               <div className="flex-1 space-y-1">
@@ -425,6 +500,11 @@ export function ProductHistorySheet({ open, onOpenChange, initialProduct }: Prop
                     const isIn   = entry.quantity > 0
                     const detail = formatDetail(entry)
                     const staff  = formatStaffName(entry.staffId)
+                    // "Sold at" — per-base-unit price actually charged for this
+                    // sale line (box-mode prices are normalised server-side).
+                    const saleLine = entry.type === 'SALE' && entry.orderNumber
+                      ? saleJoin?.byOrder?.[entry.orderNumber]?.[0]
+                      : undefined
 
                     return (
                       <li key={entry._id} className="relative flex gap-3 pb-5">
@@ -475,6 +555,19 @@ export function ProductHistorySheet({ open, onOpenChange, initialProduct }: Prop
 
                           {/* Row 3: contextual detail */}
                           {detail && <p className="text-xs text-muted-foreground mt-0.5 truncate">{detail}</p>}
+
+                          {/* Sold-at price for SALE rows */}
+                          {saleLine && (
+                            <p className="text-xs mt-0.5">
+                              <span className="text-muted-foreground">Sold at </span>
+                              <span className="font-semibold text-foreground">
+                                KES {saleLine.unitPrice.toLocaleString(undefined, { maximumFractionDigits: 2 })}
+                              </span>
+                              {saleLine.saleType === 'wholesale' && (
+                                <span className="ml-1.5 text-[10px] bg-amber-100 text-amber-800 px-1.5 py-0.5 rounded font-medium">Wholesale</span>
+                              )}
+                            </p>
+                          )}
 
                           {/* Row 4: lot + staff */}
                           {(entry.lotLabel || staff !== '—') && (

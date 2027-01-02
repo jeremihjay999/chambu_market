@@ -1,5 +1,7 @@
 // ─── Internal POS: single online order ───────────────────────────────────────
 // GET   /api/online-orders/[id]  — fetch one order (also marks it as seen)
+//       Response includes `stockMap: { [productId]: number }` — live stock for
+//       each item, pulled from product_inventory (not the deprecated products.stock).
 // PATCH /api/online-orders/[id]  — update status / mark paid / link saleId
 //
 // Owner-only.
@@ -7,6 +9,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { getAuthPayload } from '@/lib/jwt'
 import { getTenantDB } from '@/lib/tenant/get-db'
+import { Types } from 'mongoose'
 
 type Params = { params: Promise<{ id: string }> }
 
@@ -18,7 +21,7 @@ export async function GET(request: NextRequest, { params }: Params) {
     if (payload.type !== 'user') return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
 
     const { id } = await params
-    const { models } = await getTenantDB(request)
+    const { conn, models } = await getTenantDB(request)
     const ownerId = payload.userId
 
     const order = await models.OnlineOrder.findOne({ _id: id, userId: ownerId }).lean()
@@ -29,7 +32,42 @@ export async function GET(request: NextRequest, { params }: Params) {
       models.OnlineOrder.updateOne({ _id: id }, { $set: { seenAt: new Date() } }).catch(() => {})
     }
 
-    return NextResponse.json({ order })
+    // ── Live stock from product_inventory (not deprecated products.stock) ─────
+    // Aggregate total stock per productId across all branches, or scoped to the
+    // order's chosen branch when available. Runs in parallel with the seen-mark.
+    let stockMap: Record<string, number> = {}
+    try {
+      const orderDoc = order as any
+      const productIds = (orderDoc.items || [])
+        .map((i: any) => i.productId)
+        .filter(Boolean)
+        .map((pid: any) => new Types.ObjectId(pid.toString()))
+
+      if (productIds.length > 0) {
+        const matchStage: any = {
+          userId:    new Types.ObjectId(ownerId),
+          productId: { $in: productIds },
+        }
+        // Scope to the order's branch when available; else sum all branches
+        if (orderDoc.branchId) {
+          matchStage.branchId = new Types.ObjectId(orderDoc.branchId.toString())
+        }
+
+        const rows = await conn.db!.collection('product_inventory').aggregate([
+          { $match: matchStage },
+          { $group: { _id: '$productId', stock: { $sum: '$stock' } } },
+        ]).toArray()
+
+        for (const row of rows as any[]) {
+          stockMap[row._id.toString()] = row.stock ?? 0
+        }
+      }
+    } catch (stockErr) {
+      // Non-fatal — order still returns, just without stock info
+      console.warn('[online-orders/[id]] stock lookup failed:', stockErr)
+    }
+
+    return NextResponse.json({ order, stockMap })
   } catch (err) {
     console.error('[online-orders/[id] GET]', err)
     return NextResponse.json({ error: 'Failed to fetch order' }, { status: 500 })
@@ -54,7 +92,7 @@ export async function PATCH(request: NextRequest, { params }: Params) {
     const body = await request.json()
     const update: any = {}
 
-    const VALID_STATUSES = ['pending', 'confirmed', 'processing', 'completed', 'cancelled']
+    const VALID_STATUSES = ['pending', 'confirmed', 'processing', 'dispatched', 'fulfilled', 'completed', 'cancelled']
     if (body.status !== undefined) {
       if (!VALID_STATUSES.includes(body.status)) {
         return NextResponse.json({ error: `Invalid status: ${body.status}` }, { status: 400 })

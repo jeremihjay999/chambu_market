@@ -440,9 +440,11 @@ function ReportsIndex() {
                 <div>
                   <p className="text-xs text-muted-foreground">Net Profit</p>
                   <p className={`font-bold text-lg ${(report.summary.netProfit ?? 0) >= 0 ? 'text-green-900' : 'text-red-900'}`}>
+                    {/* Keep the loss sign visible: a negative net profit renders as "− KES x". */}
+                    {(report.summary.netProfit ?? 0) < 0 ? '− ' : ''}
                     {formatCurrency(Math.abs(report.summary.netProfit ?? 0))}
                     {report.summary.netProfitMarginPct !== null && (
-                      <span className="text-xs font-normal ml-1 opacity-70">({Math.abs(report.summary.netProfitMarginPct)}%)</span>
+                      <span className="text-xs font-normal ml-1 opacity-70">({(report.summary.netProfitMarginPct ?? 0) < 0 ? '−' : ''}{Math.abs(report.summary.netProfitMarginPct ?? 0)}%)</span>
                     )}
                   </p>
                 </div>

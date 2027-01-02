@@ -23,6 +23,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { getTenantDB } from '@/lib/tenant/get-db'
 import { getAuthPayload } from '@/lib/jwt'
 import { getBranchContext } from '@/lib/branch-context'
+import { canSeeBuyingPrice } from '@/lib/buying-price'
 import mongoose from 'mongoose'
 
 export async function GET(request: NextRequest) {
@@ -155,10 +156,87 @@ export async function GET(request: NextRequest) {
       (useCursor ? ` (page, hasMore=${hasMore})` : '')
     )
 
+    // ── Sale-price join (Product History "Sold at" support) ───────────────────
+    // When the request targets a single product, also fetch that product's sale
+    // lines so SALE rows can display the unit price actually charged, plus a
+    // min/typical/max summary against the card's list price (and cost, only for
+    // callers holding the buying-price permission).
+    let saleJoin: any = undefined
+    if (productId && (!type || type === 'SALE')) {
+      try {
+        const productObjId = new mongoose.Types.ObjectId(productId)
+
+        const saleQuery: any = {
+          userId: ownerId,
+          'items.productId': productObjId,
+          status: { $ne: 'held' },
+          voidedAt: null,
+        }
+        if (branchContext) saleQuery.branchId = branchContext
+        if (startDate || endDate) {
+          saleQuery.createdAt = {}
+          if (startDate) saleQuery.createdAt.$gte = new Date(startDate)
+          if (endDate)   saleQuery.createdAt.$lte = new Date(endDate)
+        }
+
+        const sales = await models.Sale.find(saleQuery)
+          .select('orderNumber saleType createdAt items.productId items.quantity items.price items.soldInBoxes items.boxSize')
+          .limit(2000)
+          .lean() as any[]
+
+        const byOrder: Record<string, Array<{ unitPrice: number; saleType?: string }>> = {}
+        const unitPrices: number[] = []
+        for (const sale of sales) {
+          const lines: Array<{ unitPrice: number; saleType?: string }> = []
+          for (const item of (sale.items || [])) {
+            if (String(item.productId) !== String(productObjId)) continue
+            // Box-mode lines: stored price is per container — normalise to the
+            // per-base-unit price so "Sold at" always reads per piece/metre.
+            const unitPrice = (item.soldInBoxes && item.boxSize && item.boxSize > 1)
+              ? (item.price || 0) / item.boxSize
+              : (item.price || 0)
+            lines.push({ unitPrice, saleType: sale.saleType })
+            if (unitPrice > 0) unitPrices.push(unitPrice)
+          }
+          if (lines.length && sale.orderNumber) byOrder[sale.orderNumber] = lines
+        }
+
+        unitPrices.sort((a: number, b: number) => a - b)
+        const stats = unitPrices.length
+          ? {
+              count: unitPrices.length,
+              min: unitPrices[0],
+              median: unitPrices.length % 2
+                ? unitPrices[Math.floor(unitPrices.length / 2)]
+                : (unitPrices[unitPrices.length / 2 - 1] + unitPrices[unitPrices.length / 2]) / 2,
+              max: unitPrices[unitPrices.length - 1],
+            }
+          : null
+
+        const productDoc = await models.Product.findById(productObjId)
+          .select('sellingPrice buyingPrice wholeSale lotUnit')
+          .lean() as any
+        const product = productDoc
+          ? {
+              sellingPrice: productDoc.sellingPrice ?? null,
+              wholeSale:    productDoc.wholeSale ?? null,
+              lotUnit:      productDoc.lotUnit || '',
+              // Cost is exposed only to callers with the buying-price permission.
+              buyingPrice:  canSeeBuyingPrice(payload) ? (productDoc.buyingPrice ?? null) : null,
+            }
+          : null
+
+        saleJoin = { byOrder, stats, product }
+      } catch (joinError) {
+        // Non-fatal — the ledger timeline still renders without prices.
+        console.error('[stock-ledger] sale-price join failed:', joinError)
+      }
+    }
+
     return NextResponse.json(
       useCursor
-        ? { ledger, hasMore, nextCursor }
-        : { ledger }
+        ? { ledger, hasMore, nextCursor, ...(saleJoin ? { saleJoin } : {}) }
+        : { ledger, ...(saleJoin ? { saleJoin } : {}) }
     )
   } catch (error) {
     console.error('[inventory/stock-ledger] GET error:', error)

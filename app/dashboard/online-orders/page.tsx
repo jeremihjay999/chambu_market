@@ -7,6 +7,7 @@ import {
   ShoppingBag, Search, ChevronRight, ChevronLeft,
   Phone, MapPin, Package, CheckCircle2, XCircle,
   Clock, RefreshCw, Banknote, ShoppingCart, Eye,
+  Truck, PackageCheck,
 } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -21,6 +22,7 @@ import {
   AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
 } from '@/components/ui/alert-dialog'
 import { cn } from '@/lib/utils'
+import { resolveMediaUrl } from '@/lib/media-url'
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 interface OrderItem {
@@ -34,7 +36,7 @@ interface OrderItem {
 interface OnlineOrder {
   _id:        string
   reference:  string
-  status:     'pending' | 'confirmed' | 'processing' | 'completed' | 'cancelled'
+  status:     'pending' | 'confirmed' | 'processing' | 'dispatched' | 'fulfilled' | 'completed' | 'cancelled'
   customer: {
     name:     string
     phone:    string
@@ -55,11 +57,13 @@ interface OnlineOrder {
 
 // ── Status config ─────────────────────────────────────────────────────────────
 const STATUS_CFG: Record<OnlineOrder['status'], { label: string; color: string; icon: React.ElementType }> = {
-  pending:    { label: 'Pending',    color: 'bg-amber-100 text-amber-700 border-amber-200',   icon: Clock          },
-  confirmed:  { label: 'Confirmed',  color: 'bg-blue-100 text-blue-700 border-blue-200',      icon: CheckCircle2   },
-  processing: { label: 'Processing', color: 'bg-purple-100 text-purple-700 border-purple-200', icon: RefreshCw     },
-  completed:  { label: 'Completed',  color: 'bg-green-100 text-green-700 border-green-200',   icon: CheckCircle2   },
-  cancelled:  { label: 'Cancelled',  color: 'bg-red-100 text-red-700 border-red-200',         icon: XCircle        },
+  pending:    { label: 'Pending',    color: 'bg-amber-100 text-amber-700 border-amber-200',     icon: Clock        },
+  confirmed:  { label: 'Confirmed',  color: 'bg-blue-100 text-blue-700 border-blue-200',        icon: CheckCircle2 },
+  processing: { label: 'Processing', color: 'bg-purple-100 text-purple-700 border-purple-200',  icon: RefreshCw    },
+  dispatched: { label: 'Dispatched', color: 'bg-orange-100 text-orange-700 border-orange-200',  icon: Truck        },
+  fulfilled:  { label: 'Fulfilled',  color: 'bg-green-100 text-green-700 border-green-200',     icon: PackageCheck },
+  completed:  { label: 'Completed',  color: 'bg-green-100 text-green-700 border-green-200',     icon: CheckCircle2 },
+  cancelled:  { label: 'Cancelled',  color: 'bg-red-100 text-red-700 border-red-200',           icon: XCircle      },
 }
 
 function StatusBadge({ status }: { status: OnlineOrder['status'] }) {
@@ -97,6 +101,7 @@ export default function OnlineOrdersPage() {
   const [selected, setSelected]       = useState<OnlineOrder | null>(null)
   const [detailOpen, setDetailOpen]   = useState(false)
   const [updating, setUpdating]       = useState(false)
+  const [stockMap, setStockMap]       = useState<Record<string, number>>({})
 
   // Cancel confirm
   const [cancelId, setCancelId]       = useState<string | null>(null)
@@ -154,12 +159,19 @@ export default function OnlineOrdersPage() {
   async function openDetail(order: OnlineOrder) {
     setSelected(order)
     setDetailOpen(true)
+    setStockMap({})  // clear while loading
     if (!order.seenAt) {
-      // Optimistically mark as seen in local state
       setOrders(prev => prev.map(o => o._id === order._id ? { ...o, seenAt: new Date().toISOString() } : o))
       setUnreadCount(prev => Math.max(0, prev - 1))
-      await fetch(`/api/online-orders/${order._id}`)  // GET marks seenAt server-side
     }
+    // Always fetch to get stockMap; also marks seenAt server-side
+    try {
+      const res = await fetch(`/api/online-orders/${order._id}`)
+      if (res.ok) {
+        const data = await res.json()
+        if (data.stockMap) setStockMap(data.stockMap)
+      }
+    } catch { /* non-fatal */ }
   }
 
   // ── Status update ─────────────────────────────────────────────────────────
@@ -206,22 +218,34 @@ export default function OnlineOrdersPage() {
 
   // ── Process in POS cart ───────────────────────────────────────────────────
   function processInPOS(order: OnlineOrder) {
-    const cart = order.items.map(item => ({
-      productId:    item.productId,
-      productName:  item.productName,
-      sellingPrice: item.sellingPrice,
-      wholeSale:    undefined,
-      quantity:     item.quantity,
-      discount:     0,
+    // Write a clean handoff consumed once by the POS cart page on mount.
+    // Navigate to the cart (not straight to payment) so the owner can review
+    // items, pick lots/batches, adjust quantities, and change the branch before
+    // proceeding to payment — where all existing stock/lot/ledger logic runs.
+    sessionStorage.setItem('pendingOnlineOrder', JSON.stringify({
+      onlineOrderId:   order._id,
+      reference:       order.reference,
+      source:          'online',
+      branchId:        order.branchId,
+      branchName:      order.branchName,
+      customerId:      (order as any).customerId ?? null,
+      customerName:    order.customer.name,
+      customerPhone:   order.customer.phone,
+      deliveryAddress: order.customer.delivery,
+      orderNotes:      order.customer.notes,
+      items: order.items.map(item => ({
+        productId:    item.productId,
+        productName:  item.productName,
+        sellingPrice: item.sellingPrice,
+        wholeSale:    undefined,
+        quantity:     item.quantity,
+        discount:     0,
+      })),
     }))
-    sessionStorage.setItem('pendingSale', JSON.stringify({
-      cart,
-      cartDiscount:  0,
-      customerId:    null,
-      customerName:  order.customer.name,
-    }))
-    sessionStorage.setItem('pendingOnlineOrderId', order._id)
-    router.push('/dashboard/retail/sales/payment')
+    // Remove any stale keys from the old flow so they don't interfere
+    sessionStorage.removeItem('pendingSale')
+    sessionStorage.removeItem('pendingOnlineOrderId')
+    router.push('/dashboard/retail/sales')
   }
 
   // ── Pagination ────────────────────────────────────────────────────────────
@@ -338,7 +362,12 @@ export default function OnlineOrdersPage() {
                   {order.paidAt && <div className="text-[10px] text-green-600 font-semibold">PAID</div>}
                 </div>
                 <StatusBadge status={order.status} />
-                <div className="flex justify-end">
+                <div className="flex justify-end items-center gap-1">
+                  {order.saleId && (
+                    <span className="text-[10px] font-bold text-green-700 bg-green-100 border border-green-200 rounded px-1.5 py-0.5 whitespace-nowrap">
+                      Fulfilled
+                    </span>
+                  )}
                   <ChevronRight size={16} className="text-gray-400" />
                 </div>
               </div>
@@ -444,11 +473,26 @@ export default function OnlineOrdersPage() {
                   <Package size={12} /> Items
                 </p>
                 <div className="bg-white rounded-lg border border-gray-200 divide-y divide-gray-100">
-                  {selected.items.map((item, i) => (
+                  {selected.items.map((item, i) => {
+                    const imgUrl = resolveMediaUrl(item.imageUrl)
+                    const pid    = item.productId ? String(item.productId) : null
+                    const stock  = pid != null ? (stockMap[pid] ?? null) : null
+                    const qty    = item.quantity
+                    const stockColor =
+                      stock === null  ? 'text-gray-400' :
+                      stock === 0     ? 'text-red-500' :
+                      stock < qty     ? 'text-amber-600' :
+                                        'text-green-600'
+                    const stockLabel =
+                      stock === null  ? '' :
+                      stock === 0     ? 'Out of stock' :
+                      stock < qty     ? `Only ${stock} left` :
+                                        `${stock} in stock`
+                    return (
                     <div key={i} className="flex items-center justify-between px-3 py-2 gap-3">
                       <div className="flex items-center gap-2 min-w-0">
-                        {item.imageUrl ? (
-                          <img src={item.imageUrl} alt="" className="w-9 h-9 rounded object-contain bg-gray-100 shrink-0" />
+                        {imgUrl ? (
+                          <img src={imgUrl} alt="" className="w-9 h-9 rounded object-contain bg-gray-100 shrink-0" />
                         ) : (
                           <div className="w-9 h-9 rounded bg-gray-100 shrink-0 flex items-center justify-center">
                             <Package size={14} className="text-gray-400" />
@@ -456,14 +500,20 @@ export default function OnlineOrdersPage() {
                         )}
                         <div className="min-w-0">
                           <div className="text-sm font-medium text-gray-900 truncate">{item.productName}</div>
-                          <div className="text-xs text-gray-400">KES {item.sellingPrice.toLocaleString()} × {item.quantity}</div>
+                          <div className="flex items-center gap-2">
+                            <span className="text-xs text-gray-400">KES {item.sellingPrice.toLocaleString()} × {item.quantity}</span>
+                            {stockLabel && (
+                              <span className={`text-[10px] font-semibold ${stockColor}`}>{stockLabel}</span>
+                            )}
+                          </div>
                         </div>
                       </div>
                       <div className="text-sm font-semibold text-gray-900 shrink-0">
                         KES {(item.sellingPrice * item.quantity).toLocaleString()}
                       </div>
                     </div>
-                  ))}
+                    )
+                  })}
                 </div>
               </div>
 
@@ -491,7 +541,7 @@ export default function OnlineOrdersPage() {
               </div>
 
               {/* Actions */}
-              {selected.status !== 'completed' && selected.status !== 'cancelled' && (
+              {selected.status !== 'fulfilled' && selected.status !== 'completed' && selected.status !== 'cancelled' && (
                 <div className="space-y-2 pt-1 border-t border-gray-100">
                   <p className="text-xs font-semibold text-gray-500 uppercase tracking-wide">Actions</p>
                   <div className="flex flex-wrap gap-2">
@@ -513,13 +563,36 @@ export default function OnlineOrdersPage() {
                         <RefreshCw size={14} className="mr-1.5" /> Mark Processing
                       </Button>
                     )}
-                    <Button size="sm"
-                      className="bg-green-600 hover:bg-green-700 text-white"
-                      disabled={updating}
-                      onClick={() => { setDetailOpen(false); processInPOS(selected) }}
-                    >
-                      <ShoppingCart size={14} className="mr-1.5" /> Process in POS
-                    </Button>
+                    {/* Process in POS — only before dispatched */}
+                    {selected.status !== 'dispatched' && (
+                      <Button size="sm"
+                        className="bg-green-600 hover:bg-green-700 text-white"
+                        disabled={updating}
+                        onClick={() => { setDetailOpen(false); processInPOS(selected) }}
+                      >
+                        <ShoppingCart size={14} className="mr-1.5" /> Process in POS
+                      </Button>
+                    )}
+                    {/* Mark Dispatched — only when processing */}
+                    {selected.status === 'processing' && (
+                      <Button size="sm" variant="outline"
+                        className="border-orange-200 text-orange-700 hover:bg-orange-50"
+                        disabled={updating}
+                        onClick={() => updateStatus(selected._id, 'dispatched')}
+                      >
+                        <Truck size={14} className="mr-1.5" /> Mark Dispatched
+                      </Button>
+                    )}
+                    {/* Mark Fulfilled — only when dispatched */}
+                    {selected.status === 'dispatched' && (
+                      <Button size="sm"
+                        className="bg-green-600 hover:bg-green-700 text-white"
+                        disabled={updating}
+                        onClick={() => updateStatus(selected._id, 'fulfilled')}
+                      >
+                        <PackageCheck size={14} className="mr-1.5" /> Mark Fulfilled
+                      </Button>
+                    )}
                     <Button size="sm" variant="outline"
                       className="border-red-200 text-red-600 hover:bg-red-50"
                       disabled={updating}

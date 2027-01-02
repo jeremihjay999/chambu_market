@@ -602,7 +602,16 @@ export async function POST(request: NextRequest) {
     }
 
     // ── CREATE SALE ───────────────────────────────────────────────────────────
-    // Compute COGS: fetch buying prices for all items in a single query
+    // Compute COGS: per-line unit cost, resolved in priority order:
+    //   1. ProductBatch.buyingPrice — the actual per-base-unit receive cost of
+    //      the lot the line was sold from (most accurate).
+    //   2. Product.buyingPrice / lotSize — catalog cards configured with a
+    //      container (roll/box/carton) store buyingPrice PER CONTAINER while
+    //      sale lines trade in base units (metres/pieces). Dividing by lotSize
+    //      converts container cost to per-unit cost.
+    //   3. Product.buyingPrice — plain per-unit card (legacy default).
+    // Using raw buyingPrice × quantity for container cards overstates COGS by
+    // ~lotSize× and is what produced impossible negative gross profits.
     let costOfGoodsSold = 0
     try {
       const productIds = data.items
@@ -612,11 +621,76 @@ export async function POST(request: NextRequest) {
         const products = await models.Product.find({
           _id: { $in: productIds },
           userId: ownerId,
-        }).select('_id buyingPrice').lean() as any[]
-        const priceMap = new Map(products.map((p: any) => [p._id.toString(), p.buyingPrice || 0]))
+        }).select('_id buyingPrice lotSize lotContainerName trackLots').lean() as any[]
+        const priceMap = new Map(products.map((p: any) => [p._id.toString(), {
+          buyingPrice: p.buyingPrice || 0,
+          lotSize:     p.lotSize || 1,
+          container:   !!(p.lotContainerName && (p.lotSize || 0) > 1),
+        }]))
+
+        // Lot receive costs, when the sale lines reference specific batches —
+        // including per-lot breakdowns carried by box-mode lines.
+        const batchIdRefs: any[] = []
+        for (const item of data.items) {
+          if (item.batchId) batchIdRefs.push(item.batchId)
+          for (const lot of (item.lotBreakdown || [])) {
+            if (lot.batchId) batchIdRefs.push(lot.batchId)
+          }
+        }
+        const batchIds = Array.from(new Set(batchIdRefs)) as any[]
+        const batchCostMap = new Map<string, number>()
+        if (batchIds.length > 0) {
+          const batches = await (models as any).ProductBatch.find({
+            _id: { $in: batchIds.map((b: any) => new Types.ObjectId(String(b))) },
+            userId: ownerId,
+          }).select('_id buyingPrice').lean() as any[]
+          for (const b of batches) {
+            if ((b.buyingPrice || 0) > 0) batchCostMap.set(b._id.toString(), b.buyingPrice)
+          }
+        }
+
         costOfGoodsSold = data.items.reduce((sum: number, item: any) => {
-          const cost = priceMap.get(item.productId?.toString()) || 0
-          return sum + (cost * item.quantity)
+          const info = priceMap.get(item.productId?.toString())
+          if (!info) return sum
+
+          // Base-unit quantity for this line. Box-mode lines carry quantity in
+          // CONTAINERS; multiply by boxSize. Lot breakdowns already carry base
+          // units, so prefer their sum when present.
+          const lotQty = (item.lotBreakdown || []).reduce(
+            (s: number, lot: any) => s + (lot.quantity || 0), 0
+          )
+          const baseQty = lotQty > 0
+            ? lotQty
+            : (item.soldInBoxes && item.boxSize && item.boxSize > 1
+                ? Math.round(item.quantity * item.boxSize)
+                : (item.quantity || 0))
+
+          // Per-lot costing when every breakdown entry has a batch cost.
+          if (lotQty > 0) {
+            const fullyCosted = (item.lotBreakdown || []).every((lot: any) =>
+              batchCostMap.has(String(lot.batchId))
+            )
+            if (fullyCosted) {
+              let lotCost = 0
+              for (const lot of item.lotBreakdown) {
+                lotCost += (lot.quantity || 0) * (batchCostMap.get(String(lot.batchId)) || 0)
+              }
+              return sum + lotCost
+            }
+          }
+
+          let unitCost: number
+          const batchCost = item.batchId
+            ? batchCostMap.get(String(item.batchId))
+            : undefined
+          if (batchCost !== undefined) {
+            unitCost = batchCost
+          } else if (info.container) {
+            unitCost = info.buyingPrice / info.lotSize
+          } else {
+            unitCost = info.buyingPrice
+          }
+          return sum + unitCost * baseQty
         }, 0)
       }
     } catch (cogsError) {
@@ -667,12 +741,40 @@ export async function POST(request: NextRequest) {
       costOfGoodsSold,
       
       notes: data.notes || '',
-      source: data.source || 'pos',
+      source: data.source === 'online' ? 'online' : (data.source || 'pos'),
+      onlineOrderId: data.onlineOrderId ? new Types.ObjectId(data.onlineOrderId) : null,
       saleType: data.saleType === 'wholesale' ? 'wholesale' : 'retail',
       rentalMeta: data.rentalMeta || undefined,
       status: 'completed',
     })
     await sale.save()
+
+    // ── Link online order (server-side, non-fatal) ────────────────────────────
+    // Runs only when the sale originated from an online order.
+    // Guard: { saleId: null } prevents double-linking if the endpoint is hit twice.
+    if (data.onlineOrderId) {
+      try {
+        const oid = new Types.ObjectId(data.onlineOrderId)
+        const isPaid = paymentStatus === 'paid'
+        const linked = await models.OnlineOrder.findOneAndUpdate(
+          { _id: oid, userId: ownerId, saleId: null },
+          {
+            $set: {
+              saleId: sale._id,
+              status: 'processing',   // sale recorded — owner must dispatch then mark fulfilled
+              ...(isPaid ? { paidAt: new Date() } : {}),
+            },
+          }
+        )
+        if (!linked) {
+          // Already linked — another request beat us to it; not an error
+          console.warn('[sales] online order already linked, skipping:', data.onlineOrderId)
+        }
+      } catch (linkErr) {
+        // Non-fatal — sale already committed, do not roll back
+        console.error('[sales] failed to link online order:', linkErr)
+      }
+    }
 
     // Update customer ledger with saleId
     if (customerId && debt > 0) {

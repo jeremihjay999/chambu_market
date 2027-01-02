@@ -402,11 +402,19 @@ export function StockInModal({ open, onOpenChange, onSuccess, initialProducts, i
 
       setItems(prev => prev.map((item, i) => {
         if (i !== index) return item
+        // Catalog buyingPrice on container-configured cards (roll/box/carton)
+        // is stored PER CONTAINER, but receiving works in base units. Seed the
+        // per-unit cost (buyingPrice / lotSize) so receipt totals, catalog
+        // buyingPrice writes, and sale-time COGS all stay on one unit basis.
+        const isContainer = !!(product.lotContainerName && (product.lotSize || 0) > 1)
+        const perUnitCost = product.buyingPrice && product.buyingPrice > 0
+          ? (isContainer ? product.buyingPrice / (product.lotSize || 1) : product.buyingPrice)
+          : item.unitCost
         return {
           ...item,
           productId:    value,
           productName:  formatProductName(product),
-          unitCost:     product.buyingPrice && product.buyingPrice > 0 ? product.buyingPrice : item.unitCost,
+          unitCost:     perUnitCost,
           quantity:     item.quantity > 0 ? item.quantity : 1,
           lots:         [],
           containerCount: 0,

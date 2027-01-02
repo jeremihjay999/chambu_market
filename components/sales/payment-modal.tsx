@@ -33,6 +33,12 @@ interface CartItem {
   sellingPrice: number
   quantity: number
   discount: number
+  // lot breakdown — per-batch quantities (base units) for batch decrement
+  lotBreakdown?: Array<{ batchId: string; lotLabel: string; quantity: number }>
+  // box-mode fields — quantity is the number of containers when soldInBoxes
+  soldInBoxes?: boolean
+  boxSize?: number
+  boxUnit?: string
 }
 
 interface Customer {
@@ -306,9 +312,20 @@ export function PaymentModal({
         items: cart.map(item => ({
           productId: item.productId,
           productName: item.productName,
+          brand: item.brand,
+          model: item.model,
+          variant: item.variant,
           quantity: item.quantity,
           price: item.sellingPrice,
           discount: item.discount,
+          // lot breakdown — API uses this to decrement individual batches
+          ...(item.lotBreakdown && { lotBreakdown: item.lotBreakdown }),
+          // box-mode fields — API converts boxes → base units for stock and COGS
+          ...(item.soldInBoxes && {
+            soldInBoxes: true,
+            boxSize: item.boxSize,
+            boxUnit: item.boxUnit,
+          }),
         })),
         subtotal,
         discount: cartDiscount,
@@ -372,6 +389,9 @@ export function PaymentModal({
             price: item.sellingPrice,
             discount: item.discount,
             total: item.sellingPrice * item.quantity - item.discount,
+            // receipt rendering: box-mode lines print "N boxes"
+            soldInBoxes: item.soldInBoxes,
+            boxUnit: item.boxUnit,
           })),
           subtotal,
           discount: cartDiscount,
@@ -429,6 +449,9 @@ export function PaymentModal({
             price: item.sellingPrice,
             discount: item.discount,
             total: item.sellingPrice * item.quantity - item.discount,
+            // receipt rendering: box-mode lines print "N boxes"
+            soldInBoxes: item.soldInBoxes,
+            boxUnit: item.boxUnit,
           })),
           subtotal,
           discount: cartDiscount,
